@@ -1,0 +1,123 @@
+"""Download and cache the match_player columns this project needs from the deadlock-api dump."""
+
+import json
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+MANIFEST_URL = "https://data.deadlock-api.com/v1/manifest.json"
+BIG_PATCH_DAYS_URL = "https://api.deadlock-api.com/v1/patches/big-days"
+PARTITION_SIZE = 1_000_000  # match_player is partitioned by match_id div 1e6
+
+# Enough to filter matches. Kept for every row, so drop counts cover all modes.
+FILTER_COLUMNS = (
+    "match_id",
+    "start_time",
+    "match_mode",
+    "game_mode",
+    "match_outcome",
+    "winning_team",
+    "not_scored",
+    "team",
+    "player_slot",
+    "abandon_match_time_s",
+    "player_rank_initial_display_rank",
+)
+
+# Enough to build features. Kept only for Normal games in Ranked or PrivateLobby.
+PLAYER_COLUMNS = (
+    "match_id",
+    "start_time",
+    "duration_s",
+    "winning_team",
+    "team",
+    "player_slot",
+    "hero_id",
+    "objectives.team_objective",
+    "objectives.team",
+    "objectives.destroyed_time_s",
+    "mid_boss.team_claimed",
+    "mid_boss.destroyed_time_s",
+    "death_details.game_time_s",
+    "death_details.death_duration_s",
+    "stats.time_stamp_s",
+    "stats.net_worth",
+    "stats.kills",
+)
+
+
+def fetch_json(url: str) -> Any:
+    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+def big_patch_days() -> list[datetime]:
+    """Big patch release times from deadlock-api, as naive UTC datetimes."""
+    days = fetch_json(BIG_PATCH_DAYS_URL)
+    return [datetime.fromisoformat(day.replace("Z", "+00:00")).replace(tzinfo=None) for day in days]
+
+
+def compacted_partitions(manifest: dict[str, Any], count: int, min_base_files: int = 10) -> list[int]:
+    """The newest `count` partitions that are compacted into base files, newest first.
+
+    The newest partitions are still filling: they have one or two base files and most of their
+    rows in hourly delta files. Compacted partitions have one base file per ~400 MB.
+    """
+    base_files: dict[int, int] = {}
+    for f in manifest["tables"]["match_player"]["files"]:
+        if f["kind"] == "base":
+            base_files[f["partition"]] = base_files.get(f["partition"], 0) + 1
+    compacted = sorted((p for p, n in base_files.items() if n >= min_base_files), reverse=True)
+    return compacted[:count]
+
+
+def partition_urls(manifest: dict[str, Any], partition: int) -> list[str]:
+    """Every file holding rows of a partition: its base files, plus delta and residual files with late rows."""
+    urls = []
+    for f in manifest["tables"]["match_player"]["files"]:
+        if f.get("partition") == partition or str(partition) in f.get("rows_by_partition", {}):
+            urls.append(f"{manifest['public_url']}/{f['key']}")
+    return urls
+
+
+def _select(columns: tuple[str, ...]) -> str:
+    return ", ".join(f'"{c}"' for c in columns)
+
+
+def cache_partition(con: duckdb.DuckDBPyConnection, manifest: dict[str, Any], partition: int, raw_dir: Path) -> None:
+    """Write filters_<p>.parquet and players_<p>.parquet to raw_dir, unless both exist.
+
+    Rows are deduplicated like the dump's match_player_latest view: the newest created_at per
+    (match_id, account_id).
+    """
+    filters_path = raw_dir / f"filters_{partition}.parquet"
+    players_path = raw_dir / f"players_{partition}.parquet"
+    if filters_path.exists() and players_path.exists():
+        return
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    params = {
+        "urls": partition_urls(manifest, partition),
+        "lo": partition * PARTITION_SIZE,
+        "hi": (partition + 1) * PARTITION_SIZE,
+    }
+    for path, columns, where in (
+        (filters_path, FILTER_COLUMNS, "TRUE"),
+        (players_path, PLAYER_COLUMNS, "game_mode = 'Normal' AND match_mode IN ('Ranked', 'PrivateLobby')"),
+    ):
+        tmp = path.with_suffix(".tmp")
+        con.execute(
+            f"""
+            COPY (
+                SELECT {_select(columns)}
+                FROM read_parquet($urls, union_by_name = true)
+                WHERE match_id >= $lo AND match_id < $hi AND {where}
+                QUALIFY row_number() OVER (PARTITION BY match_id, account_id ORDER BY created_at DESC) = 1
+            ) TO '{tmp}' (FORMAT parquet)
+            """,
+            params,
+        )
+        tmp.rename(path)
