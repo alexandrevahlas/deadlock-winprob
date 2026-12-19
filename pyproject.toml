@@ -7,7 +7,9 @@ authors = [
     { name = "Alexandre", email = "alexandre.vahlas@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "duckdb>=2.0.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
