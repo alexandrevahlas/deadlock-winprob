@@ -16,6 +16,7 @@ PER_TEAM = [
     "shrines",
     "patrons",
     "mid_boss_claims",
+    "mid_boss_kills",
     "since_mid_boss_claim_s",
 ]
 DIFFS = ["net_worth_diff", "kill_diff"]

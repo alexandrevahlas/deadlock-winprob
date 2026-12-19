@@ -39,6 +39,7 @@ PLAYER_COLUMNS = (
     "objectives.team_objective",
     "objectives.team",
     "objectives.destroyed_time_s",
+    "mid_boss.team_killed",
     "mid_boss.team_claimed",
     "mid_boss.destroyed_time_s",
     "death_details.game_time_s",

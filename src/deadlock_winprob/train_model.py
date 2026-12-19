@@ -142,8 +142,25 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
             need = typical[name] + 1
             return sum(max(r[f"{name}_0"], r[f"{name}_1"]) >= need for r in at_t)
 
+        # A team with more claims than kills stole at least one Mid Boss.
+        steals = sum(r["mid_boss_claims_0"] != r["mid_boss_kills_0"] for r in at_t)
         events = {
-            "Mid Boss claim": ({"mid_boss_claims_0": typical["mid_boss_claims"] + 1, "since_mid_boss_claim_s_0": 0}, seen("mid_boss_claims")),
+            "Mid Boss": (
+                {
+                    "mid_boss_kills_0": typical["mid_boss_kills"] + 1,
+                    "mid_boss_claims_0": typical["mid_boss_claims"] + 1,
+                    "since_mid_boss_claim_s_0": 0,
+                },
+                seen("mid_boss_claims"),
+            ),
+            "Mid Boss steal vs enemy claim": (
+                {
+                    "mid_boss_kills_1": typical["mid_boss_kills"] + 1,
+                    "mid_boss_claims_0": typical["mid_boss_claims"] + 1,
+                    "since_mid_boss_claim_s_0": 0,
+                },
+                steals,
+            ),
             "Guardian": ({"guardians_0": typical["guardians"] + 1}, seen("guardians")),
             "Walker": ({"walkers_0": typical["walkers"] + 1}, seen("walkers")),
             "Shrine": ({"shrines_0": typical["shrines"] + 1}, seen("shrines")),
@@ -155,11 +172,17 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
                 sum(abs(r["net_worth_diff"]) >= 5000 for r in at_t),
             ),
         }
-        base = model.predict(even)
+        # A steal is weighed against what it prevents: Team1 claiming the Mid Boss it killed.
+        enemy_claim = {
+            "mid_boss_kills_1": typical["mid_boss_kills"] + 1,
+            "mid_boss_claims_1": typical["mid_boss_claims"] + 1,
+            "since_mid_boss_claim_s_1": 0,
+        }
+        baselines = {"Mid Boss steal vs enemy claim": {**even, **enemy_claim}}
         for event, (change, backing) in events.items():
             after = {**even, **change}
             all_taken = any(after.get(f"{name}_0", 0) > limit for name, limit in MAX_PER_TEAM.items())
-            delta = model.predict(after) - base
+            delta = model.predict(after) - model.predict(baselines.get(event, even))
             table.append(
                 {
                     "t_s": t_s,
@@ -328,7 +351,9 @@ def write_report(
         "and any mid boss claim more than 10 minutes old). Times are the snapshots closest to 10, 20 and 30 minutes. "
         f"\"not seen\" means fewer than {RARE_SHARE:.0%} of validation games at that time reach that state. "
         "Games is how many validation games at that time do. \"all taken\" means the typical team already "
-        "destroyed every building of that kind.",
+        "destroyed every building of that kind. A Mid Boss is a kill and a claim by Team0. A steal (Team1 "
+        "kills the Mid Boss, Team0 picks up the Rejuvenators) is compared with what it prevents, Team1 "
+        "claiming the Mid Boss it killed; its games are those where a team claimed a Mid Boss it did not kill.",
         "",
         "| event | " + " | ".join(f"{t // 60}:{t % 60:02d}" for t in WORTH_TIMES_S) + " |",
         "|---" * (len(WORTH_TIMES_S) + 1) + "|",

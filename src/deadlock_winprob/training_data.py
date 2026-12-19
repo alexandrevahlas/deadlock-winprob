@@ -27,6 +27,7 @@ PLAYER_COLUMNS = (
     "objectives.team_objective",
     "objectives.team",
     "objectives.destroyed_time_s",
+    "mid_boss.team_killed",
     "mid_boss.team_claimed",
     "mid_boss.destroyed_time_s",
     "death_details.game_time_s",
@@ -88,6 +89,10 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
         if team in claims and claimed_s <= t_s:
             claims[team] += 1
             last_claim[team] = max(claimed_s, last_claim[team] or 0)
+    kills = {team: 0 for team in TEAMS}
+    for team, killed_s in zip(match["mid_boss.team_killed"], match["mid_boss.destroyed_time_s"]):
+        if team in kills and killed_s <= t_s:
+            kills[team] += 1
 
     def team_state(team: str) -> TeamState:
         members = [p for p in players if p["team"] == team]
@@ -97,6 +102,7 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             heroes_alive=sum(_is_alive(p, t_s) for p in members),
             mid_boss_claims=claims[team],
             last_mid_boss_claim_s=last_claim[team],
+            mid_boss_kills=kills[team],
             **counts[team],
         )
 

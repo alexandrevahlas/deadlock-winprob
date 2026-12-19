@@ -17,6 +17,7 @@ class TeamState:
     patrons: int
     mid_boss_claims: int
     last_mid_boss_claim_s: int | None
+    mid_boss_kills: int = 0  # mid bosses this team killed; a steal is a kill without the claim
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ PER_TEAM_COUNTS = (
     "shrines",
     "patrons",
     "mid_boss_claims",
+    "mid_boss_kills",
 )
 
 
