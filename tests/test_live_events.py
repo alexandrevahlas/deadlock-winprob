@@ -1,0 +1,127 @@
+import io
+import time
+import urllib.error
+import urllib.request
+from itertools import count
+from pathlib import Path
+
+import pytest
+
+from deadlock_winprob.live_events import (
+    MAX_START_ATTEMPTS,
+    GaveUp,
+    RawEvent,
+    live_events,
+    parse_sse,
+    read_recording,
+    write_recording,
+)
+from live_fixtures import stream
+
+
+def test_sse_lines_become_raw_events_with_their_data_untouched():
+    lines = [
+        ": keep-alive\n",
+        "event: message\n",
+        'data: {"status":"connected"}\n',
+        "\n",
+        "event: player_controller_entity_update\n",
+        'data: {"tick":5432, "steam_name":"Ünïcode  name"}\n',
+        "\n",
+        "event: error\n",
+        "data: first line\n",
+        "data: second line\n",
+        "\n",
+    ]
+    clock = count(100.0, 0.5)
+
+    events = list(parse_sse(lines, clock=lambda: next(clock)))
+
+    assert events == [
+        RawEvent("message", '{"status":"connected"}', 100.0),
+        RawEvent("player_controller_entity_update", '{"tick":5432, "steam_name":"Ünïcode  name"}', 100.5),
+        RawEvent("error", "first line\nsecond line", 101.0),
+    ]
+
+
+# 4. Recorder then replay round-trips every raw event unchanged.
+
+
+def test_a_recording_round_trips_every_raw_event_unchanged(tmp_path: Path):
+    events = [RawEvent(e.name, e.data, 1797710793.25 + i) for i, e in enumerate(stream(until=5.0))]
+    events.append(RawEvent("chat_message", '{"text":"gg  \\u00e9\\n"}', 1797710999.125))
+    path = tmp_path / "157224732.jsonl.gz"
+
+    write_recording(events, path)
+
+    assert list(read_recording(path)) == events
+
+
+# The live client retries, but not without end before the match has started streaming.
+
+
+class FakeServer:
+    """Stands in for urllib.request.urlopen: each call plays the next scripted connection."""
+
+    def __init__(self, connections: list[list[bytes] | Exception]):
+        self.connections = connections
+        self.calls = 0
+
+    def __call__(self, url: str, timeout: float):
+        connection = self.connections[min(self.calls, len(self.connections) - 1)]
+        self.calls += 1
+        if isinstance(connection, Exception):
+            raise connection
+        return io.BytesIO(b"".join(connection))
+
+
+def not_available() -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("http://localhost:3000", 500, "Demo not available", {}, None)
+
+
+def test_the_client_stops_after_a_few_attempts_when_the_match_never_streams(monkeypatch: pytest.MonkeyPatch):
+    # Each attempt asks the server to spectate the match, and spectating is rate limited.
+    server = FakeServer([not_available()])
+    monkeypatch.setattr(urllib.request, "urlopen", server)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    with pytest.raises(GaveUp, match="Demo not available"):
+        list(live_events("http://localhost:3000/x"))
+
+    assert server.calls == MAX_START_ATTEMPTS
+
+
+def test_the_client_reconnects_after_a_drop_once_the_match_streams(monkeypatch: pytest.MonkeyPatch):
+    first = [b"event: tick_end\n", b'data: {"tick":1}\n', b"\n"]
+    last = [b"event: tick_end\n", b'data: {"tick":2}\n', b"\n", b"event: end\n", b"data: end\n", b"\n"]
+    server = FakeServer([first, *[not_available()] * MAX_START_ATTEMPTS, last])
+    monkeypatch.setattr(urllib.request, "urlopen", server)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    events = list(live_events("http://localhost:3000/x"))
+
+    assert [e.name for e in events] == ["tick_end", "tick_end", "end"]
+    assert server.calls == MAX_START_ATTEMPTS + 2
+
+
+def test_a_server_that_keeps_closing_the_stream_is_given_up_on(monkeypatch: pytest.MonkeyPatch):
+    server = FakeServer([[b": keep-alive\n"]])
+    monkeypatch.setattr(urllib.request, "urlopen", server)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    with pytest.raises(GaveUp):
+        list(live_events("http://localhost:3000/x"))
+
+    assert server.calls == MAX_START_ATTEMPTS
+
+
+def test_a_match_that_never_streams_leaves_no_recording(tmp_path: Path):
+    def never_streams():
+        raise GaveUp("gave up after 3 attempts: HTTP 500 Demo not available")
+        yield
+
+    path = tmp_path / "recordings" / "1.jsonl.gz"
+    with pytest.raises(GaveUp):
+        write_recording(never_streams(), path)
+
+    assert not path.exists()

@@ -12,6 +12,29 @@ uv run python -m deadlock_winprob.train_model           # models/ and docs/model
 uv run pytest -q
 ```
 
+## Live feed
+
+The live feed reads the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward two game messages it otherwise drops: `boss_killed` (who landed the final hit on every boss, including the Base Guardians, which are not sent as entities) and `rejuv_status` (who picked up each Rejuvenator). The model needs both: Base Guardians are a feature, and a Mid Boss steal is a kill by one team and a claim by the other.
+
+```
+git clone https://github.com/deadlock-api/deadlock-api.git && cd deadlock-api
+git checkout ac4ed357cb99c5efacb77c0f114c5cfe7bd8a1bf
+git apply /path/to/deadlock-winprob/server/live-events.patch
+docker build -f live-events/Dockerfile -t live-events-patched .
+docker run --rm -p 3000:3000 live-events-patched
+```
+
+Then, from this repository:
+
+```
+uv run python -m deadlock_winprob.live_runner live <match_id>              # one JSON line per second
+uv run python -m deadlock_winprob.live_runner record <match_id>            # recordings/<match_id>.jsonl.gz
+uv run python -m deadlock_winprob.live_runner replay <recording> --fast    # same output from a recording
+uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz   # docs/live-parity.md
+```
+
+Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anonymous spectating is limited to 6 matches per hour per IP.
+
 ## Data sources
 
 - Match data: the [deadlock-api](https://deadlock-api.com) Parquet dumps and patch list.

@@ -1,0 +1,75 @@
+diff --git a/live-events/src/demo_parser/types.rs b/live-events/src/demo_parser/types.rs
+index ce67372..d2169d1 100644
+--- a/live-events/src/demo_parser/types.rs
++++ b/live-events/src/demo_parser/types.rs
+@@ -52,6 +52,30 @@ pub(super) enum DemoEventPayload {
+     BannedHeroes {
+         banned_hero_ids: Vec<u32>,
+     },
++    /// A boss died: a Guardian, Walker, Base Guardian, Shrine, the Patron or the Mid Boss.
++    BossKilled {
++        /// Team that owned the boss (4 for the Mid Boss).
++        objective_team: Option<i32>,
++        /// `ECitadelTeamObjective` of the boss (e.g. 12 to 15 for the Base Guardians).
++        objective_id: Option<i32>,
++        /// Entity index of the boss.
++        killed: Option<i32>,
++        killed_class: Option<i32>,
++        /// Entity index of the entity that landed the final hit.
++        killer: Option<i32>,
++        killfeed_gold: Option<i32>,
++    },
++    /// A Rejuvenator dropped by the Mid Boss changed state.
++    RejuvStatus {
++        /// Team that killed the Mid Boss.
++        killing_team: Option<i32>,
++        /// Entity index of the player pawn the event is about.
++        player: Option<i32>,
++        /// Team of that player.
++        user_team: Option<i32>,
++        /// Kind of event (4 is a pickup).
++        status: Option<i32>,
++    },
+     SoulBagPickup {
+         /// Entity index of the player that picked up the soul bag.
+         pickup_player: Option<i32>,
+diff --git a/live-events/src/demo_parser/visitor.rs b/live-events/src/demo_parser/visitor.rs
+index d7ca060..3caa90b 100644
+--- a/live-events/src/demo_parser/visitor.rs
++++ b/live-events/src/demo_parser/visitor.rs
+@@ -13,7 +13,7 @@ use tokio::sync::mpsc::Sender;
+ use tracing::debug;
+ use valveprotos::common::{CMsgPlayerInfo, EDemoCommands};
+ use valveprotos::deadlock::{
+-    CCitadelUserMsgBannedHeroes, CCitadelUserMsgChatMsg, CCitadelUserMsgCombatLogBulkData,
++    CCitadelUserMsgBannedHeroes, CCitadelUserMsgBossKilled, CCitadelUserMsgChatMsg, CCitadelUserMsgRejuvStatus, CCitadelUserMsgCombatLogBulkData,
+     CCitadelUserMsgHeroKilled, CCitadelUserMsgHeroReleaseVote, CCitadelUserMsgHudGameAnnouncement,
+     CCitadelUserMsgItemAcquired, CCitadelUserMsgMusicQueue, CCitadelUserMsgPlayerTyping,
+     CCitadelUserMsgSoulBagPickup, CMsgCitadelCombatLogEntry, CitadelMusicMsgType,
+@@ -345,6 +345,26 @@ impl SendingVisitor {
+                     killfeed_gold: msg.killfeed_gold,
+                 })
+             }
++            CitadelUserMessageIds::KEUserMsgBossKilled => {
++                let msg = CCitadelUserMsgBossKilled::decode(data).ok()?;
++                Some(DemoEventPayload::BossKilled {
++                    objective_team: msg.objective_team,
++                    objective_id: msg.objective_mask_change,
++                    killed: handle_to_entity_index(msg.entity_killed),
++                    killed_class: msg.entity_killed_class,
++                    killer: handle_to_entity_index(msg.entity_killer),
++                    killfeed_gold: msg.killfeed_gold,
++                })
++            }
++            CitadelUserMessageIds::KEUserMsgRejuvStatus => {
++                let msg = CCitadelUserMsgRejuvStatus::decode(data).ok()?;
++                Some(DemoEventPayload::RejuvStatus {
++                    killing_team: msg.killing_team,
++                    player: handle_to_entity_index(msg.player_pawn),
++                    user_team: msg.user_team,
++                    status: msg.event_type,
++                })
++            }
+             CitadelUserMessageIds::KEUserMsgItemAcquired => {
+                 let msg = CCitadelUserMsgItemAcquired::decode(data).ok()?;
+                 Some(DemoEventPayload::ItemAcquired {
