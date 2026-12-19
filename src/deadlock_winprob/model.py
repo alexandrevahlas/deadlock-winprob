@@ -18,7 +18,7 @@ from scipy.special import expit, logit
 from sklearn.isotonic import IsotonicRegression
 
 from deadlock_winprob.features import PER_TEAM_COUNTS
-from deadlock_winprob.metrics import bootstrap_indices, expected_calibration_error, log_loss
+from deadlock_winprob.metrics import bootstrap_indices, log_loss
 from deadlock_winprob.training_data import split_matches
 
 FeatureRow = dict[str, Any]  # features(state) output
@@ -53,8 +53,7 @@ LEVEL_INPUTS: dict[str, int] = {
 
 VALIDATION_FRACTION = 0.2  # newest share of train matches used for model choice and calibration
 MIN_GAIN = 0.005  # validation log loss LightGBM must win by, with the whole bootstrap interval below 0
-CALIBRATE_ABOVE_ECE = 0.01
-ISOTONIC_ABOVE_ECE = 0.02
+CALIBRATION_METHODS = ("platt", "isotonic")
 
 
 def _missing(value: Any) -> bool:
@@ -289,6 +288,29 @@ def _labels(rows: list[TrainingRow]) -> np.ndarray:
     return np.array([r["team0_won"] for r in rows], dtype=float)
 
 
+def halves_by_match(rows: list[TrainingRow], seed: int = 0) -> tuple[list[TrainingRow], list[TrainingRow]]:
+    """Two halves of rows, split by match at random: every row of a match lands in the same half."""
+    match_ids = sorted({r["match_id"] for r in rows})
+    first = set(np.random.default_rng(seed).permutation(match_ids)[: len(match_ids) // 2].tolist())
+    return [r for r in rows if r["match_id"] in first], [r for r in rows if r["match_id"] not in first]
+
+
+def cross_fitted_calibration(model: Model, validation: list[TrainingRow]) -> tuple[str | None, dict[str, float]]:
+    """Pick no calibration, platt or isotonic by log loss on held-out halves of validation.
+
+    Each calibrator is fitted on one half and scored on the other, both ways. A method is used only
+    if its held-out log loss beats the uncalibrated model.
+    """
+    a, b = halves_by_match(validation)
+    y = np.concatenate([_labels(b), _labels(a)])
+    held_out = {"none": log_loss(y, np.concatenate([model.raw_rows(b), model.raw_rows(a)]))}
+    for method in CALIBRATION_METHODS:
+        p = np.concatenate([calibrate(model, a, method).predict_rows(b), calibrate(model, b, method).predict_rows(a)])
+        held_out[method] = log_loss(y, p)
+    best = min(held_out, key=lambda name: (held_out[name], name != "none"))
+    return (None if best == "none" else best), held_out
+
+
 def split_by_match(rows: list[TrainingRow], fraction: float) -> tuple[list[TrainingRow], list[TrainingRow]]:
     """Rows of the older matches and rows of the newest `fraction` of matches by start time."""
     start_times = {r["match_id"]: r["start_time"] for r in rows}
@@ -316,16 +338,8 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
     gain_low, gain_high = float(np.quantile(gains, 0.025)), float(np.quantile(gains, 0.975))
     kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else "logistic"
 
-    picked = models[kind]
-    ece_before = expected_calibration_error(y, raw[kind])
-    method = None
-    if ece_before > CALIBRATE_ABOVE_ECE:
-        method = "platt"
-        picked = calibrate(models[kind], valid_rows, "platt")
-        if expected_calibration_error(y, np.array(picked.predict_rows(valid_rows))) > ISOTONIC_ABOVE_ECE:
-            method = "isotonic"
-            picked = calibrate(models[kind], valid_rows, "isotonic")
-    ece_after = expected_calibration_error(y, np.array(picked.predict_rows(valid_rows)))
+    method, held_out_log_loss = cross_fitted_calibration(models[kind], valid_rows)
+    picked = calibrate(models[kind], valid_rows, method) if method else models[kind]
 
     info = {
         "models": models,
@@ -335,7 +349,7 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
         "lightgbm_gain": (gain, gain_low, gain_high),
         "picked": kind,
         "calibration": method,
-        "validation_ece": (ece_before, ece_after),
+        "calibration_log_loss": held_out_log_loss,
     }
     picked.info = {key: value for key, value in info.items() if key != "models"}
     return picked, info

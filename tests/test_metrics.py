@@ -6,6 +6,7 @@ from deadlock_winprob.metrics import (
     bootstrap_interval,
     brier,
     expected_calibration_error,
+    favourite_wins,
     log_loss,
     time_bucket,
 )
@@ -97,3 +98,9 @@ def test_time_buckets_are_half_open_minute_ranges():
         "30+ min",
         "30+ min",
     ]
+
+
+def test_favourite_wins_counts_a_50_50_call_as_half():
+    # 0.9 and 0.6 favour Team0, which wins; 0.2 favours Team1, which wins; 0.5 is half.
+    assert favourite_wins(Y, P) == 3.5 / 4
+    assert favourite_wins([1, 0], [0.4, 0.7]) == 0.0

@@ -41,6 +41,14 @@ def auc(y: Sequence[int], p: Sequence[float]) -> float:
     return float((ranks[y_arr == 1].sum() - positives * (positives + 1) / 2) / (positives * negatives))
 
 
+def favourite_wins(y: Sequence[int], p: Sequence[float]) -> float:
+    """Share of rows where the team the model favours wins; a 50/50 call counts as half."""
+    y_arr = np.asarray(y, dtype=float)
+    p_arr = np.asarray(p, dtype=float)
+    right = np.where(p_arr == 0.5, 0.5, (p_arr > 0.5) == (y_arr == 1))
+    return float(right.mean())
+
+
 def bootstrap_indices(match_ids: Sequence[int], n: int, seed: int) -> list[np.ndarray]:
     """n resamples of row indices, each drawing whole matches with replacement."""
     ids = np.asarray(match_ids)

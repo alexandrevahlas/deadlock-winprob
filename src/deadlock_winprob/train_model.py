@@ -24,6 +24,7 @@ from deadlock_winprob.metrics import (  # noqa: E402
     bootstrap_indices,
     brier,
     expected_calibration_error,
+    favourite_wins,
     log_loss,
     time_bucket,
 )
@@ -43,6 +44,7 @@ METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
     "Brier": brier,
     "AUC": auc,
     "ECE": expected_calibration_error,
+    "favourite wins": favourite_wins,
 }
 BOOTSTRAP_RESAMPLES = 1000
 WORTH_TIMES_S = (540, 1200, 1800)
@@ -269,16 +271,32 @@ def write_report(
         f"LightGBM gain over the logistic: {gain:.4f} [{low:.4f}, {high:.4f}] (95% match bootstrap). "
         f"It is kept only if the gain is at least 0.005 and the whole interval is above 0. Picked: **{v['picked']}**.",
         "",
-        f"Calibration: {v['calibration'] or 'none'} (validation ECE {v['validation_ece'][0]:.4f} before, "
-        f"{v['validation_ece'][1]:.4f} after). The calibration is fitted and scored on the same validation rows, "
-        "so the after value is optimistic. The held-out evidence is the test tables below, where `picked` can be "
-        f"compared with the uncalibrated {v['picked']}.",
+        f"Calibration: **{v['calibration'] or 'none'}**. Validation is split in two halves by match; each "
+        "calibrator is fitted on one half and scored on the other, both ways, and is used only if its held-out "
+        "log loss beats no calibration: "
+        + ", ".join(f"{name} {loss:.4f}" for name, loss in v["calibration_log_loss"].items())
+        + ".",
+        "",
+        "This rule replaced an earlier one (Platt when validation ECE is above 0.01) after the first run of this "
+        "report showed Platt making test calibration worse. The test set below was therefore seen once before "
+        "the rule was final and is no longer untouched. `uv run python -m deadlock_winprob.fresh_test` scores the "
+        "saved models on newer matches, without refitting.",
         "",
         "## Test",
         "",
         "Every metric with a 95% interval from 1,000 match-level bootstrap resamples. "
         "`picked` is the chosen model after calibration. ECE is biased upward on resamples, so an ECE "
         "interval can sit mostly above its point value.",
+        "",
+    ]
+    lines += [
+        "### How often the favourite wins",
+        "",
+        "Share of test snapshots where the team `picked` gives more than 50% wins the match.",
+        "",
+        "| game time | favourite wins |",
+        "|---|---|",
+        *(f"| {b} | {fmt(report['test'][b]['picked']['favourite wins'])} |" for b in ("all", *TIME_BUCKETS)),
         "",
     ]
     for bucket in ("all", *TIME_BUCKETS):

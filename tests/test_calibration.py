@@ -6,7 +6,19 @@ import numpy as np
 import pytest
 
 from deadlock_winprob.features import GameState, TeamState, features
-from deadlock_winprob.model import CLAIM_CAP_S, calibrate, calibrated, load, model_inputs, save, swap_features, train
+from deadlock_winprob.model import (
+    CLAIM_CAP_S,
+    Model,
+    calibrate,
+    calibrated,
+    cross_fitted_calibration,
+    halves_by_match,
+    load,
+    model_inputs,
+    save,
+    swap_features,
+    train,
+)
 from model_fixtures import even_state, synthetic_rows
 
 TRAIN = synthetic_rows(300, seed=1)
@@ -104,3 +116,26 @@ def test_a_model_saved_with_other_time_knots_does_not_load(tmp_path: Path):
 
     with pytest.raises(ValueError):
         load(path)
+
+
+def test_validation_halves_keep_every_match_whole():
+    first, second = halves_by_match(VALIDATION)
+    first_ids = {r["match_id"] for r in first}
+    second_ids = {r["match_id"] for r in second}
+
+    assert first_ids.isdisjoint(second_ids)
+    assert first_ids | second_ids == {r["match_id"] for r in VALIDATION}
+    assert len(first) + len(second) == len(VALIDATION)
+    assert abs(len(first_ids) - len(second_ids)) <= 1
+
+
+def test_cross_fitted_calibration_is_used_only_when_it_helps_on_held_out_halves():
+    method, held_out = cross_fitted_calibration(train(TRAIN, "constant"), VALIDATION)
+    assert method is None
+    assert set(held_out) == {"none", "platt", "isotonic"}
+
+    honest = train(TRAIN, "logistic")
+    overconfident = Model("logistic", {**honest.fitted, "weights": [4 * w for w in honest.fitted["weights"]]})
+    method, held_out = cross_fitted_calibration(overconfident, VALIDATION)
+    assert method in ("platt", "isotonic")
+    assert held_out[method] < held_out["none"]
