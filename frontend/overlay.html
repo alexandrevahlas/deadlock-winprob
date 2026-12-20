@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Win probability overlay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="overlay">
+<div class="card" id="card"><div class="main" id="card-main"></div><div class="cause" id="card-cause"></div></div>
+<div class="odds" id="odds"></div>
+<div class="rejuv" id="rejuv"></div>
+<script>
+// Messages arrive already delayed and gated by the server. The text comes from the server too.
+const card = document.getElementById("card");
+const odds = document.getElementById("odds");
+const rejuv = document.getElementById("rejuv");
+let settings = {display: "cards", card_s: 6, overlay_rejuv: false, team_names: ["", ""]};
+let hideTimer = null;
+let lastTick = null;
+let lastRejuv = null;
+
+function showCard(message) {
+    if (settings.display !== "cards") return;
+    document.getElementById("card-main").textContent = message.card.lines[0];
+    document.getElementById("card-cause").textContent = message.card.lines[1];
+    card.className = "card shown team" + message.card.team;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { card.className = "card"; }, settings.card_s * 1000);
+}
+
+function clock(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function render() {
+    odds.textContent = lastTick ? lastTick.odds : "";
+    odds.className = settings.display === "odds" && lastTick ? "odds shown" : "odds";
+    if (settings.display !== "cards") card.className = "card";
+    const left = lastRejuv && lastTick && lastRejuv.window_end_s !== null ? lastRejuv.window_end_s - lastTick.t_s : 0;
+    if (settings.overlay_rejuv && left > 0 && lastRejuv.claimed_by !== null) {
+        rejuv.textContent = settings.team_names[lastRejuv.claimed_by] + " Rejuv " + clock(left);
+        rejuv.className = "rejuv shown";
+    } else {
+        rejuv.className = "rejuv";
+    }
+}
+
+function connect() {
+    const socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/overlay");
+    socket.onmessage = (event) => {
+        const message = JSON.parse(event.data);
+        if (message.type === "settings") settings = message;
+        else if (message.type === "tick") lastTick = message;
+        else if (message.type === "rejuv") lastRejuv = message;
+        else if (message.type === "swing") showCard(message);
+        else if (message.type === "end" && message.error) lastTick = null;
+        render();
+    };
+    socket.onclose = () => setTimeout(connect, 1000);
+}
+
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+"""Delay buffer, manual mode and replay determinism (brief tests 5, 6 and 7)."""
+
+from deadlock_winprob.delivery import DelayBuffer, Gate, encode, pipeline
+from deadlock_winprob.swings import SwingConfig
+from live_fixtures import boss_killed, controller, hero_killed, pawn, rejuv, stream
+from swing_fixtures import fitted_model
+
+MODEL = fitted_model()
+LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, first_card_s=120)
+
+
+# 5. Delay buffer
+
+
+def test_every_message_comes_out_exactly_the_delay_later_in_order():
+    buffer = DelayBuffer(delay_s=10)
+    for i, now in enumerate([0.0, 0.5, 0.5, 3.0]):
+        buffer.push({"n": i}, now)
+
+    assert buffer.release(9.99) == []
+    assert buffer.release(10.0) == [{"n": 0}]
+    assert buffer.release(10.5) == [{"n": 1}, {"n": 2}]
+    assert buffer.release(12.9) == []
+    assert buffer.release(13.0) == [{"n": 3}]
+
+
+def test_a_zero_delay_releases_at_once():
+    buffer = DelayBuffer(delay_s=0)
+    buffer.push({"n": 0}, 5.0)
+
+    assert buffer.release(5.0) == [{"n": 0}]
+
+
+def test_changing_the_delay_keeps_waiting_messages_in_order_and_sends_none_twice():
+    buffer = DelayBuffer(delay_s=10)
+    buffer.push({"n": 0}, 0.0)
+    buffer.set_delay(2)
+    buffer.push({"n": 1}, 1.0)
+
+    released = buffer.release(3.0) + buffer.release(10.0) + buffer.release(20.0)
+
+    assert released == [{"n": 0}, {"n": 1}]
+
+
+# 6. Manual mode
+
+
+def swing_message(n: int) -> dict:
+    return {"type": "swing", "id": f"swing-{n}", "card": {"lines": ["a", "b"]}}
+
+
+def test_in_manual_mode_a_card_waits_until_send():
+    gate = Gate(mode="manual")
+
+    assert gate.offer(swing_message(1)) == []
+    assert gate.offer({"type": "tick", "t_s": 300, "p_team0": 0.5}) == [{"type": "tick", "t_s": 300, "p_team0": 0.5}]
+    assert gate.pending() == ["swing-1"]
+    assert gate.send("swing-1") == [swing_message(1)]
+    assert gate.pending() == []
+
+
+def test_in_manual_mode_a_dropped_card_is_never_sent():
+    gate = Gate(mode="manual")
+    gate.offer(swing_message(1))
+
+    assert gate.drop("swing-1") == []
+    assert gate.send("swing-1") == []
+
+
+def test_switching_to_manual_holds_the_next_card_and_auto_sends_it_at_once():
+    gate = Gate(mode="auto")
+    assert gate.offer(swing_message(1)) == [swing_message(1)]
+
+    gate.set_mode("manual")
+
+    assert gate.offer(swing_message(2)) == []
+    assert gate.send("swing-3") == []
+
+
+# 7. Replay determinism
+
+
+def fight_stream() -> list:
+    return stream(
+        {
+            130.0: [
+                pawn(130.0, 107, 3, health=0),
+                hero_killed(130.0, victim=107, attacker=101, victim_team=3),
+                controller(130.0, 1, 2, kills=1, net_worth=4000),
+            ],
+            131.0: [
+                pawn(131.0, 108, 3, health=0),
+                hero_killed(131.0, victim=108, attacker=102, victim_team=3),
+                controller(131.0, 2, 2, kills=1, net_worth=4000),
+            ],
+            150.0: [boss_killed(150.0, 4, None, killer=101)],
+            157.0: [rejuv(157.0, player=101, user_team=2, killing_team=2)],
+        },
+        until=260.0,
+    )
+
+
+def test_replaying_a_recording_twice_gives_byte_identical_messages():
+    first = [encode(m) for m in pipeline(fight_stream(), MODEL, LOOSE)]
+    second = [encode(m) for m in pipeline(fight_stream(), MODEL, LOOSE)]
+
+    assert first == second
+    assert {m["type"] for m in pipeline(fight_stream(), MODEL, LOOSE)} >= {"tick", "swing", "rejuv"}
+
+
+def test_the_server_puts_a_manual_card_in_the_overlay_queue_only_after_send():
+    from deadlock_winprob.delivery import StreamSettings
+    from deadlock_winprob.stream_server import StreamServer
+
+    server = StreamServer(StreamSettings(mode="manual"))
+    server.publish(swing_message(1) | {"on_air": True})
+
+    assert [m for _, m in server.delay.waiting] == []
+    server.command({"cmd": "send", "value": "swing-1"})
+    assert [m["id"] for _, m in server.delay.waiting] == ["swing-1"]
+    assert server.decisions == {"swing-1": "sent"}
+
+
+def test_lowering_a_mistyped_delay_releases_the_waiting_messages_at_the_new_delay():
+    buffer = DelayBuffer(delay_s=300)
+    buffer.push({"n": 0}, 0.0)
+    buffer.set_delay(30)
+
+    assert buffer.release(29.9) == []
+    assert buffer.release(30.0) == [{"n": 0}]
+
+
+class NowLoop:
+    """Runs a callback at once, in place of an event loop."""
+
+    def call_soon_threadsafe(self, callback, *args):
+        callback(*args)
+
+
+def test_the_server_ignores_bad_panel_commands():
+    from deadlock_winprob.delivery import StreamSettings
+    from deadlock_winprob.stream_server import StreamServer
+
+    server = StreamServer(StreamSettings(delay_s=10))
+    for bad in ("text", ["delay", 0], {"cmd": "delay", "value": float("inf")}, {"cmd": "delay", "value": -5}):
+        server.command(bad)
+
+    assert server.settings.delay_s == 10 and server.delay.delay_s == 10
+
+
+def test_a_lost_feed_reaches_the_panel_as_an_end_with_the_error():
+    from deadlock_winprob.delivery import StreamSettings
+    from deadlock_winprob.live_events import GaveUp
+    from deadlock_winprob.stream_server import StreamServer, feed
+
+    def lost():
+        yield from fight_stream()[:50]
+        raise GaveUp("gave up after 5 attempts")
+
+    server = StreamServer(StreamSettings())
+    feed(server, NowLoop(), lost(), MODEL, LOOSE)
+
+    assert server.history[-1] == {"type": "end", "error": "live feed lost: gave up after 5 attempts"}

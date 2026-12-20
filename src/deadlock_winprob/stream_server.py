@@ -1,0 +1,196 @@
+"""Local server for the overlay and the caster panel.
+
+It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
+- http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
+- ws://localhost:PORT/panel: every message at once, plus the settings and the cards waiting in
+  manual mode; the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv);
+- ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay.
+"""
+
+import argparse
+import asyncio
+import json
+import math
+import threading
+import urllib.error
+import time
+from collections.abc import Iterable
+from http import HTTPStatus
+from pathlib import Path
+from typing import Any
+
+from websockets.asyncio.server import ServerConnection, broadcast, serve
+from websockets.datastructures import Headers
+from websockets.http11 import Request, Response
+
+from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
+from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
+from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
+from deadlock_winprob.model import Model, load
+from deadlock_winprob.swings import SwingConfig, load_config
+
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+RELEASE_EVERY_S = 0.1
+MAX_DELAY_S = 600
+
+
+class StreamServer:
+    def __init__(self, settings: StreamSettings) -> None:
+        self.settings = settings
+        self.gate = Gate(settings.mode)
+        self.delay = DelayBuffer(settings.delay_s)
+        self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
+        self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
+        self.panels: set[ServerConnection] = set()
+        self.overlays: set[ServerConnection] = set()
+
+    def names(self) -> tuple[str, str]:
+        return (self.settings.team_names[0], self.settings.team_names[1])
+
+    def publish(self, message: dict[str, Any]) -> None:
+        """A new message from the pipeline: to the panels now, to the overlays through the gate and the delay."""
+        self.history.append(message)
+        broadcast(self.panels, encode(message))
+        for passed in self.gate.offer(message):
+            self.delay.push(passed, time.monotonic())
+        if message["type"] == "swing" and message["id"] in self.gate.pending():
+            self.send_pending()
+
+    def send_pending(self) -> None:
+        broadcast(self.panels, encode(self.pending_message()))
+
+    def pending_message(self) -> dict[str, Any]:
+        return {"type": "pending", "ids": self.gate.pending(), "decisions": self.decisions}
+
+    def send_settings(self) -> None:
+        broadcast(self.panels | self.overlays, encode(self.settings.public()))
+
+    def command(self, message: Any) -> None:
+        if not isinstance(message, dict):
+            return
+        cmd, value = message.get("cmd"), message.get("value")
+        if cmd == "send":
+            for passed in self.gate.send(str(value)):
+                self.delay.push(passed, time.monotonic())
+                self.decisions[passed["id"]] = "sent"
+            self.send_pending()
+        elif cmd == "drop":
+            if str(value) in self.gate.pending():
+                self.decisions[str(value)] = "dropped"
+            self.gate.drop(str(value))
+            self.send_pending()
+        elif cmd == "mode":
+            self.gate.set_mode(str(value))
+            self.settings.mode = self.gate.mode
+            self.send_settings()
+        elif cmd == "delay":
+            delay = float(value)
+            if not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S:
+                return
+            self.settings.delay_s = delay
+            self.delay.set_delay(self.settings.delay_s)
+            self.send_settings()
+        elif cmd == "display" and value in DISPLAYS:
+            self.settings.display = value
+            self.send_settings()
+        elif cmd == "names" and isinstance(value, list) and len(value) == 2:
+            self.settings.team_names = [str(v).strip()[:24] or old for v, old in zip(value, self.settings.team_names)]
+            self.send_settings()
+        elif cmd == "overlay_rejuv":
+            self.settings.overlay_rejuv = bool(value)
+            self.send_settings()
+
+    async def release_loop(self) -> None:
+        while True:
+            for message in self.delay.release(time.monotonic()):
+                broadcast(self.overlays, encode(message))
+            await asyncio.sleep(RELEASE_EVERY_S)
+
+    async def handler(self, connection: ServerConnection) -> None:
+        path = connection.request.path if connection.request else ""
+        if path == "/panel":
+            self.panels.add(connection)
+            await connection.send(encode(self.settings.public()))
+            for message in self.history:
+                await connection.send(encode(message))
+            await connection.send(encode(self.pending_message()))
+            try:
+                async for raw in connection:
+                    try:
+                        self.command(json.loads(raw))
+                    except (ValueError, TypeError):
+                        continue
+            finally:
+                self.panels.discard(connection)
+        elif path == "/overlay":
+            self.overlays.add(connection)
+            await connection.send(encode(self.settings.public()))
+            try:
+                await connection.wait_closed()
+            finally:
+                self.overlays.discard(connection)
+
+
+def static_page(connection: ServerConnection, request: Request) -> Response | None:
+    """Serve the frontend pages over plain HTTP; WebSocket paths go on to the handler."""
+    if request.path in ("/panel", "/overlay"):
+        return None
+    name = PAGES.get(request.path.split("?")[0])
+    if name is None:
+        return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
+    path = FRONTEND / name
+    headers = Headers({"Content-Type": CONTENT_TYPES[path.suffix], "Cache-Control": "no-store"})
+    return Response(HTTPStatus.OK, "OK", headers, path.read_bytes())
+
+
+def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable[RawEvent], model: Model, config: SwingConfig) -> None:
+    """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
+    fails, the panel and overlay get an end message with the error instead of a frozen number."""
+    try:
+        for message in pipeline(events, model, config, server.names):
+            loop.call_soon_threadsafe(server.publish, message)
+    except (GaveUp, urllib.error.URLError, OSError) as error:
+        loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
+
+
+async def serve_match(events: Iterable[RawEvent], model: Model, config: SwingConfig, settings: StreamSettings, port: int) -> None:
+    server = StreamServer(settings)
+    loop = asyncio.get_running_loop()
+    async with serve(server.handler, "localhost", port, process_request=static_page):
+        print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
+        threading.Thread(target=feed, args=(server, loop, events, model, config), daemon=True).start()
+        await server.release_loop()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Serve the swing overlay and caster panel.")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--match-id", type=int, help="a live match")
+    source.add_argument("--recording", type=Path, help="a recording, played at game speed")
+    parser.add_argument("--broadcast-url", help="the live match's broadcast URL; skips spectating")
+    parser.add_argument("--server", default=DEFAULT_SERVER, help="the deadlock-live-events server")
+    parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
+    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--port", type=int, default=8765)
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    if args.recording:
+        events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
+    else:
+        try:
+            events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
+        except urllib.error.URLError as error:
+            raise SystemExit(f"match {args.match_id}: {error}") from error
+    try:
+        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

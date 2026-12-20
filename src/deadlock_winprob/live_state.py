@@ -17,6 +17,10 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   the team of the latest Rejuvenator pickup (rejuv_status) and moves if the other team picks up a
   later one: the dump gives a split pickup to the team of the last pickup, not to the team with two
   (157245594 and 157278939). It is dated at the kill like the dump.
+- Rejuvenators (rejuv_status) are also kept as information that never feeds the model: status 5 is
+  a revive used by any hero of the claiming team, and status 6 ends the team's buff window. The
+  window lasts 180 s from the first pickup (157337251: pickups at 2151.1, end at 2331.1), or
+  until the third revive.
 - The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
   while the game rules say paused.
 - A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
@@ -49,7 +53,9 @@ BASE_GUARDIANS_PER_LANE = 2
 # A respawned hero is near full health; a dead one can show some health at the base before that
 # (233 of 1895 in a recorded match), and a respawn has been seen at 1665 of 2149.
 RESPAWN_HEALTH_SHARE = 0.5
-REJUV_PICKUP = 4
+REJUV_PICKUP, REJUV_REVIVE, REJUV_WINDOW_END = 4, 5, 6
+REJUV_WINDOW_S = 180
+TEAM_INDEX = {TEAM0: 0, TEAM1: 1}
 
 
 @dataclass(frozen=True)
@@ -72,9 +78,27 @@ class End:
 @dataclass
 class MidBoss:
     killed_s: int
+    killed_by: int | None = None
     pickups: Counter[int] = field(default_factory=Counter)
     claimed_by: int | None = None
     claimer_previous_claim_s: int | None = None  # to restore if the claim moves away
+    first_pickup_s: int | None = None
+    revives_used: int = 0
+    window_ended_s: int | None = None
+
+    def info(self) -> dict[str, Any]:
+        """What viewers may see about this Mid Boss, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
+        window_end = None if self.first_pickup_s is None else self.first_pickup_s + REJUV_WINDOW_S
+        if self.window_ended_s is not None and window_end is not None:
+            window_end = min(window_end, self.window_ended_s)
+        return {
+            "killed_s": self.killed_s,
+            "killed_by": TEAM_INDEX.get(self.killed_by),
+            "pickups": [self.pickups[TEAM0], self.pickups[TEAM1]],
+            "claimed_by": TEAM_INDEX.get(self.claimed_by),
+            "revives_used": self.revives_used,
+            "window_end_s": window_end,
+        }
 
 
 @dataclass
@@ -111,7 +135,7 @@ class Tracker:
                 if data.get("tick", 0) >= self.healthy_tick.get(victim, 0):  # not a death already over
                     self.dead.add(victim)
             else:
-                self.apply_rejuv(data)
+                self.apply_rejuv(data, second)
 
     def rejoin(self) -> None:
         """A new connection: its snapshot replaces every entity. Deaths, boss kills and claims
@@ -169,17 +193,25 @@ class Tracker:
             self.base_guardian_kills[(owner, objective)] += 1
         elif owner == MID_BOSS_TEAM:
             killer = self.team_of(data.get("killer"))
-            self.mid_bosses.append(MidBoss(killed_s=second))
+            self.mid_bosses.append(MidBoss(killed_s=second, killed_by=killer if killer in (TEAM0, TEAM1) else None))
             if killer in (TEAM0, TEAM1):
                 self.mid_boss_kills[killer] += 1
                 self.claim(killer)
 
-    def apply_rejuv(self, data: dict[str, Any]) -> None:
-        team = data.get("user_team")
-        if data.get("status") != REJUV_PICKUP or team not in (TEAM0, TEAM1) or not self.mid_bosses:
+    def apply_rejuv(self, data: dict[str, Any], second: int) -> None:
+        team, status = data.get("user_team"), data.get("status")
+        if team not in (TEAM0, TEAM1) or not self.mid_bosses:
             return
-        self.mid_bosses[-1].pickups[team] += 1
-        self.claim(team)
+        boss = self.mid_bosses[-1]
+        if status == REJUV_PICKUP:
+            boss.pickups[team] += 1
+            if boss.first_pickup_s is None:
+                boss.first_pickup_s = second
+            self.claim(team)
+        elif status == REJUV_REVIVE and boss.claimed_by == team:
+            boss.revives_used += 1
+        elif status == REJUV_WINDOW_END and boss.claimed_by == team and boss.window_ended_s is None:
+            boss.window_ended_s = second
 
     def claim(self, team: int) -> None:
         """Give the last Mid Boss to `team`, taking it from the team that held it."""
@@ -241,14 +273,15 @@ def _apply_order(item: tuple[str, dict[str, Any]]) -> int:
     return 0 if "_entity_" in name else 1 if name == "boss_killed" else 2
 
 
-def timeline(events: Iterable[RawEvent]) -> Iterator[GameState | Gap | End]:
+def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iterator[GameState | Gap | End]:
     """GameState for every second of game time, in order, a Gap wherever ticks are missing, and End.
 
     Events are applied a tick at a time, when the tick's tick_end arrives. Unknown or unreadable
     events are skipped. The timeline ends at `end`, or when a Core falls; a stream that stops
-    before either ends with the reason.
+    before either ends with the reason. A caller that passes its own tracker can read it, for
+    example its Mid Bosses, when a GameState is yielded: it holds that state then.
     """
-    tracker = Tracker()
+    tracker = Tracker() if tracker is None else tracker
     pending: list[tuple[str, dict[str, Any]]] = []
     current: int | None = None  # the second being filled
     written: int | None = None  # the last second yielded

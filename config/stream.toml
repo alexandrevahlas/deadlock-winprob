@@ -1,0 +1,23 @@
+# Stream settings for the swing server. Read by deadlock_winprob.delivery; the delay, the mode,
+# the display and the team names can also be changed from the caster panel while it runs.
+
+# Seconds every overlay message waits, so the overlay lines up with the delayed broadcast. The
+# panel gets every message at once.
+delay_s = 0
+
+# "auto" sends a swing card to the overlay as soon as it is found; "manual" waits on the panel
+# until someone presses send.
+mode = "auto"
+
+# What the overlay shows: "cards" (a swing card for card_s seconds) or "odds" (a small permanent
+# line with both teams' win chances).
+display = "cards"
+
+# Seconds a swing card stays on the overlay.
+card_s = 6
+
+# Show the Rejuvenator buff countdown on the overlay too (it is always on the panel).
+overlay_rejuv = false
+
+# Team0 (Hidden King, amber) and Team1 (Archmother, sapphire).
+team_names = ["Amber", "Sapphire"]

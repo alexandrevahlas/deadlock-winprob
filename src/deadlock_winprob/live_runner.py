@@ -30,22 +30,30 @@ from deadlock_winprob.live_events import (
     spectate,
     write_recording,
 )
-from deadlock_winprob.live_state import End, Gap, timeline
+from deadlock_winprob.live_state import End, Gap, Tracker, timeline
 from deadlock_winprob.model import Model, load
 
 DEFAULT_MODEL = Path("models/model.json")
 
 
 def run(events: Iterable[RawEvent], model: Model) -> Iterator[dict[str, Any]]:
-    """Rows for every second: its features, P(Team0 wins) and the second the stream was joined at
-    (Mid Boss and Base Guardian kills before it are unknown); a row per gap; a last row
+    """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
+    (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
+    Rejuvenator pickups (information only, never a model input); a row per gap; a last row
     {"end": true} with the winner once a Core falls, or the error if the stream stopped early."""
     joined_at_s = None
-    for item in timeline(events):
+    tracker = Tracker()
+    for item in timeline(events, tracker):
         if isinstance(item, GameState):
             joined_at_s = item.t_s if joined_at_s is None else joined_at_s
             row = features(item)
-            yield {"t_s": item.t_s, "joined_at_s": joined_at_s, "features": row, "p_team0": round(model.predict(row), 6)}
+            yield {
+                "t_s": item.t_s,
+                "joined_at_s": joined_at_s,
+                "features": row,
+                "p_team0": round(model.predict(row), 6),
+                "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
+            }
         elif isinstance(item, Gap):
             yield {"gap_from_s": item.from_s, "gap_to_s": item.to_s}
         elif isinstance(item, End):
