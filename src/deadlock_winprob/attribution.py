@@ -84,11 +84,15 @@ def cause_points(model: Model, before: dict[str, Any], after: dict[str, Any]) ->
 # a second where its own hero dies: that loss goes to Team fight. The soul terms are then split
 # exactly: net_worth_diff_k is linear, and log_net_worth_ratio changes by dlog n0 - dlog n1, each
 # team's part split by its gain shares. Heroes alive split into deaths (Team fight) and respawns
-# (Respawns). Anything that cannot be split (a ratio the model clips, an unknown team worth) stays in
+# (Respawns). A rift's souls go to Rift: from the second it is secured, the team's gains go to Rift
+# up to its rift souls, within RIFT_SOULS_S seconds (157778559: Sapphire's 2,814 landed as +1,878
+# then +1,059). Anything that cannot be split (a ratio the model clips, an unknown team worth) stays in
 # Soul lead, so the causes still add up to the logit change.
 
 RESPAWNS = "Respawns"
-FIGHT_CAUSES = (*CAUSES, RESPAWNS)
+RIFT = "Rift"
+RIFT_SOULS_S = 3
+FIGHT_CAUSES = (*CAUSES, RESPAWNS, RIFT)
 BUILDING_CAUSE = {
     "guardians": "Guardian",
     "walkers": "Walker",
@@ -135,7 +139,15 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
         grouped[CAUSE_OF_INPUT[name]] += term
     soul_parts = dict.fromkeys(FIGHT_CAUSES, 0.0)
     gains: list[dict[str, float]] = [{}, {}]
+    rift_left = [0.0, 0.0]  # rift souls not yet seen in a team's net worth
+    rift_until = -1
     for previous, current in zip(rows, rows[1:]):
+        for rift in current.get("rifts") or []:
+            if rift["secured_s"] is not None and rift["secured_s"] == current["t_s"] and previous["t_s"] < current["t_s"]:
+                rift_left = [rift_left[team] + rift["souls"][team] for team in (0, 1)]
+                rift_until = current["t_s"] + RIFT_SOULS_S - 1
+        if current["t_s"] > rift_until:
+            rift_left = [0.0, 0.0]
         p, c = previous["features"], current["features"]
         for team, sign in ((0, 1), (1, -1)):
             # Heroes alive: a death of this team's hero, or its respawn.
@@ -149,6 +161,13 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
             continue
         for team in (0, 1):
             gain = worth_after[team] - worth_before[team]
+            rift_gain = min(max(gain, 0.0), rift_left[team])
+            if rift_gain > 0:
+                rift_left[team] -= rift_gain
+                gains[team][RIFT] = gains[team].get(RIFT, 0.0) + rift_gain
+                gain -= rift_gain
+                if gain == 0:
+                    continue
             events = second_events(p, c, team, gain) or ["Soul lead"]
             for cause in events:
                 gains[team][cause] = gains[team].get(cause, 0.0) + gain / len(events)

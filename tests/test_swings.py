@@ -338,3 +338,96 @@ def test_the_fight_that_ends_a_rejuv_push_stays_off_air_and_the_recap_goes_out()
         (400, None, False, "in Rejuv push"),
         (400, "Rejuv push", True, None),
     ]
+
+
+# The rift recap
+
+
+def rift_info(appeared_s: int | None, secured_s: int, team: int, souls: list[int]):
+    """Rift info at second t: the rift from its announcement, secured by `team` from secured_s on."""
+
+    def info(t: int) -> list[dict]:
+        if t < (appeared_s if appeared_s is not None else secured_s):
+            return []
+        secured = t >= secured_s
+        return [
+            {
+                "appeared_s": appeared_s,
+                "secured_s": secured_s if secured else None,
+                "secured_by": team if secured else None,
+                "souls": souls if secured else [0, 0],
+            }
+        ]
+
+    return info
+
+
+def rift_cards(swings):
+    return [(s.start_s, s.end_s, s.team, s.before, s.after, s.on_air) for s in swings if s.trigger == "Rift"]
+
+
+def test_a_rift_secured_without_a_fight_is_recapped_quiet_seconds_later():
+    p = steps((0, 0.50), (250, 0.46))
+
+    swings = detect_swings(rows(p, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert rift_cards(swings) == [(250, 270, 1, 0.50, 0.46, True)]
+
+
+def test_a_rift_recap_covers_the_fight_around_it_and_holds_that_fight_card():
+    p = steps((0, 0.50), (240, 0.40), (250, 0.36))
+
+    swings = detect_swings(rows(p, events=(240, 245, 262), rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG)
+
+    assert rift_cards(swings) == [(240, 282, 1, 0.50, 0.36, True)]
+    assert [(s.end_s, s.on_air, s.held) for s in swings if s.trigger is None] == [(282, False, "in Rift")]
+
+
+def test_a_building_inside_the_rift_fight_keeps_its_own_card():
+    p = steps((0, 0.50), (240, 0.40), (250, 0.36), (255, 0.20))
+
+    swings = detect_swings(rows(p, events=(240, 255), changes={255: {"walkers_1": 1}}, rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG)
+
+    assert [(s.trigger, s.end_s, s.on_air) for s in swings] == [("Walker", 255, True), ("Rift", 275, True)]
+
+
+def test_a_rift_card_goes_to_the_team_the_runner_credits_with_the_rift():
+    swings = detect_swings(rows(steps((0, 0.50)), rifts=rift_info(200, 250, 0, [900, 600])), CONFIG)
+
+    assert [s.team for s in swings if s.trigger == "Rift"] == [0]
+
+
+def test_a_fight_that_ends_as_a_quiet_rift_is_secured_keeps_its_own_card():
+    p = steps((0, 0.50), (220, 0.40))
+
+    swings = detect_swings(rows(p, events=(220, 230), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [(None, 220, 250, True, None), ("Rift", 250, 270, True, None)]
+
+
+def test_a_rift_secured_before_the_stream_was_joined_has_no_recap():
+    swings = detect_swings(rows(steps((0, 0.50)), start=260, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert rift_cards(swings) == []
+
+
+def test_a_gap_before_the_rift_recap_drops_it():
+    feed = rows(steps((0, 0.50)), rifts=rift_info(200, 250, 1, [0, 1512]))
+    gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 260)
+    feed = [*feed[:gap_at], {"gap_from_s": 259, "gap_to_s": 262}, *feed[gap_at + 3 :]]
+
+    assert rift_cards(detect_swings(feed, CONFIG)) == []
+
+
+def test_a_rift_is_recapped_once():
+    swings = detect_swings(rows(steps((0, 0.50)), stop=600, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert len(rift_cards(swings)) == 1
+
+
+def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes_its_own_card():
+    p = steps((0, 0.50), (250, 0.46), (260, 0.30))
+
+    swings = detect_swings(rows(p, events=(260, 279, 282), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, True, None)]

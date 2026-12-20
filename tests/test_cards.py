@@ -231,3 +231,34 @@ def test_a_plural_header_keeps_the_one_building_icon_name():
         "Base Guardian Down",
         "Team Fight",
     ]
+
+
+def rift_rows(rift_souls: list[int], **buildings: int) -> tuple[dict, dict]:
+    before = with_totals(row(even_state(1174)), [116_550, 133_203], [20, 22])
+    after_features = with_change(even_state(1174), **buildings)
+    after_features["t_s"] = 1200  # the same buildings as before, plus `buildings`
+    after = with_totals(row(after_features), [117_400, 137_500], [21, 24])
+    after["rifts"] = [
+        {"appeared_s": 660, "secured_s": 717, "secured_by": 1, "souls": [0, 1512]},
+        {"appeared_s": 1137, "secured_s": 1175, "secured_by": 1, "souls": rift_souls},
+    ]
+    return before, after
+
+
+def test_a_rift_card_names_the_team_that_took_it_and_its_rift_souls():
+    before, after = rift_rows([0, 2814])
+
+    card = make_card(MODEL, before, after, start_s=1175, names=NAMES, trigger="Rift", owner=1)
+
+    assert (card["header"], card["header_team"], card["icon"]) == ("Unstable Rift", 1, "Unstable Rift")
+    assert [s["label"] for s in card["stats"]] == ["Kills", "Souls gained", "Rift souls"]
+    assert card["stats"][-1] == {"label": "Rift souls", "values": [0, 2814], "text": ["+0", "+2.8k"]}
+
+
+def test_a_contested_rift_card_shows_both_teams_rift_souls_and_any_building():
+    before, after = rift_rows([900, 600], walkers_0=1)
+
+    card = make_card(MODEL, before, after, start_s=1175, names=NAMES, trigger="Rift", owner=0)
+
+    assert card["stats"][-2] == {"label": "Rift souls", "values": [900, 600], "text": ["+0.9k", "+0.6k"]}
+    assert card["stats"][-1] == {"label": "Buildings", "values": [1, 0], "text": ["1", "0"]}
