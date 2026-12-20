@@ -18,27 +18,27 @@ match data shows that event for the gaining team during the fight (rules in the 
 | 157337251 | 3:06 to 42:34 | 39 | 11 | 1 | 2.8 |
 | 157348296 | 2:25 to 25:45 | 23 | 6 | 0 | 2.6 |
 
-Named causes that match the match data: 36 of 37.
+Named causes that match the match data: 37 of 37.
 
 ## 157245594
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 21:23 | 20:09 | Sapphire 58% → 78% / Soul lead | Soul lead +11.0, Team fight +6.1, Walker +4.0 | kills 2-6, Sapphire 1 walkers | yes |
+| 21:23 | 20:09 | Sapphire 58% → 78% / Walker down | Soul lead +11.0, Team fight +6.1, Walker +4.0 | kills 2-6, Sapphire 1 walkers | yes |
 | 22:37 | 22:17 | Sapphire 73% → 82% / Team fight | Team fight +5.2, Soul lead +4.3, Mid Boss +0.0 | kills 0-2 | yes |
 | 25:36 | 24:35 | Amber 13% → 22% / Team fight | Team fight +5.1, Soul lead +3.0, Time +0.9 | kills 4-3 | yes |
-| 28:57 | 27:09 | Sapphire 69% → 96% / Soul lead | Soul lead +10.3, Shrine +8.0, Patron +6.2 | kills 0-6, Sapphire 1 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines, Mid Boss to Amber (stolen) | yes |
+| 28:57 | 27:09 | Sapphire 69% → 96% / 2 Shrines down | Soul lead +10.3, Shrine +8.0, Patron +6.2 | kills 0-6, Sapphire 1 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines, Mid Boss to Amber (stolen) | yes |
 
 ## 157278939
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 15:33 | 15:13 | Sapphire 54% → 63% / Soul lead | Soul lead +7.5, Team fight +1.7 | kills 0-1 | yes |
-| 16:59 | 15:54 | Amber 39% → 62% / Soul lead | Soul lead +19.1, Walker +3.5, Time +0.7 | kills 4-2, Amber 1 walkers | yes |
-| 18:36 | 17:26 | Sapphire 38% → 68% / Soul lead | Soul lead +21.3, Team fight +5.5, Walker +4.0 | kills 1-5, Sapphire 1 walkers | yes |
-| 19:27 | 18:47 | Sapphire 66% → 82% / Soul lead | Soul lead +8.6, Team fight +4.6, Mid Boss +3.2 | kills 0-4, Mid Boss to Sapphire | yes |
+| 15:33 | 15:13 | Sapphire 54% → 63% / Team fight | Soul lead +7.5, Team fight +1.7 | kills 0-1 | yes |
+| 16:59 | 15:54 | Amber 39% → 62% / Walker down | Soul lead +19.1, Walker +3.5, Time +0.7 | kills 4-2, Amber 1 walkers | yes |
+| 18:36 | 17:26 | Sapphire 38% → 68% / Walker down | Soul lead +21.3, Team fight +5.5, Walker +4.0 | kills 1-5, Sapphire 1 walkers | yes |
+| 19:27 | 18:47 | Sapphire 66% → 82% / Mid Boss · Rejuvs 3-0 | Soul lead +8.6, Team fight +4.6, Mid Boss +3.2 | kills 0-4, Mid Boss to Sapphire | yes |
 | 23:50 | 22:09 | Amber 11% → 19% / Team fight | Team fight +9.8, Soul lead +2.7, Time +1.2 | kills 5-4, Sapphire 1 barrack_bosses, Sapphire 1 walkers | yes |
-| 28:01 | 26:16 | Amber 27% → 75% / Soul lead | Soul lead +21.0, Patron +11.8, Shrine +8.8 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 1 shrines, Amber 1 walkers, Mid Boss to Sapphire (stolen) | yes |
+| 28:01 | 26:16 | Amber 27% → 75% / Patron down | Soul lead +21.0, Patron +11.8, Shrine +8.8 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 1 shrines, Amber 1 walkers, Mid Boss to Sapphire (stolen) | yes |
 
 ## 157279687
 
@@ -49,50 +49,50 @@ Named causes that match the match data: 36 of 37.
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 13:25 | 12:09 | Sapphire 43% → 65% / Soul lead | Soul lead +18.5, Walker +2.5, Team fight +0.6 | kills 3-5, Sapphire 1 walkers | yes |
-| 16:09 | 15:16 | Sapphire 62% → 74% / Soul lead | Soul lead +7.6, Team fight +4.9 | kills 1-4 | yes |
+| 13:25 | 12:09 | Sapphire 43% → 65% / Walker down | Soul lead +18.5, Walker +2.5, Team fight +0.6 | kills 3-5, Sapphire 1 walkers | yes |
+| 16:09 | 15:16 | Sapphire 62% → 74% / Team fight | Soul lead +7.6, Team fight +4.9 | kills 1-4 | yes |
 
 ## 157312094
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 4:03 | 3:41 | Sapphire 45% → 57% / Soul lead | Soul lead +11.3, Time +0.2, Team fight +0.1 | kills 0-2 | yes |
-| 10:46 | 10:15 | Amber 44% → 54% / Soul lead | Soul lead +8.0, Team fight +1.0, Time +0.3 | kills 2-0 | yes |
-| 12:50 | 11:12 | Sapphire 43% → 60% / Soul lead | Soul lead +12.9, Guardian +4.3, Team fight +0.6 | kills 2-4, Sapphire 2 guardians | yes |
-| 13:35 | 13:01 | Sapphire 60% → 69% / Soul lead | Soul lead +8.0, Team fight +1.4 | kills 1-3 | yes |
-| 15:19 | 14:42 | Sapphire 71% → 81% / Soul lead | Soul lead +8.7, Team fight +1.4, Time +0.0 | kills 0-2 | yes |
+| 4:03 | 3:41 | Sapphire 45% → 57% / Team fight | Soul lead +11.3, Time +0.2, Team fight +0.1 | kills 0-2 | yes |
+| 10:46 | 10:15 | Amber 44% → 54% / Team fight | Soul lead +8.0, Team fight +1.0, Time +0.3 | kills 2-0 | yes |
+| 12:50 | 11:12 | Sapphire 43% → 60% / 2 Guardians down | Soul lead +12.9, Guardian +4.3, Team fight +0.6 | kills 2-4, Sapphire 2 guardians | yes |
+| 13:35 | 13:01 | Sapphire 60% → 69% / Team fight | Soul lead +8.0, Team fight +1.4 | kills 1-3 | yes |
+| 15:19 | 14:42 | Sapphire 71% → 81% / Team fight | Soul lead +8.7, Team fight +1.4, Time +0.0 | kills 0-2 | yes |
 
 ## 157312444
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 10:23 | 9:49 | Sapphire 25% → 34% / Soul lead | Soul lead +8.2, Guardian +1.2, Team fight +0.2 | kills 0-1, Sapphire 1 guardians | yes |
-| 11:43 | 10:40 | Amber 67% → 79% / Soul lead | Soul lead +9.3, Guardian +1.4, Team fight +0.8 | kills 3-1, Amber 1 guardians | yes |
+| 10:23 | 9:49 | Sapphire 25% → 34% / Guardian down | Soul lead +8.2, Guardian +1.2, Team fight +0.2 | kills 0-1, Sapphire 1 guardians | yes |
+| 11:43 | 10:40 | Amber 67% → 79% / Guardian down | Soul lead +9.3, Guardian +1.4, Team fight +0.8 | kills 3-1, Amber 1 guardians | yes |
 
 ## 157337251
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 3:55 | 3:28 | Amber 45% → 60% / Soul lead | Soul lead +14.3, Time +0.2, Team fight +0.1 | kills 2-0 | yes |
-| 10:10 | 9:34 | Amber 57% → 66% / Soul lead | Soul lead +7.4, Guardian +1.3, Team fight +0.5 | kills 2-0, Amber 1 guardians | yes |
-| 14:29 | 13:23 | Sapphire 38% → 53% / Soul lead | Soul lead +13.2, Guardian +2.7 | kills 1-3, Sapphire 1 guardians | yes |
-| 20:03 | 19:29 | Sapphire 73% → 86% / Soul lead | Soul lead +8.6, Team fight +5.6 | kills 0-3 | yes |
-| 20:27 | 20:07 | Amber 15% → 27% / Soul lead | Soul lead +5.9, Team fight +5.5, Time +0.2 | kills 1-0 | yes, held (cooldown) |
-| 28:32 | 27:19 | Amber 27% → 53% / Soul lead | Soul lead +13.9, Walker +5.3, Team fight +5.2 | kills 4-3, Amber 1 walkers | yes |
+| 3:55 | 3:28 | Amber 45% → 60% / Team fight | Soul lead +14.3, Time +0.2, Team fight +0.1 | kills 2-0 | yes |
+| 10:10 | 9:34 | Amber 57% → 66% / Guardian down | Soul lead +7.4, Guardian +1.3, Team fight +0.5 | kills 2-0, Amber 1 guardians | yes |
+| 14:29 | 13:23 | Sapphire 38% → 53% / Guardian down | Soul lead +13.2, Guardian +2.7 | kills 1-3, Sapphire 1 guardians | yes |
+| 20:03 | 19:29 | Sapphire 73% → 86% / Team fight | Soul lead +8.6, Team fight +5.6 | kills 0-3 | yes |
+| 20:27 | 20:07 | Amber 15% → 27% / Team fight | Soul lead +5.9, Team fight +5.5, Time +0.2 | kills 1-0 | yes, held (cooldown) |
+| 28:32 | 27:19 | Amber 27% → 53% / Walker down | Soul lead +13.9, Walker +5.3, Team fight +5.2 | kills 4-3, Amber 1 walkers | yes |
 | 31:17 | 30:57 | Sapphire 46% → 63% / Team fight | Team fight +13.0, Soul lead +4.1, Mid Boss +0.1 | kills 0-1 | yes |
-| 33:11 | 32:33 | Amber 36% → 53% / Soul lead | Soul lead +8.9, Team fight +7.7, Time +0.4 | kills 2-1 | yes |
+| 33:11 | 32:33 | Amber 36% → 53% / Team fight | Soul lead +8.9, Team fight +7.7, Time +0.4 | kills 2-1 | yes |
 | 33:42 | 33:15 | Amber 53% → 73% / Team fight | Team fight +14.9, Soul lead +5.0, Time +0.4 | kills 2-0 | yes |
 | 35:17 | 33:58 | Sapphire 20% → 64% / Team fight | Team fight +48.3, Soul lead +0.6, Mid Boss +0.4 | kills 2-4, Amber 1 barrack_bosses | yes |
-| 36:04 | 35:44 | Sapphire 66% → 78% / Team fight | Team fight +7.4, Mid Boss +2.9, Soul lead +2.2 | kills 0-0, Mid Boss to Sapphire | **no** |
-| 39:04 | 38:43 | Sapphire 82% → 92% / Team fight | Team fight +5.0, Shrine +3.9, Soul lead +1.4 | kills 0-1, Sapphire 1 shrines | yes |
+| 36:04 | 35:44 | Sapphire 66% → 78% / Mid Boss · Rejuvs 3-0 | Team fight +7.4, Mid Boss +2.9, Soul lead +2.2 | kills 0-0, Mid Boss to Sapphire | yes |
+| 39:04 | 38:43 | Sapphire 82% → 92% / Shrine down | Team fight +5.0, Shrine +3.9, Soul lead +1.4 | kills 0-1, Sapphire 1 shrines | yes |
 
 ## 157348296
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 3:52 | 3:32 | Sapphire 51% → 60% / Soul lead | Soul lead +8.5, Team fight +0.0 | kills 0-1 | yes |
-| 7:00 | 5:44 | Sapphire 61% → 72% / Soul lead | Soul lead +9.2, Guardian +2.6 | kills 4-3, Sapphire 2 guardians | yes |
-| 8:05 | 7:34 | Sapphire 67% → 77% / Soul lead | Soul lead +9.2, Guardian +1.1, Team fight +0.3 | kills 0-2, Sapphire 1 guardians | yes |
-| 12:49 | 11:46 | Sapphire 80% → 89% / Soul lead | Soul lead +9.5, Walker +1.2, Team fight +0.6 | kills 0-4, Amber 2 guardians, Sapphire 1 walkers | yes |
-| 19:03 | 18:17 | Amber 10% → 25% / Soul lead | Soul lead +10.2, Team fight +2.8, Walker +2.3 | kills 2-1, Amber 1 walkers | yes |
-| 21:27 | 20:47 | Sapphire 75% → 92% / Soul lead | Soul lead +8.1, Team fight +3.5, Base Guardians +3.1 | kills 0-3, Sapphire 1 barrack_bosses, Sapphire 1 walkers | yes |
+| 3:52 | 3:32 | Sapphire 51% → 60% / Team fight | Soul lead +8.5, Team fight +0.0 | kills 0-1 | yes |
+| 7:00 | 5:44 | Sapphire 61% → 72% / 2 Guardians down | Soul lead +9.2, Guardian +2.6 | kills 4-3, Sapphire 2 guardians | yes |
+| 8:05 | 7:34 | Sapphire 67% → 77% / Guardian down | Soul lead +9.2, Guardian +1.1, Team fight +0.3 | kills 0-2, Sapphire 1 guardians | yes |
+| 12:49 | 11:46 | Sapphire 80% → 89% / Walker down | Soul lead +9.5, Walker +1.2, Team fight +0.6 | kills 0-4, Amber 2 guardians, Sapphire 1 walkers | yes |
+| 19:03 | 18:17 | Amber 10% → 25% / Walker down | Soul lead +10.2, Team fight +2.8, Walker +2.3 | kills 2-1, Amber 1 walkers | yes |
+| 21:27 | 20:47 | Sapphire 75% → 92% / Base Guardian down | Soul lead +8.1, Team fight +3.5, Base Guardians +3.1 | kills 0-3, Sapphire 1 barrack_bosses, Sapphire 1 walkers | yes |
