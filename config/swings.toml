@@ -1,0 +1,20 @@
+# Swing cards: when a fight on the live feed becomes a card. Read by deadlock_winprob.swings.
+
+# Smallest change in Team0's win probability, in percentage points, between the second before a
+# fight's first event and the card, for the fight to make a card.
+threshold_pts = 8
+
+# The change must have stayed at least threshold_pts, in the same direction, for this many
+# seconds up to the card, so a fight that is still swinging back does not make one.
+hold_s = 5
+
+# A fight is every kill, hero death, building, Mid Boss kill or claim until this many seconds pass
+# with none. The card goes out at that moment, with the start and end values of the whole fight.
+quiet_s = 20
+
+# Seconds after a card on air before the next one may go on air. A swing inside it is shown on the
+# caster panel only.
+cooldown_s = 30
+
+# Fights that start before this game second never go on air (the first two minutes).
+first_card_s = 120
