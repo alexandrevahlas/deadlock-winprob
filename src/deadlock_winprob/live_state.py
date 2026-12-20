@@ -1,0 +1,314 @@
+"""Turn live events into the module 01 GameState, one per second of game time.
+
+Rules found in recorded ranked matches (2026-12-19) and checked against the dump:
+- Stream team 2 is Team0 and team 3 is Team1.
+- The row for second s uses every event of a tick whose game_time is below s + 1, like the dump's
+  whole seconds. game_time is only trusted once the game rules entity has arrived.
+- A hero is dead from hero_killed until it respawns with at least half its health. Pawn health alone is not
+  enough: a pawn can sit at health 0 for seconds without a death, and a dead hero's pawn can keep
+  1 health, or show some health at the base, before the respawn. A pawn first seen at health 0
+  died before the stream was joined.
+- A building is destroyed at its first health 0 (health 1 for the Patron, whose first phase ends
+  there) or when its entity is deleted. One that is missing from the stream counts as destroyed,
+  which covers a stream joined late.
+- Base Guardians are not sent as entities. Each lane has two; boss_killed names them by objective
+  id, and the dump's objective time is the second one.
+- The Mid Boss kill goes to the team of the hero with the final hit (boss_killed). The claim goes to
+  the team of the latest Rejuvenator pickup (rejuv_status) and moves if the other team picks up a
+  later one: the dump gives a split pickup to the team of the last pickup, not to the team with two
+  (157245594 and 157278939). It is dated at the kill like the dump.
+- The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
+  while the game rules say paused.
+- A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
+  as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls.
+- More than 64 missing ticks between two tick_end events is a gap: the seconds in it are not
+  written, and a Gap is reported instead.
+"""
+
+import json
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+from deadlock_winprob.features import GameState, TeamState
+from deadlock_winprob.live_events import RawEvent
+
+TEAM0, TEAM1 = 2, 3
+MID_BOSS_TEAM = 4
+MAX_TICK_STEP = 64  # one second of ticks
+# Building entity type -> (TeamState field, buildings each team starts with, health that ends it).
+BUILDINGS = {
+    "trooper_boss": ("guardians", 3, 0),
+    "boss_tier2": ("walkers", 3, 0),
+    "destroyable_building": ("shrines", 2, 0),
+    "boss_tier3": ("patrons", 1, 1),
+}
+BASE_GUARDIAN_OBJECTIVES = range(12, 16)  # ECitadelTeamObjective BarrackBoss_Lane1 to Lane4
+BASE_GUARDIANS_PER_LANE = 2
+# A respawned hero is near full health; a dead one can show some health at the base before that
+# (233 of 1895 in a recorded match), and a respawn has been seen at 1665 of 2149.
+RESPAWN_HEALTH_SHARE = 0.5
+REJUV_PICKUP = 4
+
+
+@dataclass(frozen=True)
+class Gap:
+    """Ticks between these two seconds never arrived; no state is written for the seconds between."""
+
+    from_s: int
+    to_s: int
+
+
+@dataclass(frozen=True)
+class End:
+    """The last item of a timeline: the winner once a Core falls (0 or 1, like the dump's
+    winning_team), or why the stream stopped early."""
+
+    winner: int | None = None
+    error: str | None = None
+
+
+@dataclass
+class MidBoss:
+    killed_s: int
+    pickups: Counter[int] = field(default_factory=Counter)
+    claimed_by: int | None = None
+    claimer_previous_claim_s: int | None = None  # to restore if the claim moves away
+
+
+@dataclass
+class Tracker:
+    """Everything known so far, updated one tick at a time."""
+
+    entities: dict[int, dict[str, Any]] = field(default_factory=dict)
+    entity_types: dict[int, str] = field(default_factory=dict)
+    last_tick: dict[int, int] = field(default_factory=dict)
+    destroyed: set[int] = field(default_factory=set)
+    base_guardian_kills: Counter[tuple[int, int]] = field(default_factory=Counter)
+    mid_boss_kills: Counter[int] = field(default_factory=Counter)
+    mid_boss_claims: Counter[int] = field(default_factory=Counter)
+    last_claim_s: dict[int, int] = field(default_factory=dict)
+    mid_bosses: list[MidBoss] = field(default_factory=list)
+    seen_messages: set[tuple[str, str]] = field(default_factory=set)
+    dead: set[int] = field(default_factory=set)  # pawn indices
+    healthy_tick: dict[int, int] = field(default_factory=dict)  # last tick a pawn was seen alive
+    winner: int | None = None
+    clock_started: bool = False
+
+    def apply(self, name: str, data: dict[str, Any], second: int) -> None:
+        if "_entity_" in name:
+            self.apply_entity(name, data)
+        elif name in ("boss_killed", "rejuv_status", "hero_killed"):
+            key = (name, json.dumps(data, sort_keys=True))
+            if key in self.seen_messages:
+                return
+            self.seen_messages.add(key)
+            if name == "boss_killed":
+                self.apply_boss_killed(data, second)
+            elif name == "hero_killed":
+                victim = data.get("entindex_victim")
+                if data.get("tick", 0) >= self.healthy_tick.get(victim, 0):  # not a death already over
+                    self.dead.add(victim)
+            else:
+                self.apply_rejuv(data)
+
+    def rejoin(self) -> None:
+        """A new connection: its snapshot replaces every entity. Deaths, boss kills and claims
+        stay, since only messages give them."""
+        self.entities.clear()
+        self.entity_types.clear()
+        self.last_tick.clear()
+        self.clock_started = False
+
+    def apply_entity(self, name: str, data: dict[str, Any]) -> None:
+        index, delta, entity_type = data.get("entity_index"), data.get("delta"), data.get("entity_type")
+        tick = data.get("tick", 0)
+        if index is None or tick < self.last_tick.get(index, tick):
+            return
+        self.last_tick[index] = tick
+        if entity_type == "game_rules_proxy":
+            self.clock_started = True
+        if delta == "delete":
+            self.entities.pop(index, None)
+            if entity_type in BUILDINGS:
+                self.destroyed.add(index)
+            return
+        if delta == "leave":
+            return
+        fields = {k: v for k, v in data.items() if v is not None}
+        was_destroyed = index in self.destroyed
+        if entity_type == "player_pawn" and index not in self.entities and fields.get("health") == 0:
+            self.dead.add(index)  # already dead when the stream was joined
+        self.entities[index] = {**self.entities.get(index, {}), **fields}
+        self.entity_types[index] = entity_type
+        if entity_type in BUILDINGS and fields.get("health", 1 << 30) <= BUILDINGS[entity_type][2]:
+            self.destroyed.add(index)
+        if entity_type == "boss_tier3" and was_destroyed and fields.get("health") == 0:
+            # The Patron's second phase, the Core, after its first phase ended: the match is over.
+            self.winner = 1 if self.entities[index].get("team") == TEAM0 else 0
+        if entity_type == "player_pawn" and "health" in fields:
+            # Only hero_killed starts a death: a pawn can sit at health 0 for a few seconds without
+            # dying. A dead hero's pawn can keep 1 health, or show some health at the base, until
+            # the respawn.
+            if fields["health"] >= RESPAWN_HEALTH_SHARE * self.entities[index].get("max_health", 0):
+                self.healthy_tick[index] = tick
+                self.dead.discard(index)
+
+    def paused(self) -> bool:
+        return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
+
+    def team_of(self, index: int | None) -> int | None:
+        if index is None or self.entity_types.get(index) != "player_pawn":
+            return None
+        return self.entities[index].get("team")
+
+    def apply_boss_killed(self, data: dict[str, Any], second: int) -> None:
+        owner, objective = data.get("objective_team"), data.get("objective_id")
+        if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
+            self.base_guardian_kills[(owner, objective)] += 1
+        elif owner == MID_BOSS_TEAM:
+            killer = self.team_of(data.get("killer"))
+            self.mid_bosses.append(MidBoss(killed_s=second))
+            if killer in (TEAM0, TEAM1):
+                self.mid_boss_kills[killer] += 1
+                self.claim(killer)
+
+    def apply_rejuv(self, data: dict[str, Any]) -> None:
+        team = data.get("user_team")
+        if data.get("status") != REJUV_PICKUP or team not in (TEAM0, TEAM1) or not self.mid_bosses:
+            return
+        self.mid_bosses[-1].pickups[team] += 1
+        self.claim(team)
+
+    def claim(self, team: int) -> None:
+        """Give the last Mid Boss to `team`, taking it from the team that held it."""
+        boss = self.mid_bosses[-1]
+        if boss.claimed_by == team:
+            return
+        if boss.claimed_by is not None:
+            self.mid_boss_claims[boss.claimed_by] -= 1
+            if boss.claimer_previous_claim_s is None:
+                self.last_claim_s.pop(boss.claimed_by, None)
+            else:
+                self.last_claim_s[boss.claimed_by] = boss.claimer_previous_claim_s
+        boss.claimed_by, boss.claimer_previous_claim_s = team, self.last_claim_s.get(team)
+        self.mid_boss_claims[team] += 1
+        self.last_claim_s[team] = max(boss.killed_s, self.last_claim_s.get(team, boss.killed_s))
+
+    def team_state(self, team: int) -> TeamState:
+        other = TEAM1 if team == TEAM0 else TEAM0
+        players = [e for i, e in self.entities.items() if self.entity_types[i] == "player_controller" and e.get("team") == team]
+        pawns = [i for i, e in self.entities.items() if self.entity_types[i] == "player_pawn" and e.get("team") == team]
+        buildings: dict[str, int] = {}
+        for entity_type, (feature, count, _) in BUILDINGS.items():
+            standing = sum(
+                1
+                for i, e in self.entities.items()
+                if self.entity_types[i] == entity_type and e.get("team") == other and i not in self.destroyed
+            )
+            buildings[feature] = count - standing
+        base_guardians = sum(
+            1
+            for (owner, _), kills in self.base_guardian_kills.items()
+            if owner == other and kills >= BASE_GUARDIANS_PER_LANE
+        )
+        return TeamState(
+            net_worth=sum(p.get("net_worth", 0) for p in players),
+            kills=sum(p.get("kills", 0) for p in players),
+            heroes_alive=sum(i not in self.dead for i in pawns),
+            barrack_bosses=base_guardians,
+            mid_boss_claims=self.mid_boss_claims[team],
+            last_mid_boss_claim_s=self.last_claim_s.get(team),
+            mid_boss_kills=self.mid_boss_kills[team],
+            **buildings,
+        )
+
+    def state(self, t_s: int) -> GameState:
+        return GameState(t_s=t_s, team0=self.team_state(TEAM0), team1=self.team_state(TEAM1))
+
+
+def _decode(event: RawEvent) -> dict[str, Any] | None:
+    try:
+        data = json.loads(event.data)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _apply_order(item: tuple[str, dict[str, Any]]) -> int:
+    name = item[0]
+    return 0 if "_entity_" in name else 1 if name == "boss_killed" else 2
+
+
+def timeline(events: Iterable[RawEvent]) -> Iterator[GameState | Gap | End]:
+    """GameState for every second of game time, in order, a Gap wherever ticks are missing, and End.
+
+    Events are applied a tick at a time, when the tick's tick_end arrives. Unknown or unreadable
+    events are skipped. The timeline ends at `end`, or when a Core falls; a stream that stops
+    before either ends with the reason.
+    """
+    tracker = Tracker()
+    pending: list[tuple[str, dict[str, Any]]] = []
+    current: int | None = None  # the second being filled
+    written: int | None = None  # the last second yielded
+    last_tick: int | None = None
+    rejoined = False
+    error = "the stream stopped before end"
+    for event in events:
+        if event.name == "end":
+            if current is not None and (written is None or current > written):
+                yield tracker.state(current)
+            yield End()
+            return
+        if event.name == "error":
+            error = event.data
+            continue
+        data = _decode(event)
+        if data is None:
+            continue
+        if event.name == "message" and data.get("status") == "connected" and tracker.clock_started:
+            # A reconnect: the server starts again with a full snapshot.
+            if current is not None and (written is None or current > written):
+                yield tracker.state(current)
+                written = current
+            tracker.rejoin()
+            pending, rejoined = [], True
+            continue
+        if event.name != "tick_end":
+            pending.append((event.name, data))
+            continue
+        tick, game_time = data.get("tick"), data.get("game_time")
+        if not isinstance(tick, int) or not isinstance(game_time, (int, float)):
+            continue
+        second = int(game_time // 1)
+        if tracker.clock_started and current is not None and last_tick is not None:
+            if tracker.paused():
+                # The server's game_time runs on during a pause and jumps back on resume.
+                second = current
+            if second > current and (written is None or current > written):
+                yield tracker.state(current)
+                written = current
+            if tick - last_tick > MAX_TICK_STEP:
+                yield Gap(from_s=current, to_s=second)
+        clock_was_running = tracker.clock_started
+        # Entities first, so a boss kill in the same tick can look up the killer's team.
+        for name, payload in sorted(pending, key=_apply_order):
+            try:
+                tracker.apply(name, payload, second)
+            except (TypeError, ValueError, AttributeError):
+                continue  # a field of an unexpected type
+        pending = []
+        if tracker.winner is not None:
+            yield End(winner=tracker.winner)
+            return
+        if not tracker.clock_started:
+            continue
+        if not clock_was_running and rejoined and current is not None:
+            yield Gap(from_s=current, to_s=second)
+            rejoined = False
+        current = second if current is None else max(current, second)
+        last_tick = tick if last_tick is None else max(last_tick, tick)
+    if current is not None and (written is None or current > written):
+        yield tracker.state(current)
+    yield End(error=error)

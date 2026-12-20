@@ -2,7 +2,7 @@
 
 import json
 import urllib.request
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +10,11 @@ import duckdb
 
 MANIFEST_URL = "https://data.deadlock-api.com/v1/manifest.json"
 BIG_PATCH_DAYS_URL = "https://api.deadlock-api.com/v1/patches/big-days"
+# Valve posts every game update, minor ones included, as a Steam announcement.
+STEAM_ANNOUNCEMENTS_URL = (
+    "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/"
+    "?appid=1422450&count=200&maxlength=1&feeds=steam_community_announcements"
+)
 PARTITION_SIZE = 1_000_000  # match_player is partitioned by match_id div 1e6
 
 # Enough to filter matches. Kept for every row, so drop counts cover all modes.
@@ -39,6 +44,7 @@ PLAYER_COLUMNS = (
     "objectives.team_objective",
     "objectives.team",
     "objectives.destroyed_time_s",
+    "mid_boss.team_killed",
     "mid_boss.team_claimed",
     "mid_boss.destroyed_time_s",
     "death_details.game_time_s",
@@ -59,6 +65,21 @@ def big_patch_days() -> list[datetime]:
     """Big patch release times from deadlock-api, as naive UTC datetimes."""
     days = fetch_json(BIG_PATCH_DAYS_URL)
     return [datetime.fromisoformat(day.replace("Z", "+00:00")).replace(tzinfo=None) for day in days]
+
+
+def update_times(news: dict[str, Any]) -> list[datetime]:
+    """Times of the Steam announcements whose title names an update ("Minor Update - 11-30-2026"),
+    as naive UTC datetimes. Hero releases, events and hotfixes of other modes are left out."""
+    return sorted(
+        datetime.fromtimestamp(item["date"], UTC).replace(tzinfo=None)
+        for item in news["appnews"]["newsitems"]
+        if "update" in item["title"].lower()
+    )
+
+
+def game_updates(big_days: list[datetime]) -> list[datetime]:
+    """Every game update: the big patch days and the updates announced on Steam."""
+    return sorted(set(big_days) | set(update_times(fetch_json(STEAM_ANNOUNCEMENTS_URL))))
 
 
 def compacted_partitions(manifest: dict[str, Any], count: int, min_base_files: int = 10) -> list[int]:

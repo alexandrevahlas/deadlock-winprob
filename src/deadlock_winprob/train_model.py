@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from deadlock_winprob.features import PER_TEAM_COUNTS  # noqa: E402
+from deadlock_winprob.training_data import STATS_DELAY_S  # noqa: E402
 from deadlock_winprob.metrics import (  # noqa: E402
     TIME_BUCKETS,
     auc,
@@ -37,6 +38,7 @@ from deadlock_winprob.model import (  # noqa: E402
     read_rows,
     save,
     split_by_match,
+    train,
 )
 
 METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
@@ -47,7 +49,7 @@ METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
     "favourite wins": favourite_wins,
 }
 BOOTSTRAP_RESAMPLES = 1000
-WORTH_TIMES_S = (540, 1200, 1800)
+WORTH_TIMES_S = (540, 1200, 1800)  # stats snapshots stamped closest to 10, 20 and 30 minutes
 MAX_PER_TEAM = {"guardians": 3, "walkers": 3, "barrack_bosses": 3, "shrines": 2}  # lanes 1, 3, 4; two shrines
 RARE_SHARE = 0.01  # an event seen in fewer games than this at a time is "not seen"
 ECE_LIMIT_OVERALL = 0.03
@@ -116,11 +118,16 @@ def typical_net_worth(rows: list[TrainingRow]) -> float:
     return statistics.median(values)
 
 
+def rows_of_snapshot(rows: list[TrainingRow], stamp_s: int) -> list[TrainingRow]:
+    """The rows built from the stats snapshot stamped stamp_s, which sit up to STATS_DELAY_S later."""
+    return [r for r in rows if stamp_s <= r["t_s"] <= stamp_s + STATS_DELAY_S]
+
+
 def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
     """Change in P(Team0 wins) from one event for Team0, starting from a typical even state."""
     table = []
     for t_s in WORTH_TIMES_S:
-        at_t = [r for r in rows if r["t_s"] == t_s]
+        at_t = rows_of_snapshot(rows, t_s)
         games = len(at_t)
         typical = {
             name: round(statistics.median([r[f"{name}_0"] for r in at_t] + [r[f"{name}_1"] for r in at_t]))
@@ -128,7 +135,7 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
         }
         team_net_worth = typical_net_worth(at_t)
         even: dict[str, Any] = {
-            "t_s": t_s,
+            "t_s": at_t[0]["t_s"] if at_t else t_s,
             "net_worth_diff": 0,
             "net_worth_ratio": 1.0,
             "kill_diff": 0,
@@ -142,8 +149,25 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
             need = typical[name] + 1
             return sum(max(r[f"{name}_0"], r[f"{name}_1"]) >= need for r in at_t)
 
+        # A team with more claims than kills stole at least one Mid Boss.
+        steals = sum(r["mid_boss_claims_0"] != r["mid_boss_kills_0"] for r in at_t)
         events = {
-            "Mid Boss claim": ({"mid_boss_claims_0": typical["mid_boss_claims"] + 1, "since_mid_boss_claim_s_0": 0}, seen("mid_boss_claims")),
+            "Mid Boss": (
+                {
+                    "mid_boss_kills_0": typical["mid_boss_kills"] + 1,
+                    "mid_boss_claims_0": typical["mid_boss_claims"] + 1,
+                    "since_mid_boss_claim_s_0": 0,
+                },
+                seen("mid_boss_claims"),
+            ),
+            "Mid Boss steal vs enemy claim": (
+                {
+                    "mid_boss_kills_1": typical["mid_boss_kills"] + 1,
+                    "mid_boss_claims_0": typical["mid_boss_claims"] + 1,
+                    "since_mid_boss_claim_s_0": 0,
+                },
+                steals,
+            ),
             "Guardian": ({"guardians_0": typical["guardians"] + 1}, seen("guardians")),
             "Walker": ({"walkers_0": typical["walkers"] + 1}, seen("walkers")),
             "Shrine": ({"shrines_0": typical["shrines"] + 1}, seen("shrines")),
@@ -155,11 +179,17 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
                 sum(abs(r["net_worth_diff"]) >= 5000 for r in at_t),
             ),
         }
-        base = model.predict(even)
+        # A steal is weighed against what it prevents: Team1 claiming the Mid Boss it killed.
+        enemy_claim = {
+            "mid_boss_kills_1": typical["mid_boss_kills"] + 1,
+            "mid_boss_claims_1": typical["mid_boss_claims"] + 1,
+            "since_mid_boss_claim_s_1": 0,
+        }
+        baselines = {"Mid Boss steal vs enemy claim": {**even, **enemy_claim}}
         for event, (change, backing) in events.items():
             after = {**even, **change}
             all_taken = any(after.get(f"{name}_0", 0) > limit for name, limit in MAX_PER_TEAM.items())
-            delta = model.predict(after) - base
+            delta = model.predict(after) - model.predict(baselines.get(event, even))
             table.append(
                 {
                     "t_s": t_s,
@@ -172,6 +202,33 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
                     "team_net_worth": team_net_worth,
                 }
             )
+    return table
+
+
+def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picked: Model) -> list[dict[str, Any]]:
+    """Scores per game update. A train update is scored by a logistic fitted on every other update,
+    so a change in how game state maps to winning shows as a worse score there. Test is scored by
+    the picked model."""
+
+    def score(name: str, rows: list[TrainingRow], p: np.ndarray) -> dict[str, Any]:
+        y = np.array([r["team0_won"] for r in rows])
+        return {
+            "update": name,
+            "matches": len({r["match_id"] for r in rows}),
+            "log loss": log_loss(y, p),
+            "ECE": expected_calibration_error(y, p),
+            "mean p": float(p.mean()),
+            "win rate": float(y.mean()),
+        }
+
+    table = []
+    for update in sorted({r["game_update"] for r in train_rows}, key=str):
+        held_out = [r for r in train_rows if r["game_update"] == update]
+        model = train([r for r in train_rows if r["game_update"] != update], "logistic")
+        table.append(score(f"{update} (train, left out)", held_out, np.array(model.predict_rows(held_out))))
+    for update in sorted({r["game_update"] for r in test_rows}, key=str):
+        rows = [r for r in test_rows if r["game_update"] == update]
+        table.append(score(f"{update} (test, picked)", rows, np.array(picked.predict_rows(rows))))
     return table
 
 
@@ -242,6 +299,7 @@ def write_report(
     lobby: dict[str, dict[str, dict[str, Interval]]],
     dlns: dict[str, dict[str, dict[str, Interval]]],
     sizes: dict[str, tuple[int, int]],
+    updates: list[dict[str, Any]] | None = None,
 ) -> None:
     v = report["validation"]
     gain, low, high = v["lightgbm_gain"]
@@ -304,6 +362,25 @@ def write_report(
     lines += [
         "![Reliability on test](model-report/reliability-test.png)",
         "",
+    ]
+    if updates:
+        lines += [
+            "## By game update",
+            "",
+            "Each train update is scored by a logistic fitted on all the other updates, so if an update changed "
+            "how game state maps to winning, its score is worse than the others. Times are UTC: big patch days "
+            "and the updates Valve announces on Steam. Log loss depends on the game length mix of an update, so "
+            "compare ECE and mean p against win rate more than log loss across updates.",
+            "",
+            "| update | matches | log loss | ECE | mean p | win rate |",
+            "|---|---|---|---|---|---|",
+            *(
+                f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} | {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
+                for u in updates
+            ),
+            "",
+        ]
+    lines += [
         "## DLNS games",
         "",
         f"{sizes['DLNS'][0]} Night Shift matches ({sizes['DLNS'][1]} rows) from docs/dlns-match-ids.csv. "
@@ -328,7 +405,9 @@ def write_report(
         "and any mid boss claim more than 10 minutes old). Times are the snapshots closest to 10, 20 and 30 minutes. "
         f"\"not seen\" means fewer than {RARE_SHARE:.0%} of validation games at that time reach that state. "
         "Games is how many validation games at that time do. \"all taken\" means the typical team already "
-        "destroyed every building of that kind.",
+        "destroyed every building of that kind. A Mid Boss is a kill and a claim by Team0. A steal (Team1 "
+        "kills the Mid Boss, Team0 picks up the Rejuvenators) is compared with what it prevents, Team1 "
+        "claiming the Mid Boss it killed; its games are those where a team claimed a Mid Boss it did not kill.",
         "",
         "| event | " + " | ".join(f"{t // 60}:{t % 60:02d}" for t in WORTH_TIMES_S) + " |",
         "|---" * (len(WORTH_TIMES_S) + 1) + "|",
@@ -387,7 +466,8 @@ def main() -> None:
         return len({r["match_id"] for r in rows}), len(rows)
 
     sizes = {"train": size(train_rows), "test": size(test_rows), "private lobby": size(lobby_rows), "DLNS": size(dlns_rows)}
-    write_report(args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes)
+    updates = by_update(train_rows, test_rows, picked)
+    write_report(args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes, updates)
     print((args.docs_dir / "model-report.md").read_text())
 
 
