@@ -12,7 +12,9 @@ Replay files are deleted once read.
 
 import argparse
 import json
+import os
 import shutil
+import threading
 import time
 import urllib.error
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -54,6 +56,19 @@ class Job:
     data_dir: Path
     server: str
     min_free_gb: float
+
+
+def exit_with_parent(check_s: float = 1.0) -> None:
+    """Pool initializer: end the worker once the run that started it is gone, so a stopped run
+    leaves no workers downloading. Their replay files are removed by the next run."""
+    parent = os.getppid()
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(check_s)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def wait_for_disk(path: Path, min_free_gb: float, wait_s: float = 60.0) -> None:
@@ -195,7 +210,7 @@ def main() -> None:
     todo = todo[: args.limit]
     jobs = [Job(m, replay_url(m, *salts[m]), rows_by_match[m], data_dir, args.server, args.min_free_gb) for m in todo]
     log = data_dir / "replay" / "matches.jsonl"
-    with ProcessPoolExecutor(args.workers) as pool, log.open("a") as out:
+    with ProcessPoolExecutor(args.workers, initializer=exit_with_parent) as pool, log.open("a") as out:
         futures = {pool.submit(build_match, job): job.match_id for job in jobs}
         for i, future in enumerate(as_completed(futures), 1):
             try:

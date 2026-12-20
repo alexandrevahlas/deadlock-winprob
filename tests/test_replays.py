@@ -1,5 +1,10 @@
 import bz2
 import json
+import os
+import signal
+import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -188,3 +193,38 @@ def test_oldest_matches_come_first_with_validation_matches_mixed_in_early():
     assert sorted(order) == list(range(20))
     assert order[:6] == [0, 1, 15, 2, 3, 17]
     assert order[6:] == [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19]
+
+
+STOPPED_RUN = """
+import os, time
+from concurrent.futures import ProcessPoolExecutor
+from deadlock_winprob.build_replay_data import exit_with_parent
+
+pool = ProcessPoolExecutor(1, initializer=exit_with_parent)
+print(pool.submit(os.getpid).result(), flush=True)
+pool.submit(time.sleep, 60)
+time.sleep(60)
+"""
+
+
+def is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_stopping_the_run_stops_its_workers() -> None:
+    run = subprocess.Popen([sys.executable, "-c", STOPPED_RUN], stdout=subprocess.PIPE, text=True)
+    worker = int(run.stdout.readline())
+    run.kill()
+    run.wait()
+    try:
+        deadline = time.monotonic() + 10
+        while is_running(worker) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert not is_running(worker)
+    finally:
+        if is_running(worker):
+            os.kill(worker, signal.SIGKILL)
