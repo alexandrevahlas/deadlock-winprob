@@ -35,13 +35,13 @@ function image(file, className) {
 }
 
 function side(team, p) {
-    const box = element("div", "side t" + team);
-    const logo = settings.team_logos[team]
-        ? image(settings.team_logos[team], "logo")
-        : element("div", "logo", (settings.team_names[team] || "?").charAt(0));
+    // Without a logo file the team is its name alone: no stand-in mark.
+    const logo = settings.team_logos[team];
+    const box = element("div", "side t" + team + (logo ? "" : " nologo"));
     const pct = element("div", "pct", String(Math.round(100 * p)));
     pct.append(element("span", "sign", "%"));
-    box.append(logo, element("div", "name", settings.team_names[team]), pct);
+    if (logo) box.append(image(logo, "logo"));
+    box.append(element("div", "name", settings.team_names[team]), pct);
     return box;
 }
 

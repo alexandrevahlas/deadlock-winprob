@@ -16,8 +16,7 @@
     --card-deep: #0a2c2a;
     --plate: #082321;
     --rim: #c9a54a;
-    --rim-soft: rgba(201, 165, 74, 0.35);
-    --card-soft: #a9c4bf;
+    --card-soft: rgb(255 255 255 / 0.68);  /* muted text on the plate: white, not a gray */
     --up: #7fdc8a;
     --down: #ff6f5e;
     --display: "Barlow Condensed", "Arial Narrow", sans-serif;
@@ -33,8 +32,8 @@ body.overlay {
     overflow: hidden;
 }
 
-/* Swing card: a broadcast plate. Square edges, one chamfered corner, hairline rules in the rim
-   gold, numbers set tight and tabular. */
+/* Swing card: a broadcast plate. Square edges, one chamfered corner, one rule in the rim gold;
+   the header and the stats sit on darker bands instead of behind lines. */
 
 .card {
     position: absolute;
@@ -49,7 +48,7 @@ body.overlay {
 
 .card.shown { opacity: 1; transform: none; }
 .card .plate {
-    background: linear-gradient(180deg, var(--card) 0%, var(--card-deep) 100%);
+    background: var(--card);
     clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
 }
 
@@ -76,27 +75,13 @@ body.overlay {
 .card .title.long { font-size: 25px; letter-spacing: 0.03em; }
 .card .title .t0 { color: var(--team0); }
 .card .title .t1 { color: var(--team1); }
-.card .clock { text-align: right; color: var(--card-soft); font-family: var(--display); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card .clock { text-align: right; color: var(--card-soft); font-family: var(--display); font-size: 17px; font-weight: 600; }
 
 .card .teams { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 18px 8px; }
 .card .side { display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; align-items: end; }
 .card .side.t1 { grid-template-columns: 1fr 40px; text-align: right; }
-.card .side .logo {
-    grid-row: 1 / span 2;
-    align-self: center;
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    font-family: var(--display);
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--card-deep);
-    object-fit: contain;
-}
-.card .t0 .logo { background: var(--team0); clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px)); }
-.card .t1 .logo { background: var(--team1); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
-.card img.logo { background: none; clip-path: none; }
+.card .side.nologo { grid-template-columns: 1fr; }
+.card .side .logo { grid-row: 1 / span 2; align-self: center; width: 40px; height: 40px; object-fit: contain; }
 .card .side.t1 .logo { grid-column: 2; }
 .card .side.t1 .name, .card .side.t1 .pct { grid-column: 1; }
 .card .side.t1 .name { grid-row: 1; }
@@ -104,7 +89,7 @@ body.overlay {
 .card .name { font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: 0.01em; }
 .card .t0 .name { color: var(--team0); }
 .card .t1 .name { color: var(--team1); }
-.card .pct { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.card .pct { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 0.85; }
 .card .pct .sign { font-size: 0.5em; margin-left: -1px; vertical-align: 0.75em; color: var(--card-soft); }
 
 .card .split { position: relative; display: flex; height: 6px; margin: 4px 18px 0; }
@@ -112,14 +97,14 @@ body.overlay {
 .card .split .t1 { background: var(--team1); }
 .card .split::after { content: ""; position: absolute; left: 50%; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--ink); opacity: 0.7; }
 
-.card .split + .stats { margin-top: 14px; }
-.card .change { display: flex; justify-content: space-between; padding: 8px 18px 12px; font-family: var(--display); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card .split + .stats { margin-top: 16px; }
+.card .change { display: flex; justify-content: space-between; padding: 8px 18px 12px; font-family: var(--display); font-size: 19px; font-weight: 600; }
 .card .up { color: var(--up); }
 .card .down { color: var(--down); }
 .card .flat { color: var(--card-soft); }
 
-.card .stats { border-top: 1px solid var(--rim-soft); padding: 10px 18px 14px; display: grid; gap: 7px; }
-.card .stat { display: grid; grid-template-columns: 64px 1fr 116px 1fr 64px; align-items: center; column-gap: 8px; font-family: var(--display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card .stats { background: var(--card-deep); padding: 12px 18px 14px; display: grid; gap: 7px; }
+.card .stat { display: grid; grid-template-columns: 64px 1fr 116px 1fr 64px; align-items: center; column-gap: 8px; font-family: var(--display); font-size: 20px; font-weight: 600; }
 .card .stat .right { text-align: right; }
 .card .stat .label { text-align: center; color: var(--card-soft); font-family: var(--display); font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .card .stat .bar { height: 6px; }
@@ -160,11 +145,7 @@ body.panel {
     color: var(--ink);
 }
 
-.panel section {
-    margin-bottom: 16px;
-    padding: 12px;
-    border: 1px solid var(--line);
-}
+.panel section { margin-bottom: 28px; }
 
 .panel h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
 .panel .big { font-size: 32px; font-weight: 600; }
