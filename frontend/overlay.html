@@ -6,12 +6,13 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="overlay">
-<div class="card" id="card"></div>
+<div class="card" id="card"><div class="plate" id="plate"></div></div>
 <div class="odds" id="odds"></div>
 <div class="rejuv" id="rejuv"></div>
 <script>
 // Messages arrive already delayed and gated by the server. The text comes from the server too.
 const card = document.getElementById("card");
+const plate = document.getElementById("plate");
 const odds = document.getElementById("odds");
 const rejuv = document.getElementById("rejuv");
 let settings = {display: "cards", card_s: 6, overlay_rejuv: false, team_names: ["", ""], team_logos: ["", ""], icons: {}};
@@ -38,7 +39,9 @@ function side(team, p) {
     const logo = settings.team_logos[team]
         ? image(settings.team_logos[team], "logo")
         : element("div", "logo", (settings.team_names[team] || "?").charAt(0));
-    box.append(logo, element("div", "name", settings.team_names[team]), element("div", "pct", Math.round(100 * p) + "%"));
+    const pct = element("div", "pct", String(Math.round(100 * p)));
+    pct.append(element("span", "sign", "%"));
+    box.append(logo, element("div", "name", settings.team_names[team]), pct);
     return box;
 }
 
@@ -87,7 +90,7 @@ function buildCard(message) {
         stats.append(...c.stats.map(statRow));
         parts.push(stats);
     }
-    card.replaceChildren(...parts);
+    plate.replaceChildren(...parts);
 }
 
 // Cards that arrive together are shown one after the other, each for card_s seconds.
