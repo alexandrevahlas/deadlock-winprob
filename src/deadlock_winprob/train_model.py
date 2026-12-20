@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from deadlock_winprob.features import PER_TEAM_COUNTS  # noqa: E402
+from deadlock_winprob.features import HERO_SLOTS, NO_HERO, PER_TEAM_COUNTS  # noqa: E402
 from deadlock_winprob.training_data import STATS_DELAY_S  # noqa: E402
 from deadlock_winprob.metrics import (  # noqa: E402
     TIME_BUCKETS,
@@ -141,6 +141,10 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
             "kill_diff": 0,
             "since_mid_boss_claim_s_0": None,
             "since_mid_boss_claim_s_1": None,
+            "respawn_wait_s_0": 0,
+            "respawn_wait_s_1": 0,
+            # No line-up: the state is even and hero-neutral.
+            **{f"{slot}_{team}": NO_HERO for slot in HERO_SLOTS for team in (0, 1)},
         }
         for name, value in typical.items():
             even[f"{name}_0"] = even[f"{name}_1"] = value
