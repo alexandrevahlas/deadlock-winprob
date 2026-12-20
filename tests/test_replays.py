@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import zstandard
 
-from deadlock_winprob.build_replay_data import drop_reason, job_order, match_rows, parity
+from deadlock_winprob.build_replay_data import drop_reason, job_order, match_rows, parity, remove
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import timeline
@@ -228,3 +228,13 @@ def test_stopping_the_run_stops_its_workers() -> None:
     finally:
         if is_running(worker):
             os.kill(worker, signal.SIGKILL)
+
+
+def test_remove_frees_a_replay_another_process_still_has_open(tmp_path: Path) -> None:
+    replay = tmp_path / "1.dem"
+    replay.write_bytes(b"x" * 1000)
+    with replay.open("rb") as held:  # as Docker's file sharing holds a replay it has read
+        remove(replay)
+        assert not replay.exists()
+        assert os.fstat(held.fileno()).st_size == 0
+    remove(tmp_path / "missing.dem")

@@ -71,6 +71,14 @@ def exit_with_parent(check_s: float = 1.0) -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
+def remove(path: Path) -> None:
+    """Empty, then delete a replay file. Docker's file sharing can keep a deleted file open, which
+    holds its space until Docker restarts; an emptied file holds none."""
+    if path.exists():
+        os.truncate(path, 0)
+        path.unlink()
+
+
 def wait_for_disk(path: Path, min_free_gb: float, wait_s: float = 60.0) -> None:
     """Block until the disk holding `path` has at least `min_free_gb` free."""
     while shutil.disk_usage(path).free < min_free_gb * 1e9:
@@ -137,8 +145,8 @@ def build_match(job: Job) -> dict[str, Any]:
         states = replay_states(replay_events(replay.name, job.server))
         record["parse_s"] = round(time.monotonic() - start, 1)
     finally:
-        replay.unlink(missing_ok=True)
-        replay.with_suffix(".tmp").unlink(missing_ok=True)
+        remove(replay)
+        remove(replay.with_suffix(".tmp"))
     reason = drop_reason(states, job.dump_rows[0]["team0_won"])
     record["parity"] = parity(states, job.dump_rows)
     if reason is not None:
@@ -187,7 +195,7 @@ def main() -> None:
     for sub in ("rows", "files"):
         (data_dir / "replay" / sub).mkdir(parents=True, exist_ok=True)
     for stale in (data_dir / "replay" / "files").iterdir():  # left by a run that was stopped
-        stale.unlink()
+        remove(stale)
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     con.execute("INSTALL httpfs; LOAD httpfs;")
