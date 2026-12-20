@@ -6,7 +6,7 @@ from live_fixtures import boss_killed, controller, hero_killed, pawn, rejuv, str
 from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
-LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, first_card_s=120)
+LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
 
 # 5. Delay buffer
@@ -161,3 +161,14 @@ def test_a_lost_feed_reaches_the_panel_as_an_end_with_the_error():
     feed(server, NowLoop(), lost(), MODEL, LOOSE)
 
     assert server.history[-1] == {"type": "end", "error": "live feed lost: gave up after 5 attempts"}
+
+
+def test_the_timeline_gets_every_kill_and_objective_with_its_change():
+    events = [m for m in pipeline(fight_stream(), MODEL, LOOSE) if m["type"] == "event"]
+
+    assert [(m["t_s"], m["items"]) for m in events] == [
+        (130, [{"team": 0, "what": "kill", "count": 1}]),
+        (131, [{"team": 0, "what": "kill", "count": 1}]),
+        (150, [{"team": 0, "what": "Mid Boss kill", "count": 1}, {"team": 0, "what": "Mid Boss claim", "count": 1}]),
+    ]
+    assert events[0]["p_after"] > events[0]["p_before"]

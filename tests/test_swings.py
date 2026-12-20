@@ -3,7 +3,7 @@
 from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
 from swing_fixtures import rows, step
 
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
 
 def on_air(swings):
@@ -116,11 +116,11 @@ def test_a_fight_that_starts_after_two_minutes_goes_on_air():
 def test_every_default_comes_from_the_config_file():
     config = load_config()
 
-    assert config == SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+    assert config == SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():
-    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
 
@@ -131,3 +131,98 @@ def test_a_fight_does_not_carry_over_a_gap_in_the_stream():
     gap = {"gap_from_s": 205, "gap_to_s": 230}
 
     assert detect_swings(before + [gap] + after, CONFIG) == []
+
+
+# Building and Mid Boss cards fire at their moment (decided 2026-12-20).
+
+
+def steps(*points: tuple[int, float]):
+    """P(Team0 wins) that steps to each value at its second."""
+    return lambda t: [p for at, p in ((0, points[0][1]), *points) if at <= t][-1]
+
+
+def test_a_walker_fires_a_card_in_the_second_it_falls():
+    swings = detect_swings(rows(steps((0, 0.50), (200, 0.60)), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team, s.before, s.after) for s in swings] == [(200, "Walker", 0, 0.50, 0.60)]
+
+
+def test_kills_after_a_building_card_do_not_fire_another_card():
+    p = steps((0, 0.50), (200, 0.60), (205, 0.63), (210, 0.66))
+
+    swings = detect_swings(rows(p, events=(205, 210), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger) for s in swings] == [(200, "Walker")]
+
+
+def test_a_second_building_in_the_same_fight_fires_a_new_card_even_inside_the_cooldown():
+    p = steps((0, 0.50), (200, 0.60), (210, 0.70))
+
+    swings = detect_swings(rows(p, changes={200: {"walkers_0": 1}, 210: {"shrines_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.before, s.after, s.on_air) for s in swings] == [
+        (200, "Walker", 0.50, 0.60, True),
+        (210, "Shrine", 0.60, 0.70, True),
+    ]
+
+
+def test_a_building_below_the_threshold_waits_for_the_end_of_the_fight():
+    p = steps((0, 0.50), (200, 0.53), (205, 0.62))
+
+    swings = detect_swings(rows(p, events=(205,), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings] == [(225, None, 0.50, 0.62)]
+
+
+def test_a_building_taken_by_the_team_that_lost_the_fight_fires_no_building_card():
+    p = steps((0, 0.50), (195, 0.38))
+
+    swings = detect_swings(rows(p, events=(195,), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger) for s in swings] == [(220, None)]
+
+
+def mid_boss_info(killed_s: int, pickups: dict[int, list[int]], claimed_by: dict[int, int]):
+    """Mid Boss info at second t: pickups[t] and claimed_by[t] apply from second t on."""
+
+    def info(t: int) -> list[dict]:
+        if t < killed_s:
+            return []
+        latest = max(s for s in pickups if s <= t) if any(s <= t for s in pickups) else None
+        owner = max(s for s in claimed_by if s <= t)
+        return [
+            {
+                "killed_s": killed_s,
+                "killed_by": 0,
+                "pickups": pickups[latest] if latest is not None else [0, 0],
+                "claimed_by": claimed_by[owner],
+                "revives_used": 0,
+                "window_end_s": None,
+            }
+        ]
+
+    return info
+
+
+def test_a_stolen_mid_boss_fires_for_the_claiming_team_once_all_rejuvenators_are_picked_up():
+    p = steps((0, 0.50), (200, 0.60), (207, 0.38))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 207: {"mid_boss_claims_0": -1, "mid_boss_claims_1": 1}}
+    info = mid_boss_info(200, {204: [1, 0], 207: [1, 1], 209: [1, 2]}, {200: 0, 207: 1})
+
+    swings = detect_swings(rows(p, changes=changes, mid_bosses=info), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team, s.after) for s in swings] == [(209, "Mid Boss", 1, 0.38)]
+
+
+def test_a_mid_boss_without_rejuvenator_info_fires_after_the_settle_time():
+    p = steps((0, 0.50), (200, 0.62))
+
+    swings = detect_swings(rows(p, changes={200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team) for s in swings] == [(220, "Mid Boss", 0)]
+
+
+def test_a_building_in_the_first_two_minutes_is_held():
+    swings = detect_swings(rows(steps((0, 0.50), (110, 0.60)), changes={110: {"guardians_0": 1}}), CONFIG)
+
+    assert [(s.trigger, s.on_air, s.held) for s in swings] == [("Guardian", False, "early")]

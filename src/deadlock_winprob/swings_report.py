@@ -89,7 +89,7 @@ def match_cards(recording: Path, players: list[PlayerRow], model: Model, config:
     seconds = [r for r in rows if "t_s" in r]
     cards = []
     for swing in detect_swings(rows, config):
-        card = make_card(model, swing.before_row, swing.after_row, swing.start_s, DEFAULT_NAMES)
+        card = make_card(model, swing.before_row, swing.after_row, swing.start_s, DEFAULT_NAMES, swing.trigger, swing.rows)
         facts = fight_facts(players, swing.start_s, swing.end_s)
         cards.append({"swing": swing, "card": card, "facts": facts, "matches": cause_matches(card, facts)})
     return {"from_s": seconds[0]["t_s"], "to_s": seconds[-1]["t_s"], "cards": cards}

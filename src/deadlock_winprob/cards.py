@@ -1,15 +1,14 @@
 """The text of a swing card. Every word viewers can see is in the TEXT table below.
 
-The card names what happened in the fight, not the biggest model cause: kills and objectives pay
-souls, so the model gives most swings to the soul lead they create (29 of 37 cards on the recorded
-matches). The named cause is the building kind or the Mid Boss the gaining team took with the most
-points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the exact
-top 3 causes with their points.
+A building or Mid Boss card names that objective. A card at the end of a fight names what happened
+in it, not the biggest model cause: the building kind or the Mid Boss the gaining team took with the
+most points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the top
+3 causes with their points, with each second's souls credited to that second's kills and buildings.
 """
 
 from typing import Any
 
-from deadlock_winprob.attribution import cause_points
+from deadlock_winprob.attribution import cause_points, fight_points
 from deadlock_winprob.model import Model
 
 DEFAULT_NAMES = ("Amber", "Sapphire")  # Team0 is Hidden King (amber), Team1 Archmother (sapphire)
@@ -82,21 +81,34 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
     if kills_won:
         return "Team fight"
-    return max(gained, key=lambda cause: (gained[cause], cause))
+    named = [cause for cause in gained if cause in TEXT]
+    return max(named, key=lambda cause: (gained[cause], cause))
 
 
 def make_card(
-    model: Model, before: dict[str, Any], after: dict[str, Any], start_s: int, names: tuple[str, str] = DEFAULT_NAMES
+    model: Model,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    start_s: int,
+    names: tuple[str, str] = DEFAULT_NAMES,
+    trigger: str | None = None,
+    rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
-    the team that gained: two lines for the overlay, and the top causes with points for the panel."""
+    the team that gained: two lines for the overlay, and the top causes with points for the panel.
+    trigger is the building kind or "Mid Boss" that fired the card; rows are every second from
+    before to after, to credit souls to their events."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
-    gained = {cause: sign * pts for cause, pts in cause_points(model, before["features"], after["features"]).items()}
+    if rows and len(rows) > 1:
+        split = fight_points(model, rows)
+    else:
+        split = cause_points(model, before["features"], after["features"])
+    gained = {cause: sign * pts for cause, pts in split.items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
     top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
-    cause = named_cause(gained, team, before["features"], after["features"])
-    mid_boss = fight_mid_boss(after, start_s)
+    cause = trigger or named_cause(gained, team, before["features"], after["features"])
+    mid_boss = (after.get("mid_bosses") or [None])[-1] if trigger == "Mid Boss" else fight_mid_boss(after, start_s)
     p_before = before["p_team0"] if team == 0 else 1 - before["p_team0"]
     p_after = after["p_team0"] if team == 0 else 1 - after["p_team0"]
     mid_boss_card = cause == "Mid Boss" and mid_boss is not None
