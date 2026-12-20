@@ -5,12 +5,14 @@ stats snapshot the recording covers. Objective counts, Mid Boss kills and claims
 alive must match exactly; net worth within 1% per team. The probability difference
 at a snapshot is between the live and the dump state, with the picked model.
 
-| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | max probability difference |
-|---|---|---|---|---|---|
-| 157279687 | 749-1333 | 2 of 6 | 2 | 2 of 2 | 0.0017 |
-| 157245594 | 1006-1758 | 2 of 7 | 2 | 2 of 2 | 0.0046 |
-| 157279879 | 702-1645 | 4 of 7 | 4 | 4 of 4 | 0.0065 |
-| 157278939 | 834-1777 | 3 of 7 | 3 | 3 of 3 | 0.0055 |
+| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | dump net worth equals live 2 s later | max probability difference |
+|---|---|---|---|---|---|---|
+| 157279687 | 749-1333 | 2 of 6 | 2 | 2 of 2 | 2 of 2 | 0.0017 |
+| 157245594 | 1006-1758 | 2 of 7 | 2 | 2 of 2 | 2 of 2 | 0.0046 |
+| 157279879 | 702-1645 | 4 of 7 | 4 | 4 of 4 | 3 of 4 | 0.0065 |
+| 157278939 | 834-1777 | 3 of 7 | 3 | 3 of 3 | 3 of 3 | 0.0055 |
+| 157312094 | 172-1720 | 7 of 7 | 5 | 7 of 7 | 6 of 7 | 0.0175 |
+| 157312444 | 126-1380 | 6 of 6 | 2 | 6 of 6 | 5 of 6 | 0.0207 |
 
 Buildings, Mid Bosses and heroes alive have event times in the dump, so they are also compared at
 every second the recording covers before the end of the match. The probability difference there
@@ -22,6 +24,8 @@ is between the live state and the same state with the dump's values for these fi
 | 157245594 | 753 | 57 | 0.0481 | 19 | none | Team1 / Team1 |
 | 157279879 | 944 | 9 | 0.0253 | 1 | none | Team1 / Team1 |
 | 157278939 | 944 | 51 | 0.1221 | 44 | none | Team0 / Team0 |
+| 157312094 | 1549 | 26 | 0.0075 | 0 | none | Team1 / Team1 |
+| 157312444 | 1255 | 10 | 0.0085 | 0 | none | Team0 / Team0 |
 
 ## 157279687
 
@@ -126,10 +130,65 @@ Every second:
 - 1692 s: team1 heroes_alive: 6 vs 5
 - 1766 s: team1 heroes_alive: 1 vs 2
 
+## 157312094
+
+Mid Bosses in the dump (killed, claimed, second): [('Team1', 'Team1', 1049), ('Team1', 'Team1', 1565)]
+
+Stats snapshots:
+- 180 s: team1 net_worth: 10801 vs 10942
+- 720 s: team0 kills: 9 vs 8
+- 900 s: team0 kills: 11 vs 10; team1 net_worth: 86641 vs 88086
+- 1200 s: team0 kills: 13 vs 14; team1 kills: 37 vs 36
+- 1500 s: team0 kills: 16 vs 18; team1 kills: 43 vs 42
+
+Every second:
+- 231 s: team0 heroes_alive: 5 vs 6
+- 383 s: team0 heroes_alive: 5 vs 6
+- 479 s: team0 heroes_alive: 6 vs 5
+- 647 s: team1 heroes_alive: 5 vs 4
+- 702 s: team1 heroes_alive: 5 vs 4
+- 724 s: team1 heroes_alive: 6 vs 5
+- 830 s: team0 heroes_alive: 5 vs 6
+- 1000 s: team0 heroes_alive: 4 vs 5
+- 1006 s: team0 heroes_alive: 6 vs 5
+- 1045 s: team0 heroes_alive: 3 vs 2
+- 1059 s: team0 heroes_alive: 4 vs 5
+- 1067 s: team0 heroes_alive: 6 vs 5
+- 1426 s: team0 heroes_alive: 4 vs 3
+- 1502 s: team1 heroes_alive: 5 vs 6
+- 1576 s: team0 heroes_alive: 3 vs 4
+- 1680 s: team0 heroes_alive: 3 vs 4
+- 1711-1715 s: team0 heroes_alive: 3 vs 2
+- 1716-1717 s: team0 heroes_alive: 2 vs 1
+- 1718-1720 s: team0 heroes_alive: 1 vs 0
+
+## 157312444
+
+Mid Bosses in the dump (killed, claimed, second): [('Team0', 'Team0', 1227)]
+
+Stats snapshots:
+- 180 s: team0 net_worth: 12148 vs 12316; team1 net_worth: 10514 vs 10735
+- 540 s: team0 kills: 19 vs 20; team0 net_worth: 49516 vs 50370
+
+Every second:
+- 313 s: team1 heroes_alive: 4 vs 5
+- 363 s: team0 heroes_alive: 5 vs 4
+- 390 s: team1 heroes_alive: 5 vs 4
+- 392 s: team1 heroes_alive: 6 vs 5
+- 416 s: team0 heroes_alive: 6 vs 5
+- 439 s: team0 heroes_alive: 4 vs 5
+- 664 s: team1 heroes_alive: 6 vs 5
+- 913 s: team1 heroes_alive: 5 vs 4
+- 1103 s: team1 heroes_alive: 6 vs 5
+- 1170 s: team0 heroes_alive: 5 vs 6
+
 ## Known differences
 
-- Kills: the live team kills are compared with the other team's deaths in the dump, which the dump
-  records per death. The dump's per-player kills do not always add up to those deaths.
+- Kills: the live team kills are compared with the other team's deaths to an enemy hero in the
+  dump, which the dump records per death. The dump's per-player kills do not always add up to them.
+- Net worth: the dump's stats snapshot at T holds the net worth live has at second T + 2, so a
+  training row at T carries net worth and kills from about 2 s after T. The differences within 1%
+  at T are this delay.
 - Mid Boss claim: the dump gives the claim to the killing team, dated at the kill, and to the
   other team if it picks up the last Rejuvenator. Live does the same, so a steal shows a few
   seconds after the kill, at the other team's pickup.

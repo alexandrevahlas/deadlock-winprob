@@ -7,7 +7,10 @@ def metadata(**changes) -> dict:
         "team": 1,
         "player_slot": 7,
         "hero_id": 15,
-        "death_details": [{"game_time_s": 300, "death_duration_s": 20}],
+        "death_details": [
+            {"game_time_s": 300, "death_duration_s": 20, "killer_player_slot": 2},
+            {"game_time_s": 400, "death_duration_s": 20, "killer_player_slot": 0},  # troopers or neutrals
+        ],
         "stats": [{"time_stamp_s": 180, "net_worth": 2500, "kills": 1}],
     }
     info = {
@@ -32,7 +35,7 @@ def test_metadata_players_have_the_dump_columns_and_names():
     assert row["objectives.team"] == ["Team1", "Team0"]
     assert row["objectives.destroyed_time_s"] == [900, 0]  # standing objectives are 0 in the dump
     assert (row["mid_boss.team_killed"], row["mid_boss.team_claimed"]) == (["Team1"], ["Team0"])
-    assert row["death_details.game_time_s"] == [300] and row["death_details.death_duration_s"] == [20]
+    assert row["death_details.game_time_s"] == [300, 400] and row["death_details.death_duration_s"] == [20, 20]
     assert (row["stats.time_stamp_s"], row["stats.net_worth"], row["stats.kills"]) == ([180], [2500], [1])
 
 
@@ -64,11 +67,13 @@ def test_runs_join_consecutive_seconds_with_the_same_difference():
     assert runs(mismatches) == ["- 10-11 s: a", "- 12 s: b", "- 20 s: a"]
 
 
-def test_deaths_are_counted_by_the_team_that_died_up_to_t():
-    rows = metadata_players(metadata())
+def test_deaths_to_an_enemy_hero_are_counted_by_the_team_that_died_up_to_t():
+    enemy = {"team": 0, "player_slot": 2, "hero_id": 7, "death_details": [], "stats": []}
+    rows = metadata_players(metadata(players=[metadata()["players"][0], enemy]))
 
     assert deaths_by_team(rows, 299) == {"Team0": 0, "Team1": 0}
     assert deaths_by_team(rows, 300) == {"Team0": 0, "Team1": 1}
+    assert deaths_by_team(rows, 400) == {"Team0": 0, "Team1": 1}  # the trooper death is no kill
 
 
 def test_with_timed_fields_takes_only_buildings_mid_bosses_and_heroes_alive_from_the_dump():

@@ -25,6 +25,7 @@ from deadlock_winprob.model import Model, load
 from deadlock_winprob.training_data import PlayerRow, game_state_at
 
 NET_WORTH_TOLERANCE = 0.01
+STATS_DELAY_S = 2  # the dump's stats snapshot at T holds net worth as live has it at second T + 2
 P_DIFF_SHOWN = 0.02  # seconds whose probability moves more than this are counted in the report
 # ECitadelTeamObjective ids, named as in the dump's objectives.team_objective.
 OBJECTIVE_NAMES = {
@@ -78,6 +79,7 @@ def metadata_players(info: dict[str, Any]) -> list[PlayerRow]:
             "hero_id": p["hero_id"],
             "death_details.game_time_s": [d["game_time_s"] for d in p["death_details"]],
             "death_details.death_duration_s": [d["death_duration_s"] for d in p["death_details"]],
+            "death_details.killer_player_slot": [d.get("killer_player_slot") for d in p["death_details"]],
             "stats.time_stamp_s": [s["time_stamp_s"] for s in p["stats"]],
             "stats.net_worth": [s["net_worth"] for s in p["stats"]],
             "stats.kills": [s["kills"] for s in p["stats"]],
@@ -106,10 +108,17 @@ def differences(live: GameState, official: GameState, fields: tuple[str, ...] = 
 
 
 def deaths_by_team(players: list[PlayerRow], t_s: int) -> dict[str, int]:
-    """Deaths at or before t_s, by the team that died."""
+    """Deaths at or before t_s, by the team that died. Where the killer's slot is known, only
+    deaths to an enemy hero count: a death to troopers or neutrals is nobody's kill."""
+    team_of_slot = {p["player_slot"]: p["team"] for p in players}
     out = {"Team0": 0, "Team1": 0}
     for p in players:
-        out[p["team"]] += sum(1 for d in p["death_details.game_time_s"] if d <= t_s)
+        known = "death_details.killer_player_slot" in p
+        killers = p["death_details.killer_player_slot"] if known else [None] * len(p["death_details.game_time_s"])
+        for time_s, killer in zip(p["death_details.game_time_s"], killers):
+            by_enemy = not known or team_of_slot.get(killer) not in (None, p["team"])
+            if time_s <= t_s and by_enemy:
+                out[p["team"]] += 1
     return out
 
 
@@ -145,6 +154,13 @@ def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str
     for t in covered:
         deaths = deaths_by_team(players, t)
         kills_equal_deaths += (live[t].team0.kills, live[t].team1.kills) == (deaths["Team1"], deaths["Team0"])
+    later = [t + STATS_DELAY_S for t in covered if t + STATS_DELAY_S in live]
+    net_worth_later = sum(
+        (live[t + STATS_DELAY_S].team0.net_worth, live[t + STATS_DELAY_S].team1.net_worth)
+        == (official[t].team0.net_worth, official[t].team1.net_worth)
+        for t in covered
+        if t + STATS_DELAY_S in live
+    )
     seconds = [t for t in sorted(live) if t < players[0]["duration_s"]]
     timed = {t: diff for t in seconds if (diff := differences(live[t], official[t], TIMED_FIELDS, net_worth=False))}
     timed_p = {t: p_diff(live[t], with_timed_fields(live[t], official[t])) for t in timed}
@@ -154,6 +170,7 @@ def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str
         "covered": len(covered),
         "mismatches": mismatches,
         "kills_equal_deaths": kills_equal_deaths,
+        "net_worth_later": (net_worth_later, len(later)),
         "snapshot_p_diff": max((abs(p_diff(live[t], official[t])) for t in covered), default=0.0),
         "seconds": len(seconds),
         "timed_mismatches": timed,
@@ -183,8 +200,11 @@ def runs(mismatches: dict[int, list[str]]) -> list[str]:
 KNOWN_DIFFERENCES = """\
 ## Known differences
 
-- Kills: the live team kills are compared with the other team's deaths in the dump, which the dump
-  records per death. The dump's per-player kills do not always add up to those deaths.
+- Kills: the live team kills are compared with the other team's deaths to an enemy hero in the
+  dump, which the dump records per death. The dump's per-player kills do not always add up to them.
+- Net worth: the dump's stats snapshot at T holds the net worth live has at second T + 2, so a
+  training row at T carries net worth and kills from about 2 s after T. The differences within 1%
+  at T are this delay.
 - Mid Boss claim: the dump gives the claim to the killing team, dated at the kill, and to the
   other team if it picks up the last Rejuvenator. Live does the same, so a steal shows a few
   seconds after the kill, at the other team's pickup.
@@ -205,14 +225,15 @@ def report(results: dict[int, dict[str, Any]]) -> str:
         f"alive must match exactly; net worth within {NET_WORTH_TOLERANCE:.0%} per team. The probability difference",
         "at a snapshot is between the live and the dump state, with the picked model.",
         "",
-        "| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | max probability difference |",
-        "|---|---|---|---|---|---|",
+        f"| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | dump net worth equals live {STATS_DELAY_S} s later | max probability difference |",
+        "|---|---|---|---|---|---|---|",
     ]
     for match_id, r in results.items():
         seconds = f"{r['live_seconds'][0]}-{r['live_seconds'][1]}" if r["live_seconds"] else "none"
         lines.append(
             f"| {match_id} | {seconds} | {r['covered']} of {r['snapshots']} | {len(r['mismatches'])} "
-            f"| {r['kills_equal_deaths']} of {r['covered']} | {r['snapshot_p_diff']:.4f} |"
+            f"| {r['kills_equal_deaths']} of {r['covered']} | {r['net_worth_later'][0]} of {r['net_worth_later'][1]} "
+            f"| {r['snapshot_p_diff']:.4f} |"
         )
     lines += [
         "",
