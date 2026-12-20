@@ -81,7 +81,9 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
     if kills_won:
         return "Team fight"
-    named = [cause for cause in gained if cause in TEXT]
+    named = [cause for cause in gained if cause in TEXT and gained[cause] > 0]
+    if not named:
+        return "Team fight"  # the gain came from heroes coming back or the clock, after a fight
     return max(named, key=lambda cause: (gained[cause], cause))
 
 

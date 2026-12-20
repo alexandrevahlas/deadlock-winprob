@@ -116,7 +116,7 @@ def test_a_fight_that_starts_after_two_minutes_goes_on_air():
 def test_every_default_comes_from_the_config_file():
     config = load_config()
 
-    assert config == SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
+    assert config == SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():

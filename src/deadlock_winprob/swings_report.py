@@ -35,8 +35,12 @@ def clock(t_s: int) -> str:
     return f"{t_s // 60}:{t_s % 60:02d}"
 
 
+OFFICIAL_LAG_S = 2  # live sees a building or a death up to 1 s before the official time
+
+
 def fight_facts(players: list[PlayerRow], start_s: int, end_s: int) -> dict[str, Any]:
-    """What the match data says happened in [start_s - 1, end_s]."""
+    """What the match data says happened in [start_s - 1, end_s + OFFICIAL_LAG_S]."""
+    end_s += OFFICIAL_LAG_S
     team_of_slot = {p["player_slot"]: TEAM_INDEX[p["team"]] for p in players}
     kills = [0, 0]
     for p in players:

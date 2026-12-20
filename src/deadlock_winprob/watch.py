@@ -99,17 +99,22 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
     """Pass events on while writing each to a gzipped recording, flushed per event. Ends at the
-    feed's end or at the first event after stop is set, and always closes the file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    feed's end or at the first event after stop is set, and always closes the file. The file is
+    created at the first event, so a match that never streams leaves none."""
+    f = None
     try:
-        with gzip.open(path, "wt", encoding="utf-8") as f:
-            for event in events:
-                f.write(recording_line(event))
-                f.flush()
-                yield event
-                if stop.is_set():
-                    return
+        for event in events:
+            if f is None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                f = gzip.open(path, "wt", encoding="utf-8")
+            f.write(recording_line(event))
+            f.flush()
+            yield event
+            if stop.is_set():
+                return
     finally:
+        if f is not None:
+            f.close()
         if closed is not None:
             closed.set()
 

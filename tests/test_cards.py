@@ -145,3 +145,13 @@ def test_a_fight_with_only_kills_is_a_team_fight():
     card = make_card(MODEL, before, after, start_s=905, names=NAMES)
 
     assert card["team"] == 0 and card["lines"][1] == "Team fight"
+
+
+def test_a_fight_won_only_by_heroes_coming_back_is_a_team_fight_not_a_cause_worth_nothing():
+    before = row(with_change(even_state(1650), heroes_alive_0=-3))
+    after = row(even_state(1680))
+
+    card = make_card(MODEL, before, after, start_s=1655, names=NAMES, rows=[before, after])
+
+    assert card["top_causes"][0][0] == "Respawns"
+    assert card["lines"][1] == "Team fight"

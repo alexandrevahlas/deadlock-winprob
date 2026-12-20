@@ -151,3 +151,11 @@ def test_doctor_reports_each_failure_with_what_to_do(ready, tmp_path, case, name
 
     assert not check.ok
     assert says in check.message
+
+
+def test_a_match_that_never_streams_leaves_no_recording(tmp_path):
+    path = tmp_path / "1.jsonl.gz"
+    closed = threading.Event()
+
+    assert list(recorded([], path, threading.Event(), closed)) == []
+    assert closed.is_set() and not path.exists()

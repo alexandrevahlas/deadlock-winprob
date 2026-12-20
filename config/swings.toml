@@ -2,7 +2,7 @@
 
 # Smallest change in Team0's win probability, in percentage points, between the second before a
 # fight's first event and the card, for the fight to make a card.
-threshold_pts = 8
+threshold_pts = 10
 
 # The change must have stayed at least threshold_pts, in the same direction, for this many
 # seconds up to the card, so a fight that is still swinging back does not make one.
