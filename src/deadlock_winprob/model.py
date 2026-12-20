@@ -17,15 +17,15 @@ from scipy.optimize import minimize, minimize_scalar
 from scipy.special import expit, logit
 from sklearn.isotonic import IsotonicRegression
 
-from deadlock_winprob.features import PER_TEAM_COUNTS
+from deadlock_winprob.features import HERO_SLOTS, NO_HERO, PER_TEAM_COUNTS
 from deadlock_winprob.metrics import bootstrap_indices, log_loss
 from deadlock_winprob.training_data import split_matches
 
 FeatureRow = dict[str, Any]  # features(state) output
 TrainingRow = dict[str, Any]  # a row of data/train.parquet: ids, features and team0_won
 
-KINDS = ("constant", "net_worth_logistic", "logistic", "lightgbm")
-FORMAT_VERSION = 1
+KINDS = ("constant", "net_worth_logistic", "game_state_logistic", "logistic", "lightgbm")
+FORMAT_VERSION = 2  # 2: hero weights and respawn wait (module 06)
 
 CLAIM_CAP_S = 600  # "never claimed" counts as a claim this long ago; older claims are clipped to it
 LOG_RATIO_LIMIT = 2.0
@@ -38,7 +38,10 @@ DIFF_INPUTS = (
     "kill_diff",
     *(f"{name}_diff" for name in PER_TEAM_COUNTS),
     "claim_freshness_diff",
+    "respawn_wait_diff_100s",
 )
+# The module 02 logistic: game state only, no respawn wait and no heroes.
+GAME_STATE_INPUTS = tuple(name for name in DIFF_INPUTS if name != "respawn_wait_diff_100s")
 # Inputs of the boosted model, with the direction each one may move P(Team0 wins).
 LEVEL_INPUTS: dict[str, int] = {
     "t_s": 0,
@@ -49,9 +52,12 @@ LEVEL_INPUTS: dict[str, int] = {
     **{f"{name}_1": -1 for name in PER_TEAM_COUNTS},
     "claim_freshness_0": 1,
     "claim_freshness_1": -1,
+    "respawn_wait_100s_0": -1,
+    "respawn_wait_100s_1": 1,
 }
 
 VALIDATION_FRACTION = 0.2  # newest share of train matches used for model choice and calibration
+HERO_L2 = 1e-2  # penalty on the hero weights; validation log loss was flat from 1e-4 to 1e-2 (module 06)
 MIN_GAIN = 0.005  # validation log loss LightGBM must win by, with the whole bootstrap interval below 0
 CALIBRATION_METHODS = ("platt", "isotonic")
 
@@ -110,7 +116,37 @@ def model_inputs(features: FeatureRow) -> dict[str, float]:
         since = features[f"since_mid_boss_claim_s_{team}"]
         inputs[f"claim_freshness_{team}"] = 0.0 if _missing(since) else CLAIM_CAP_S - min(max(float(since), 0.0), CLAIM_CAP_S)
     inputs["claim_freshness_diff"] = inputs["claim_freshness_0"] - inputs["claim_freshness_1"]
+    for team in ("0", "1"):
+        inputs[f"respawn_wait_100s_{team}"] = features[f"respawn_wait_s_{team}"] / 100
+    # Enemy wait minus own wait, so that, like every other diff, a larger value is better for Team0.
+    inputs["respawn_wait_diff_100s"] = inputs["respawn_wait_100s_1"] - inputs["respawn_wait_100s_0"]
     return inputs
+
+
+def hero_signs(features: FeatureRow) -> dict[int, float]:
+    """+1 for each hero Team0 has, -1 for each hero Team1 has. Flips sign under a team swap."""
+    signs: dict[int, float] = {}
+    for team, sign in (("0", 1.0), ("1", -1.0)):
+        for slot in HERO_SLOTS:
+            hero_id = int(features[f"{slot}_{team}"])
+            if hero_id != NO_HERO:
+                signs[hero_id] = signs.get(hero_id, 0.0) + sign
+    return signs
+
+
+def _hero_matrix(rows: list[FeatureRow], heroes: tuple[int, ...]) -> np.ndarray:
+    """One column per known hero; a hero not in `heroes` (new since training) is left out."""
+    column = {hero_id: i for i, hero_id in enumerate(heroes)}
+    matrix = np.zeros((len(rows), len(heroes)))
+    for r, row in enumerate(rows):
+        for hero_id, sign in hero_signs(row).items():
+            if hero_id in column:
+                matrix[r, column[hero_id]] = sign
+    return matrix
+
+
+def seen_heroes(rows: list[FeatureRow]) -> tuple[int, ...]:
+    return tuple(sorted({hero_id for row in rows for hero_id in hero_signs(row)}))
 
 
 def _matrix(rows: list[FeatureRow], names: tuple[str, ...]) -> np.ndarray:
@@ -148,47 +184,61 @@ def time_basis(t_s: np.ndarray) -> np.ndarray:
     return basis
 
 
-def _logistic_design(rows: list[FeatureRow], inputs: tuple[str, ...]) -> np.ndarray:
-    """Each sign-flipping input times each time-basis weight. Flips sign exactly under a team swap."""
-    diffs = _matrix(rows, inputs)
+def _logistic_design(rows: list[FeatureRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> np.ndarray:
+    """Each sign-flipping input, then each hero sign, times each time-basis weight. Flips sign
+    exactly under a team swap."""
+    diffs = np.hstack([_matrix(rows, inputs), _hero_matrix(rows, heroes)])
     basis = time_basis(np.array([r["t_s"] for r in rows]))
     return (diffs[:, :, None] * basis[:, None, :]).reshape(len(rows), -1)
 
 
-def _fit_logistic(rows: list[TrainingRow], inputs: tuple[str, ...]) -> dict[str, Any]:
-    """Logistic regression with no intercept and non-negative weights on scaled sign-flipping inputs.
+def _fit_logistic(rows: list[TrainingRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> dict[str, Any]:
+    """Logistic regression with no intercept on scaled sign-flipping inputs.
 
-    No intercept on inputs that flip sign makes p(x) + p(swap(x)) = 1 exact; non-negative weights on
-    non-negative time weights make every own advantage raise p.
+    No intercept on inputs that flip sign makes p(x) + p(swap(x)) = 1 exact. The weights of
+    `inputs` are non-negative, which on non-negative time weights makes every own advantage raise
+    p. Hero weights have either sign (a hero can be weak at some time) and a stronger penalty.
     """
-    x = _logistic_design(rows, inputs)
+    x = _logistic_design(rows, inputs, heroes)
     y = np.array([r["team0_won"] for r in rows], dtype=float)
     scale = x.std(axis=0)
     scale[scale < 1e-12] = 1.0
     xs = x / scale
-    l2 = 1e-4
+    n_bounded = len(inputs) * len(KNOTS_S)
+    l2 = np.full(x.shape[1], 1e-4)
+    l2[n_bounded:] = HERO_L2
 
     def loss_and_grad(w: np.ndarray) -> tuple[float, np.ndarray]:
         p = np.clip(expit(xs @ w), 1e-15, 1 - 1e-15)
-        loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)) + l2 * w @ w
+        loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)) + l2 @ (w * w)
         grad = xs.T @ (p - y) / len(y) + 2 * l2 * w
         return loss, grad
 
-    result = minimize(
-        loss_and_grad, np.zeros(x.shape[1]), jac=True, method="L-BFGS-B", bounds=[(0, None)] * x.shape[1]
-    )
-    return {"inputs": list(inputs), "scale": scale.tolist(), "weights": result.x.tolist()}
+    bounds = [(0, None)] * n_bounded + [(None, None)] * (x.shape[1] - n_bounded)
+    result = minimize(loss_and_grad, np.zeros(x.shape[1]), jac=True, method="L-BFGS-B", bounds=bounds)
+    return {"inputs": list(inputs), "heroes": list(heroes), "scale": scale.tolist(), "weights": result.x.tolist()}
 
 
-def _fit_lightgbm(rows: list[TrainingRow], validation: list[TrainingRow] | None) -> lgb.Booster:
-    """Monotone gradient boosting, trained on every row and its team-swapped copy."""
+def _levels(rows: list[FeatureRow], heroes: tuple[int, ...]) -> np.ndarray:
+    """Inputs of the boosted model: LEVEL_INPUTS, then one sign column per known hero."""
+    return np.hstack([_matrix(rows, tuple(LEVEL_INPUTS)), _hero_matrix(rows, heroes)])
+
+
+def _swap_hero_levels(levels: np.ndarray) -> np.ndarray:
+    n = len(LEVEL_INPUTS)
+    return np.hstack([_swap_levels(levels[:, :n]), -levels[:, n:]])
+
+
+def _fit_lightgbm(rows: list[TrainingRow], validation: list[TrainingRow] | None, heroes: tuple[int, ...] = ()) -> lgb.Booster:
+    """Monotone gradient boosting, trained on every row and its team-swapped copy. Hero signs have
+    no forced direction."""
     params = {
         "objective": "binary",
         "learning_rate": 0.05,
         "num_leaves": 31,
         "min_data_in_leaf": 200,
         "lambda_l2": 1.0,
-        "monotone_constraints": list(LEVEL_INPUTS.values()),
+        "monotone_constraints": [*LEVEL_INPUTS.values(), *[0] * len(heroes)],
         "monotone_constraints_method": "advanced",
         "deterministic": True,
         "force_row_wise": True,
@@ -198,9 +248,9 @@ def _fit_lightgbm(rows: list[TrainingRow], validation: list[TrainingRow] | None)
     }
 
     def dataset(part: list[TrainingRow]) -> lgb.Dataset:
-        levels = _matrix(part, tuple(LEVEL_INPUTS))
+        levels = _levels(part, heroes)
         y = np.array([r["team0_won"] for r in part], dtype=float)
-        return lgb.Dataset(np.vstack([levels, _swap_levels(levels)]), np.concatenate([y, 1 - y]), free_raw_data=False)
+        return lgb.Dataset(np.vstack([levels, _swap_hero_levels(levels)]), np.concatenate([y, 1 - y]), free_raw_data=False)
 
     train_set = dataset(rows)
     if validation is None:
@@ -226,12 +276,13 @@ class Model:
         """Symmetric P(Team0 wins) before calibration."""
         if self.kind == "constant":
             return np.full(len(rows), 0.5)
-        if self.kind in ("net_worth_logistic", "logistic"):
-            x = _logistic_design(rows, tuple(self.fitted["inputs"]))
+        if self.kind in ("net_worth_logistic", "game_state_logistic", "logistic"):
+            x = _logistic_design(rows, tuple(self.fitted["inputs"]), tuple(self.fitted["heroes"]))
             return expit((x / np.array(self.fitted["scale"])) @ np.array(self.fitted["weights"]))
-        levels = _matrix(rows, tuple(LEVEL_INPUTS))
-        own = self.fitted.predict(levels, num_iteration=self.fitted.best_iteration or None)
-        swapped = self.fitted.predict(_swap_levels(levels), num_iteration=self.fitted.best_iteration or None)
+        booster = self.fitted["booster"]
+        levels = _levels(rows, tuple(self.fitted["heroes"]))
+        own = booster.predict(levels, num_iteration=booster.best_iteration or None)
+        swapped = booster.predict(_swap_hero_levels(levels), num_iteration=booster.best_iteration or None)
         return (own + 1 - swapped) / 2
 
     def predict_rows(self, rows: list[FeatureRow]) -> list[float]:
@@ -259,11 +310,19 @@ def train(rows: list[TrainingRow], kind: str, validation: list[TrainingRow] | No
         return Model(kind)
     if kind == "net_worth_logistic":
         return Model(kind, _fit_logistic(rows, ("net_worth_diff_k",)))
+    if kind == "game_state_logistic":
+        return Model(kind, _fit_logistic(rows, GAME_STATE_INPUTS))
     if kind == "logistic":
-        return Model(kind, _fit_logistic(rows, DIFF_INPUTS))
+        return train_logistic(rows, DIFF_INPUTS, seen_heroes(rows))
     if kind == "lightgbm":
-        return Model(kind, _fit_lightgbm(rows, validation))
+        heroes = seen_heroes(rows)
+        return Model(kind, {"booster": _fit_lightgbm(rows, validation, heroes), "heroes": list(heroes)})
     raise ValueError(f"unknown model kind: {kind}")
+
+
+def train_logistic(rows: list[TrainingRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> Model:
+    """A logistic on chosen inputs and heroes, to measure what each group of inputs adds."""
+    return Model("logistic", _fit_logistic(rows, inputs, heroes))
 
 
 def calibrate(model: Model, validation: list[TrainingRow], method: str) -> Model:
@@ -318,25 +377,45 @@ def split_by_match(rows: list[TrainingRow], fraction: float) -> tuple[list[Train
     return [r for r in rows if r["match_id"] in older], [r for r in rows if r["match_id"] in newest]
 
 
+def validation_gain(y: np.ndarray, before: np.ndarray, after: np.ndarray, match_ids: list[int]) -> tuple[float, float, float]:
+    """Drop in log loss from `before` to `after`, with a 95% match-bootstrap interval."""
+    gains = np.array([log_loss(y[i], before[i]) - log_loss(y[i], after[i]) for i in bootstrap_indices(match_ids, 1000, seed=0)])
+    return log_loss(y, before) - log_loss(y, after), float(np.quantile(gains, 0.025)), float(np.quantile(gains, 0.975))
+
+
 def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = VALIDATION_FRACTION) -> tuple[Model, dict[str, Any]]:
     """Split train by match into fit and validation, fit every kind, pick and calibrate. Never sees test.
 
-    LightGBM is kept only if it beats the logistic on validation log loss by at least MIN_GAIN and the
-    whole 95% match-bootstrap interval of the difference is in its favour.
+    Respawn wait and heroes are each kept only if the whole 95% match-bootstrap interval of their own
+    validation log loss gain over the game state logistic is above 0; the logistic holds the groups
+    kept. LightGBM is kept only if it beats that logistic by at least MIN_GAIN and the whole interval
+    is in its favour.
     """
     fit_rows, valid_rows = split_by_match(train_rows, validation_fraction)
     models = {kind: train(fit_rows, kind, validation=valid_rows) for kind in KINDS}
     y = _labels(valid_rows)
+    match_ids = [r["match_id"] for r in valid_rows]
+    base = models["game_state_logistic"].raw_rows(valid_rows)
+
+    heroes = seen_heroes(fit_rows)
+    group_models = {
+        "respawn wait": train_logistic(fit_rows, DIFF_INPUTS),
+        "heroes": train_logistic(fit_rows, GAME_STATE_INPUTS, heroes),
+        "heroes and respawn wait": models["logistic"],
+    }
+    group_gains = {name: validation_gain(y, base, m.raw_rows(valid_rows), match_ids) for name, m in group_models.items()}
+    kept = tuple(name for name in ("respawn wait", "heroes") if group_gains[name][1] > 0)
+    if kept:
+        inputs = DIFF_INPUTS if "respawn wait" in kept else GAME_STATE_INPUTS
+        models["logistic"] = train_logistic(fit_rows, inputs, heroes if "heroes" in kept else ())
+        logistic = "logistic"
+    else:
+        logistic = "game_state_logistic"
+
     raw = {kind: model.raw_rows(valid_rows) for kind, model in models.items()}
     validation_log_loss = {kind: log_loss(y, p) for kind, p in raw.items()}
-
-    match_ids = [r["match_id"] for r in valid_rows]
-    gains = np.array(
-        [log_loss(y[i], raw["logistic"][i]) - log_loss(y[i], raw["lightgbm"][i]) for i in bootstrap_indices(match_ids, 1000, seed=0)]
-    )
-    gain = validation_log_loss["logistic"] - validation_log_loss["lightgbm"]
-    gain_low, gain_high = float(np.quantile(gains, 0.025)), float(np.quantile(gains, 0.975))
-    kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else "logistic"
+    gain, gain_low, gain_high = validation_gain(y, raw[logistic], raw["lightgbm"], match_ids)
+    kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else logistic
 
     method, held_out_log_loss = cross_fitted_calibration(models[kind], valid_rows)
     picked = calibrate(models[kind], valid_rows, method) if method else models[kind]
@@ -346,6 +425,8 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
         "fit_matches": len({r["match_id"] for r in fit_rows}),
         "validation_matches": len(set(match_ids)),
         "validation_log_loss": validation_log_loss,
+        "group_gains": group_gains,
+        "kept_groups": list(kept),
         "lightgbm_gain": (gain, gain_low, gain_high),
         "picked": kind,
         "calibration": method,
@@ -358,7 +439,8 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
 def _to_json(model: Model) -> dict[str, Any]:
     fitted = model.fitted
     if model.kind == "lightgbm":
-        fitted = {"booster": model.fitted.model_to_string(num_iteration=model.fitted.best_iteration or None)}
+        booster = model.fitted["booster"]
+        fitted = {"booster": booster.model_to_string(num_iteration=booster.best_iteration or None), "heroes": model.fitted["heroes"]}
     return {
         "format_version": FORMAT_VERSION,
         "kind": model.kind,
@@ -383,7 +465,7 @@ def load(path: Path) -> Model:
         raise ValueError(f"{path} was saved by an incompatible version")
     fitted = data["fitted"]
     if data["kind"] == "lightgbm":
-        fitted = lgb.Booster(model_str=fitted["booster"])
+        fitted = {"booster": lgb.Booster(model_str=fitted["booster"]), "heroes": fitted["heroes"]}
     return Model(data["kind"], fitted, data["calibrator"], data["info"])
 
 

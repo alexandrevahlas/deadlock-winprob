@@ -1,13 +1,16 @@
 """Exact split of a change in the model's logit into causes.
 
 The logistic's raw logit is z(t, x) = sum_f W_f(t) * x_f, with W_f(t) = sum_k w_fk * b_k(t) / s_fk:
-non-negative weights w, tent time weights b_k(t) that are non-negative and sum to 1, the input
-scales s and inputs x_f that flip sign when the teams are swapped. So from (t0, x0) to (t1, x1):
+weights w, tent time weights b_k(t) that are non-negative and sum to 1, the input scales s and
+inputs x_f that flip sign when the teams are swapped (game state inputs, then one sign per hero).
+So from (t0, x0) to (t1, x1):
 
     z1 - z0 = sum_f W_f(t1) * (x1_f - x0_f)  +  sum_f (W_f(t1) - W_f(t0)) * x0_f
 
 The first sum has one term per input, each with the sign of its input's change; the second is
-the time term. Calibration (Platt) scales z, so the shares carry over to the probability.
+the time term. Heroes do not change during a match, so their part of the logit only moves with
+time and lands in the time term. Calibration (Platt) scales z, so the shares carry over to the
+probability.
 """
 
 import math
@@ -15,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from deadlock_winprob.model import LOG_RATIO_LIMIT, Model, model_inputs, time_basis
+from deadlock_winprob.model import LOG_RATIO_LIMIT, Model, hero_signs, model_inputs, time_basis
 
 # Model input -> the cause viewers see.
 CAUSE_OF_INPUT = {
@@ -31,6 +34,7 @@ CAUSE_OF_INPUT = {
     "mid_boss_claims_diff": "Mid Boss",
     "mid_boss_kills_diff": "Mid Boss",
     "claim_freshness_diff": "Mid Boss",
+    "respawn_wait_diff_100s": "Team fight",
     "time": "Time",
 }
 CAUSES = tuple(dict.fromkeys(CAUSE_OF_INPUT.values()))
@@ -38,21 +42,26 @@ CAUSES = tuple(dict.fromkeys(CAUSE_OF_INPUT.values()))
 
 def input_weights(model: Model, t_s: int) -> dict[str, float]:
     """W_f(t): the logit per unit of each input at game time t."""
-    if model.kind != "logistic":
+    if model.kind not in ("logistic", "game_state_logistic"):
         raise ValueError(f"an exact split needs the logistic model, not {model.kind}")
-    names = model.fitted["inputs"]
+    names = [*model.fitted["inputs"], *(f"hero_{hero_id}" for hero_id in model.fitted["heroes"])]
     basis = time_basis(np.array([t_s]))[0]
     w = np.array(model.fitted["weights"]).reshape(len(names), len(basis))
     s = np.array(model.fitted["scale"]).reshape(len(names), len(basis))
     return {name: float((w[i] * basis / s[i]).sum()) for i, name in enumerate(names)}
 
 
+def _inputs(features: dict[str, Any]) -> dict[str, float]:
+    """Model inputs with one hero_<id> sign per hero, as input_weights names them."""
+    return {**model_inputs(features), **{f"hero_{hero_id}": sign for hero_id, sign in hero_signs(features).items()}}
+
+
 def split_logit(model: Model, before: dict[str, Any], after: dict[str, Any]) -> dict[str, float]:
     """One term per model input plus "time", adding up to the change in the raw logit."""
-    x0, x1 = model_inputs(before), model_inputs(after)
+    x0, x1 = _inputs(before), _inputs(after)
     w0, w1 = input_weights(model, before["t_s"]), input_weights(model, after["t_s"])
-    terms = {name: w1[name] * (x1[name] - x0[name]) for name in w1}
-    terms["time"] = sum((w1[name] - w0[name]) * x0[name] for name in w1)
+    terms = {name: w1[name] * (x1.get(name, 0.0) - x0.get(name, 0.0)) for name in w1}
+    terms["time"] = sum((w1[name] - w0[name]) * x0.get(name, 0.0) for name in w1)
     return terms
 
 
@@ -60,7 +69,8 @@ def causes(model: Model, before: dict[str, Any], after: dict[str, Any]) -> dict[
     """The logit change grouped by cause, every cause present."""
     grouped = dict.fromkeys(CAUSES, 0.0)
     for name, term in split_logit(model, before, after).items():
-        grouped[CAUSE_OF_INPUT[name]] += term
+        # A hero's term is 0 unless the line-up changed (a reconnect with player details).
+        grouped[CAUSE_OF_INPUT.get(name, "Time")] += term
     return grouped
 
 
@@ -83,8 +93,8 @@ def cause_points(model: Model, before: dict[str, Any], after: dict[str, Any]) ->
 # split evenly, and a second with none is farm (Soul lead). A team's souls also fall, almost only in
 # a second where its own hero dies: that loss goes to Team fight. The soul terms are then split
 # exactly: net_worth_diff_k is linear, and log_net_worth_ratio changes by dlog n0 - dlog n1, each
-# team's part split by its gain shares. Heroes alive split into deaths (Team fight) and respawns
-# (Respawns). A rift's souls go to Rift: from the second it is secured, the team's gains go to Rift
+# team's part split by its gain shares. Heroes alive and respawn wait split into deaths (Team fight) and
+# respawns (Respawns). A rift's souls go to Rift: from the second it is secured, the team's gains go to Rift
 # up to its rift souls, within RIFT_SOULS_S seconds (157778559: Sapphire's 2,814 landed as +1,878
 # then +1,059). Anything that cannot be split (a ratio the model clips, an unknown team worth) stays in
 # Soul lead, so the causes still add up to the logit change.
@@ -136,7 +146,7 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
     weights = input_weights(model, after["t_s"])
     grouped = dict.fromkeys(FIGHT_CAUSES, 0.0)
     for name, term in terms.items():
-        grouped[CAUSE_OF_INPUT[name]] += term
+        grouped[CAUSE_OF_INPUT.get(name, "Time")] += term
     soul_parts = dict.fromkeys(FIGHT_CAUSES, 0.0)
     gains: list[dict[str, float]] = [{}, {}]
     rift_left = [0.0, 0.0]  # rift souls not yet seen in a team's net worth
@@ -156,6 +166,12 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
                 part = weights.get("heroes_alive_diff", 0.0) * sign * change
                 grouped["Team fight"] -= part
                 grouped["Team fight" if change < 0 else RESPAWNS] += part
+            # Respawn wait: up with a death of this team's hero (Team fight), down as it waits (Respawns).
+            wait_change = c.get(f"respawn_wait_s_{team}", 0) - p.get(f"respawn_wait_s_{team}", 0)
+            if wait_change < 0:
+                part = weights.get("respawn_wait_diff_100s", 0.0) * -sign * wait_change / 100
+                grouped["Team fight"] -= part
+                grouped[RESPAWNS] += part
         worth_before, worth_after = team_worth(previous), team_worth(current)
         if worth_before is None or worth_after is None:
             continue
