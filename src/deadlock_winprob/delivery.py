@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from deadlock_winprob.cards import DEFAULT_NAMES, make_card, odds_line
+from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
@@ -71,6 +71,15 @@ def second_events(previous: dict[str, Any], current: dict[str, Any]) -> list[dic
     return out
 
 
+def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
+    """True when the shown probability (with the fading pre-game edge) went against the team the
+    card credits, or moved it by less than half the swing threshold. Such a card stays on the panel."""
+    if "p_shown" not in after:
+        return False
+    shown_gain = 100 * (after["p_shown"] - before["p_shown"]) * (1 if team == 0 else -1)
+    return shown_gain < threshold_pts / 2
+
+
 def pipeline(
     events: Iterable[RawEvent],
     model: Model,
@@ -110,6 +119,14 @@ def pipeline(
         game_row = {**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row
         for swing in detector.feed(game_row):
             card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
+            on_air, held = swing.on_air, swing.held
+            if on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts):
+                on_air, held = False, "pre-game edge"
+                sign = 1 if card["team"] == 0 else -1
+                edge_pts = sign * 100 * (
+                    (swing.after_row["p_shown"] - swing.before_row["p_shown"]) - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
+                )
+                card = {**card, "top_causes": [*card["top_causes"], [PREGAME_CAUSE, round(edge_pts, 1)]]}
             yield {
                 "type": "swing",
                 "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
@@ -117,8 +134,8 @@ def pipeline(
                 "t_s": swing.end_s,
                 "before": swing.before_row.get("p_shown", swing.before),
                 "after": swing.after_row.get("p_shown", swing.after),
-                "on_air": swing.on_air,
-                "held": swing.held,
+                "on_air": on_air,
+                "held": held,
                 "trigger": swing.trigger,
                 "card": card,
             }

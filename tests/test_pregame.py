@@ -340,3 +340,46 @@ def test_ratings_are_read_at_the_streams_first_receive_time():
     row = next(r for r in live_runner.run(stamped, MODEL, ratings) if "t_s" in r)
 
     assert row["prior_logit"] == pytest.approx(ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6)
+
+
+# A card the fading edge outweighs stays on the panel (strategist review)
+
+
+def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
+    from dataclasses import replace
+
+    from deadlock_winprob.delivery import Gate
+    from live_fixtures import building, buildings, controller, hero_killed, pawn
+
+    kind, index, lane = buildings(3)[0]
+    events = with_accounts(
+        stream(
+            {
+                150.0: [
+                    pawn(150.0, 108, 3, health=0),
+                    hero_killed(150.0, victim=108, attacker=102, victim_team=3),
+                    controller(150.0, 2, 2, kills=1, net_worth=1300),
+                ],
+                200.0: [building(kind, 200.0, index, 3, lane, 0)],  # Amber takes a Guardian
+            },
+            until=240.0,
+        ),
+        ACCOUNTS,
+    )
+    config = replace(LOOSE, threshold_pts=6.0)
+    favourite = Ratings()
+    favourite.players = {a: (3.0, 0) for a in TEAM_A}  # Amber far ahead before the game: its edge fades fast
+
+    plain = [m for m in pipeline(events, MODEL, config) if m["type"] == "swing"]
+    with_prior = [m for m in pipeline(events, MODEL, config, ratings=favourite) if m["type"] == "swing"]
+    guardian = next(m for m in with_prior if m["t_s"] > 200)  # the card around the Guardian
+    shown_gain = 100 * (guardian["after"] - guardian["before"])
+    edge_cause = dict(guardian["card"]["top_causes"])[PREGAME_CAUSE]
+
+    assert [m["t_s"] for m in plain] == [m["t_s"] for m in with_prior]
+    assert all(m["on_air"] for m in plain)  # without the prior the same cards go on air
+    assert guardian["card"]["team"] == 0
+    assert shown_gain < config.threshold_pts / 2
+    assert guardian["on_air"] is False and guardian["held"] == "pre-game edge"
+    assert edge_cause < 0  # the fade took Amber down while the Guardian moved it up
+    assert Gate("auto").offer(guardian) == []  # never reaches the overlay
