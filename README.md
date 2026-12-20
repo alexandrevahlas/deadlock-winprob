@@ -33,9 +33,21 @@ uv run python -m deadlock_winprob.live_runner replay <recording> --fast    # sam
 uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz --metadata-dir <dir>   # docs/live-parity.md
 ```
 
-Each row holds `t_s`, `joined_at_s` (Mid Boss and Base Guardian kills before it are unknown), the features and `p_team0`. Missing ticks give a `gap_from_s` / `gap_to_s` row, and the last row is `{"end": true}` with the `winner` once a Core falls, or the `error` if the stream stopped early.
+Each row holds `t_s`, `joined_at_s` (Mid Boss and Base Guardian kills before it are unknown), the features, `p_team0` and `mid_bosses` (each Mid Boss's killer, Rejuvenator pickups per team, claimer, revives used and buff window end; shown on stream, never a model input). Missing ticks give a `gap_from_s` / `gap_to_s` row, and the last row is `{"end": true}` with the `winner` once a Core falls, or the `error` if the stream stopped early.
 
 Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anonymous spectating is limited to 6 matches per hour per IP, so the client spectates a match once and connects and reconnects through its broadcast URL; `--broadcast-url` skips spectating. The parity check reads official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
+
+## Swing cards
+
+A fight (kills, hero deaths, buildings, Mid Boss) that moves the win probability by at least 8 points becomes a swing. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points. Defaults are in `config/swings.toml` and `config/stream.toml`.
+
+```
+uv run python -m deadlock_winprob.stream_server --match-id <match_id>
+uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 4
+uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir <dir>   # docs/swings-report.md
+```
+
+The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
 
 ## Data sources
 
