@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy.special import logit
 
-from deadlock_winprob.attribution import split_logit
+from deadlock_winprob.attribution import RESPAWNS, fight_causes, split_logit
 from deadlock_winprob.features import (
     NO_HERO,
     RESPAWN_S_BY_MINUTE,
@@ -17,13 +17,13 @@ from deadlock_winprob.features import (
     features,
 )
 from deadlock_winprob.live_state import timeline
+from deadlock_winprob.model import Model, fit_and_select, hero_signs, model_inputs, swap_features, train
 from deadlock_winprob.respawn_table import fit_deaths, respawn_table
 from deadlock_winprob.train_model import train_and_evaluate
-from deadlock_winprob.model import fit_and_select, hero_signs, model_inputs, swap_features, train
 from deadlock_winprob.training_data import game_state_at
 from live_fixtures import entity, hero_killed, pawn, stream
 from match_fixtures import make_match
-from model_fixtures import synthetic_rows
+from model_fixtures import even_state, synthetic_rows
 
 T = 540
 
@@ -250,3 +250,24 @@ def test_the_respawn_table_uses_only_fit_match_deaths():
     table = respawn_table(fit_deaths(train_rows, players(500)), last_minute=3)
 
     assert table == respawn_table(fit_deaths(train_rows, players(1)), last_minute=3) == (10, 11, 12, 13)
+
+
+def test_a_fight_credits_a_rising_respawn_wait_to_team_fight_and_a_falling_one_to_respawns(hero_model):
+    # A model whose respawn wait weight is 1 at every knot.
+    inputs = hero_model.fitted["inputs"]
+    weights = np.array(hero_model.fitted["weights"]).reshape(len(inputs) + len(hero_model.fitted["heroes"]), -1)
+    weights[inputs.index("respawn_wait_diff_100s")] = 1.0
+    model = Model("logistic", {**hero_model.fitted, "weights": weights.ravel().tolist()})
+
+    def row(t_s: int, wait0: int) -> dict:
+        return {"t_s": t_s, "features": {**even_state(t_s), "respawn_wait_s_0": wait0, "respawn_wait_s_1": 0}}
+
+    dies = fight_causes(model, [row(1500, 0), row(1501, 30)])
+    waits = fight_causes(model, [row(1501, 30), row(1502, 29), row(1503, 28)])
+
+    def raw(r: dict) -> float:
+        return float(logit(model.raw_rows([r["features"]])[0]))
+
+    assert dies["Team fight"] < 0 and dies[RESPAWNS] == 0
+    assert waits[RESPAWNS] > 0 and waits["Team fight"] == pytest.approx(0, abs=1e-12)
+    assert sum(waits.values()) == pytest.approx(raw(row(1503, 28)) - raw(row(1501, 30)), abs=1e-9)

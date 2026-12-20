@@ -1,0 +1,262 @@
+[
+ {
+  "match_id": 157722288,
+  "start_time": 1797783224,
+  "match_score": 2489,
+  "game_mode": 1,
+  "match_mode_parsed": "Ranked",
+  "region_mode_parsed": "europe",
+  "players": [
+   {
+    "account_id": 1001,
+    "team": 0,
+    "hero_id": 35
+   },
+   {
+    "account_id": 1002,
+    "team": 0,
+    "hero_id": 58
+   },
+   {
+    "account_id": 1003,
+    "team": 0,
+    "hero_id": 63
+   },
+   {
+    "account_id": 1004,
+    "team": 0,
+    "hero_id": 31
+   },
+   {
+    "account_id": 1005,
+    "team": 0,
+    "hero_id": 6
+   },
+   {
+    "account_id": 1006,
+    "team": 0,
+    "hero_id": 27
+   },
+   {
+    "account_id": 1007,
+    "team": 1,
+    "hero_id": 14
+   },
+   {
+    "account_id": 1008,
+    "team": 1,
+    "hero_id": 65
+   },
+   {
+    "account_id": 1009,
+    "team": 1,
+    "hero_id": 10
+   },
+   {
+    "account_id": 1010,
+    "team": 1,
+    "hero_id": 4
+   },
+   {
+    "account_id": 1011,
+    "team": 1,
+    "hero_id": 16
+   },
+   {
+    "account_id": 1012,
+    "team": 1,
+    "hero_id": 15
+   }
+  ]
+ },
+ {
+  "match_id": 157725862,
+  "start_time": 1797783703,
+  "match_score": 2453,
+  "game_mode": 1,
+  "match_mode_parsed": "Ranked",
+  "region_mode_parsed": "europe",
+  "players": [
+   {
+    "account_id": 1013,
+    "team": 0,
+    "hero_id": 2
+   },
+   {
+    "account_id": 1014,
+    "team": 0,
+    "hero_id": 7
+   },
+   {
+    "account_id": 1015,
+    "team": 0,
+    "hero_id": 87
+   },
+   {
+    "account_id": 1016,
+    "team": 0,
+    "hero_id": 31
+   },
+   {
+    "account_id": 1017,
+    "team": 0,
+    "hero_id": 6
+   },
+   {
+    "account_id": 1018,
+    "team": 0,
+    "hero_id": 19
+   },
+   {
+    "account_id": 1019,
+    "team": 1,
+    "hero_id": 63
+   },
+   {
+    "account_id": 1020,
+    "team": 1,
+    "hero_id": 60
+   },
+   {
+    "account_id": 1021,
+    "team": 1,
+    "hero_id": 15
+   },
+   {
+    "account_id": 1022,
+    "team": 1,
+    "hero_id": 8
+   },
+   {
+    "account_id": 1023,
+    "team": 1,
+    "hero_id": 64
+   },
+   {
+    "account_id": 1024,
+    "team": 1,
+    "hero_id": 86
+   }
+  ]
+ },
+ {
+  "match_id": 157717132,
+  "start_time": 1797782524,
+  "match_score": 2373,
+  "game_mode": 1,
+  "match_mode_parsed": "Ranked",
+  "region_mode_parsed": "europe",
+  "players": [
+   {
+    "account_id": 1025,
+    "team": 0,
+    "hero_id": 10
+   },
+   {
+    "account_id": 1026,
+    "team": 0,
+    "hero_id": 81
+   },
+   {
+    "account_id": 1027,
+    "team": 0,
+    "hero_id": 3
+   },
+   {
+    "account_id": 1028,
+    "team": 0,
+    "hero_id": 19
+   },
+   {
+    "account_id": 1029,
+    "team": 0,
+    "hero_id": 65
+   },
+   {
+    "account_id": 1030,
+    "team": 0,
+    "hero_id": 25
+   },
+   {
+    "account_id": 1031,
+    "team": 1,
+    "hero_id": 4
+   },
+   {
+    "account_id": 1032,
+    "team": 1,
+    "hero_id": 13
+   },
+   {
+    "account_id": 1033,
+    "team": 1,
+    "hero_id": 16
+   },
+   {
+    "account_id": 1034,
+    "team": 1,
+    "hero_id": 31
+   },
+   {
+    "account_id": 1035,
+    "team": 1,
+    "hero_id": 88
+   },
+   {
+    "account_id": 1036,
+    "team": 1,
+    "hero_id": 15
+   }
+  ]
+ },
+ {
+  "match_id": 157726605,
+  "start_time": 1797783804,
+  "match_score": 2550,
+  "game_mode": 4,
+  "match_mode_parsed": "Unranked",
+  "region_mode_parsed": "europe",
+  "players": [
+   {
+    "account_id": 1037,
+    "team": 0,
+    "hero_id": 31
+   },
+   {
+    "account_id": 1038,
+    "team": 0,
+    "hero_id": 10
+   },
+   {
+    "account_id": 1039,
+    "team": 0,
+    "hero_id": 7
+   },
+   {
+    "account_id": 1040,
+    "team": 0,
+    "hero_id": 88
+   },
+   {
+    "account_id": 1041,
+    "team": 1,
+    "hero_id": 6
+   },
+   {
+    "account_id": 1042,
+    "team": 1,
+    "hero_id": 3
+   },
+   {
+    "account_id": 1043,
+    "team": 1,
+    "hero_id": 13
+   },
+   {
+    "account_id": 1044,
+    "team": 1,
+    "hero_id": 81
+   }
+  ]
+ }
+]

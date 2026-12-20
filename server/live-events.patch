@@ -1,8 +1,8 @@
 diff --git a/live-events/src/demo_parser/types.rs b/live-events/src/demo_parser/types.rs
-index ce67372..d2169d1 100644
+index ce67372..8247d78 100644
 --- a/live-events/src/demo_parser/types.rs
 +++ b/live-events/src/demo_parser/types.rs
-@@ -52,6 +52,30 @@ pub(super) enum DemoEventPayload {
+@@ -52,6 +52,49 @@ pub(super) enum DemoEventPayload {
      BannedHeroes {
          banned_hero_ids: Vec<u32>,
      },
@@ -30,11 +30,30 @@ index ce67372..d2169d1 100644
 +        /// Kind of event (4 is a pickup).
 +        status: Option<i32>,
 +    },
++    /// A HUD announcement (e.g. "Rift Secured!"), with its dialog variables.
++    HudAnnouncement {
++        title: Option<String>,
++        description: Option<String>,
++        variable_names: Vec<String>,
++        variable_values: Vec<String>,
++        int_variable_names: Vec<String>,
++        int_variable_values: Vec<i32>,
++    },
++    /// A team message (e.g. the rift or the Soul Urn), for the team it is about.
++    TeamMsg {
++        /// Kind of message, as the game numbers it.
++        team_event: Option<i32>,
++        team: Option<i32>,
++        lane_color: Option<i32>,
++        /// Entity index of the player controller the message is about.
++        player: Option<i32>,
++        killfeed_gold: Option<i32>,
++    },
      SoulBagPickup {
          /// Entity index of the player that picked up the soul bag.
          pickup_player: Option<i32>,
 diff --git a/live-events/src/demo_parser/visitor.rs b/live-events/src/demo_parser/visitor.rs
-index d7ca060..3caa90b 100644
+index d7ca060..d4715fc 100644
 --- a/live-events/src/demo_parser/visitor.rs
 +++ b/live-events/src/demo_parser/visitor.rs
 @@ -13,7 +13,7 @@ use tokio::sync::mpsc::Sender;
@@ -42,11 +61,29 @@ index d7ca060..3caa90b 100644
  use valveprotos::common::{CMsgPlayerInfo, EDemoCommands};
  use valveprotos::deadlock::{
 -    CCitadelUserMsgBannedHeroes, CCitadelUserMsgChatMsg, CCitadelUserMsgCombatLogBulkData,
-+    CCitadelUserMsgBannedHeroes, CCitadelUserMsgBossKilled, CCitadelUserMsgChatMsg, CCitadelUserMsgRejuvStatus, CCitadelUserMsgCombatLogBulkData,
++    CCitadelUserMsgBannedHeroes, CCitadelUserMsgBossKilled, CCitadelUserMsgChatMsg, CCitadelUserMsgRejuvStatus, CCitadelUserMsgTeamMsg, CCitadelUserMsgCombatLogBulkData,
      CCitadelUserMsgHeroKilled, CCitadelUserMsgHeroReleaseVote, CCitadelUserMsgHudGameAnnouncement,
      CCitadelUserMsgItemAcquired, CCitadelUserMsgMusicQueue, CCitadelUserMsgPlayerTyping,
      CCitadelUserMsgSoulBagPickup, CMsgCitadelCombatLogEntry, CitadelMusicMsgType,
-@@ -345,6 +345,26 @@ impl SendingVisitor {
+@@ -324,6 +324,17 @@ impl SendingVisitor {
+             let title = msg.title_locstring.as_deref().unwrap_or_default();
+             let levels = self.broker.on_announcement(ctx.tick(), title);
+             self.emit_broker_stock(ctx, levels)?;
++            self.send(
++                ctx,
++                DemoEventPayload::HudAnnouncement {
++                    title: msg.title_locstring,
++                    description: msg.description_locstring,
++                    variable_names: msg.dialog_variable_name,
++                    variable_values: msg.dialog_variable_locstring,
++                    int_variable_names: msg.dialog_variable_int_name,
++                    int_variable_values: msg.dialog_variable_int_value,
++                },
++            )?;
+         }
+ 
+         if let Some(event) = self.decode_user_message(packet_type, data) {
+@@ -345,6 +356,36 @@ impl SendingVisitor {
                      killfeed_gold: msg.killfeed_gold,
                  })
              }
@@ -70,19 +107,31 @@ index d7ca060..3caa90b 100644
 +                    status: msg.event_type,
 +                })
 +            }
++            CitadelUserMessageIds::KEUserMsgTeamMsg => {
++                let msg = CCitadelUserMsgTeamMsg::decode(data).ok()?;
++                Some(DemoEventPayload::TeamMsg {
++                    team_event: msg.event_type,
++                    team: msg.team_number,
++                    lane_color: msg.lane_color,
++                    player: handle_to_entity_index(msg.player_controller),
++                    killfeed_gold: msg.killfeed_gold,
++                })
++            }
              CitadelUserMessageIds::KEUserMsgItemAcquired => {
                  let msg = CCitadelUserMsgItemAcquired::decode(data).ok()?;
                  Some(DemoEventPayload::ItemAcquired {
 diff --git a/live-events/src/events.rs b/live-events/src/events.rs
-index 58293a2..1c53666 100644
+index 58293a2..00c5d8c 100644
 --- a/live-events/src/events.rs
 +++ b/live-events/src/events.rs
-@@ -47,6 +47,8 @@ fn all_sse_events() -> Vec<String> {
+@@ -47,6 +47,10 @@ fn all_sse_events() -> Vec<String> {
              [
                  "tick_end",
                  "hero_killed",
 +                "boss_killed",
 +                "rejuv_status",
++                "hud_announcement",
++                "team_msg",
                  "chat_message",
                  "banned_heroes",
                  "soul_bag_pickup",

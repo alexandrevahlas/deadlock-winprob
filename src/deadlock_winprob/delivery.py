@@ -4,7 +4,9 @@ pipeline() turns live events into three kinds of message, all stamped with game 
 replay gives the same bytes:
 - tick: every game second, P(Team0 wins) and the odds line;
 - swing: a fight that moved the probability, with its card and causes;
-- rejuv: a Mid Boss's Rejuvenator pickups or buff window changed.
+- rejuv: a Mid Boss's Rejuvenator pickups or buff window changed;
+- event: kills, buildings and Mid Boss kills or claims of one second, and how much the probability
+  moved in it, for the panel's timeline.
 """
 
 import json
@@ -19,7 +21,7 @@ from deadlock_winprob.cards import DEFAULT_NAMES, make_card, odds_line
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
-from deadlock_winprob.swings import SwingConfig, SwingDetector
+from deadlock_winprob.swings import BUILDING_CAUSES, SwingConfig, SwingDetector
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -34,6 +36,9 @@ class StreamSettings:
     card_s: float = 6
     overlay_rejuv: bool = False
     team_names: list[str] = field(default_factory=lambda: list(DEFAULT_NAMES))
+    # Images made for the stream, as file names in frontend/assets/; empty shows text only.
+    team_logos: list[str] = field(default_factory=lambda: ["", ""])
+    icons: dict[str, str] = field(default_factory=dict)  # card header ("Walker down") -> image
 
     def public(self) -> dict[str, Any]:
         return {"type": "settings", **self.__dict__}
@@ -48,6 +53,23 @@ def encode(message: dict[str, Any]) -> str:
     return json.dumps(message, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def second_events(previous: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
+    """What each team did in one second, from the feature rows of it and the second before."""
+    out = []
+    for team in (0, 1):
+        kills = previous[f"heroes_alive_{1 - team}"] - current[f"heroes_alive_{1 - team}"]
+        if kills > 0:
+            out.append({"team": team, "what": "kill", "count": kills})
+        for feature, cause in BUILDING_CAUSES.items():
+            taken = current[f"{feature}_{team}"] - previous[f"{feature}_{team}"]
+            if taken > 0:
+                out.append({"team": team, "what": cause, "count": taken})
+        for kind, what in (("kills", "Mid Boss kill"), ("claims", "Mid Boss claim")):
+            if current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"]:
+                out.append({"team": team, "what": what, "count": 1})
+    return out
+
+
 def pipeline(
     events: Iterable[RawEvent],
     model: Model,
@@ -56,30 +78,41 @@ def pipeline(
 ) -> Iterator[dict[str, Any]]:
     detector = SwingDetector(config)
     last_mid_boss = None
+    last_urn = None
+    previous = None
     for row in run(events, model):
         if "end" in row:
             yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
             continue
         if "t_s" not in row:
             yield {"type": "gap", "from_s": row["gap_from_s"], "to_s": row["gap_to_s"]}
+            previous = None
             continue
         team_names = names()
         yield {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+        if previous is not None and (happened := second_events(previous["features"], row["features"])):
+            yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
+        previous = row
         mid_boss = row["mid_bosses"][-1] if row["mid_bosses"] else None
         if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
             yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
         last_mid_boss = mid_boss
+        urn = (row.get("urns") or [None])[-1]
+        if urn is not None and urn != last_urn:
+            yield {"type": "urn", "t_s": row["t_s"], **urn}
+        last_urn = urn
         for swing in detector.feed(row):
-            card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names)
+            card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
             yield {
                 "type": "swing",
-                "id": f"swing-{swing.start_s}",
+                "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
                 "start_s": swing.start_s,
                 "t_s": swing.end_s,
                 "before": swing.before,
                 "after": swing.after,
                 "on_air": swing.on_air,
                 "held": swing.held,
+                "trigger": swing.trigger,
                 "card": card,
             }
 

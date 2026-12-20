@@ -18,13 +18,42 @@
 </section>
 
 <section>
+    <h2>Test notes</h2>
+    <div class="row">
+        <div class="big" id="feed-clock">0:00</div>
+        <label>stream clock <input type="text" id="stream-clock" placeholder="12:34"></label>
+        <button id="sync">sync</button>
+        <span class="status" id="sync-result"></span>
+    </div>
+    <div class="row" style="margin-top: 8px">
+        <button class="note" data-kind="card right">card right</button>
+        <button class="note" data-kind="card wrong">card wrong</button>
+        <button class="note" data-kind="missed swing">missed swing</button>
+        <button class="note" data-kind="% looks off">% looks off</button>
+        <input type="text" id="note-text" placeholder="note">
+        <button id="save-note">save note</button>
+        <span class="status" id="note-saved"></span>
+    </div>
+</section>
+
+<section>
     <h2>Rejuvenator buff</h2>
     <div id="rejuv" class="status">no Mid Boss yet</div>
 </section>
 
 <section>
+    <h2>Soul Urn</h2>
+    <div id="urn" class="status">no urn picked up yet</div>
+</section>
+
+<section>
     <h2>Swings</h2>
     <ul id="swings"></ul>
+</section>
+
+<section>
+    <h2>Timeline (kills, buildings, Mid Boss; change of Team0's % in that second)</h2>
+    <ul id="timeline"></ul>
 </section>
 
 <section>
@@ -56,6 +85,7 @@ let pending = new Set();
 let decisions = {};
 let swings = [];
 let lastRejuv = null;
+let events = [];
 
 function send(cmd, value) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({cmd, value}));
@@ -113,6 +143,13 @@ function renderRejuv() {
         : "last Mid Boss: " + team + ", pickups " + split + ", buff over";
 }
 
+function renderUrn(urn) {
+    const team = urn.team === null ? "unknown team" : names()[urn.team];
+    document.getElementById("urn").textContent = urn.returned_s === null
+        ? team + " carrying since " + clock(urn.t_s)
+        : team + " returned it at " + clock(urn.returned_s) + ", +" + urn.souls + " souls";
+}
+
 function renderSwings() {
     swingsList.textContent = "";
     for (const swing of swings.slice().reverse().slice(0, 12)) {
@@ -127,6 +164,7 @@ function renderSwings() {
         status.className = "held";
         if (swing.held === "early") status.textContent = "held: first two minutes";
         else if (swing.held === "cooldown") status.textContent = "held: cooldown";
+        else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it
         else if (pending.has(swing.id)) {
             status.textContent = "waiting ";
             const go = document.createElement("button");
@@ -141,6 +179,34 @@ function renderSwings() {
         li.append(status);
         swingsList.append(li);
     }
+}
+
+function renderTimeline() {
+    const list = document.getElementById("timeline");
+    list.textContent = "";
+    for (const event of events.slice().reverse().slice(0, 40)) {
+        const li = document.createElement("li");
+        const what = event.items.map((i) => names()[i.team] + " " + (i.count > 1 ? i.count + " " : "") + i.what).join(", ");
+        const moved = 100 * (event.p_after - event.p_before);
+        li.textContent = clock(event.t_s) + "  " + what + "  (" + (moved >= 0 ? "+" : "") + moved.toFixed(1) + ")";
+        list.append(li);
+    }
+}
+
+for (const button of document.querySelectorAll("button.note")) {
+    button.onclick = () => send("note", {kind: button.dataset.kind, text: document.getElementById("note-text").value});
+}
+document.getElementById("save-note").onclick = () => {
+    send("note", {kind: "text", text: document.getElementById("note-text").value});
+    document.getElementById("note-text").value = "";
+};
+document.getElementById("sync").onclick = () => send("sync", document.getElementById("stream-clock").value);
+
+function renderSync(message) {
+    const s = Math.round(message.offset_s);
+    document.getElementById("sync-result").textContent = s >= 0
+        ? "feed is " + s + " s behind stream"
+        : "feed is " + (-s) + " s ahead of stream: set the delay to " + Math.round(message.suggested_delay_s) + " s";
 }
 
 function renderSettings() {
@@ -170,13 +236,20 @@ function connect() {
     socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/panel");
     socket.onopen = () => {
         document.getElementById("connection").textContent = "connected";
-        ticks = []; swings = []; pending = new Set();
+        ticks = []; swings = []; events = []; pending = new Set();
     };
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
         if (message.type === "settings") { settings = message; renderSettings(); }
-        else if (message.type === "tick") { ticks.push(message); renderProb(); renderRejuv(); drawCurve(); }
+        else if (message.type === "tick") {
+            ticks.push(message); renderProb(); renderRejuv(); drawCurve();
+            document.getElementById("feed-clock").textContent = clock(message.t_s);
+        }
+        else if (message.type === "sync") renderSync(message);
+        else if (message.type === "note") document.getElementById("note-saved").textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
+        else if (message.type === "urn") renderUrn(message);
+        else if (message.type === "event") { events.push(message); renderTimeline(); }
         else if (message.type === "swing") { swings.push(message); renderSwings(); drawCurve(); }
         else if (message.type === "pending") {
             pending = new Set(message.ids);

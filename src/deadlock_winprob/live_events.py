@@ -118,9 +118,13 @@ def write_recording(events: Iterable[RawEvent], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(path, "wt", encoding="utf-8") as f:
         for event in itertools.chain([first], events):
-            f.write(json.dumps({"name": event.name, "data": event.data, "received": event.received}, ensure_ascii=False))
-            f.write("\n")
+            f.write(recording_line(event))
             f.flush()
+
+
+def recording_line(event: RawEvent) -> str:
+    """One event as a line of a recording."""
+    return json.dumps({"name": event.name, "data": event.data, "received": event.received}, ensure_ascii=False) + "\n"
 
 
 def read_recording(path: Path) -> Iterator[RawEvent]:

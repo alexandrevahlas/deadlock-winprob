@@ -3,7 +3,7 @@
 import copy
 
 from deadlock_winprob import live_runner
-from deadlock_winprob.cards import make_card
+from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause
 from deadlock_winprob.model import swap_features
 from live_fixtures import boss_killed, rejuv, stream
 from model_fixtures import even_state
@@ -145,3 +145,120 @@ def test_a_fight_with_only_kills_is_a_team_fight():
     card = make_card(MODEL, before, after, start_s=905, names=NAMES)
 
     assert card["team"] == 0 and card["lines"][1] == "Team fight"
+
+
+def test_a_fight_won_only_by_heroes_coming_back_is_a_team_fight_not_a_cause_worth_nothing():
+    before = row(with_change(even_state(1650), heroes_alive_0=-3))
+    after = row(even_state(1680))
+
+    card = make_card(MODEL, before, after, start_s=1655, names=NAMES, rows=[before, after])
+
+    assert card["top_causes"][0][0] == "Respawns"
+    assert card["lines"][1] == "Team fight"
+
+
+# The stats card: header and stat rows, Team0 first
+
+
+def with_totals(r: dict, souls: list[int], kills: list[int]) -> dict:
+    return {**r, "totals": {"souls": souls, "kills": kills}}
+
+
+def test_a_walker_card_has_its_header_and_what_each_team_did_since_the_fight_began():
+    before = with_totals(row(even_state(1300)), [125_000, 138_000], [16, 19])
+    after = with_totals(row(with_change(even_state(1355), walkers_1=1, kill_diff=-4, heroes_alive_0=-4)), [132_500, 151_500], [16, 23])
+
+    card = make_card(MODEL, before, after, start_s=1301, names=NAMES, trigger="Walker")
+
+    assert card["header"] == "Walker Down"
+    assert card["stats"] == [
+        {"label": "Kills", "values": [0, 4], "text": ["0", "4"]},
+        {"label": "Souls gained", "values": [7500, 13500], "text": ["+7.5k", "+13.5k"]},
+    ]
+
+
+def test_the_end_of_lanes_card_shows_totals():
+    before = with_totals(row(even_state(186)), [3_000, 3_000], [0, 0])
+    after = with_totals(row(with_change(even_state(677), guardians_0=2)), [57_653, 50_255], [10, 7])
+
+    card = make_card(MODEL, before, after, start_s=186, names=NAMES, trigger="End of lanes")
+
+    assert card["header"] == "End of Lanes"
+    assert card["stats"] == [
+        {"label": "Souls", "values": [57_653, 50_255], "text": ["57.7k", "50.3k"]},
+        {"label": "Kills", "values": [10, 7], "text": ["10", "7"]},
+        {"label": "Guardians", "values": [3, 1], "text": ["3", "1"]},
+    ]
+
+
+def test_a_rejuv_push_counts_the_buildings_each_team_took():
+    before = with_totals(row(even_state(2143)), [258_000, 257_600], [37, 43])
+    after = with_totals(row(with_change(even_state(2324), barrack_bosses_1=1, shrines_1=2)), [273_500, 297_400], [37, 45])
+
+    card = make_card(MODEL, before, after, start_s=2144, names=NAMES, trigger="Rejuv push", owner=1)
+
+    assert (card["header"], card["header_team"]) == ("Rejuvenator Buff", 1)
+    assert card["stats"][-1] == {"label": "Buildings", "values": [0, 3], "text": ["0", "3"]}
+
+
+def test_a_mid_boss_card_has_the_rejuv_split_as_a_stat_not_in_its_header():
+    before, after = steal_rows(pickups=[1, 2])
+
+    card = make_card(MODEL, before, after, start_s=1191, names=NAMES, trigger="Mid Boss")
+
+    assert card["header"] == "Mid Boss Stolen"
+    assert card["stats"][-1] == {"label": "Rejuvs", "values": [1, 2], "text": ["1", "2"]}
+
+
+def test_a_fight_won_by_a_lane_guardian_is_named_a_team_fight():
+    before, after = even_state(600), with_change(even_state(640), guardians_0=1)
+
+    assert named_cause({"Guardian": 3.0, "Team fight": 1.0, "Soul lead": 0.5}, 0, before, after) == "Team fight"
+
+
+def test_every_overlay_header_is_title_case():
+    headers = [h for value in HEADERS.values() for h in (value if isinstance(value, tuple) else (value,))]
+
+    for header in headers:
+        words = [w for w in header.split() if w not in ("{n}", "of")]
+        assert all(w[0].isupper() for w in words), header
+
+
+def test_a_plural_header_keeps_the_one_building_icon_name():
+    assert [icon_name(cause) for cause in ("Walker", "Shrine", "Base Guardians", "Team fight")] == [
+        "Walker Down",
+        "Shrine Down",
+        "Base Guardian Down",
+        "Team Fight",
+    ]
+
+
+def rift_rows(rift_souls: list[int], **buildings: int) -> tuple[dict, dict]:
+    before = with_totals(row(even_state(1174)), [116_550, 133_203], [20, 22])
+    after_features = with_change(even_state(1174), **buildings)
+    after_features["t_s"] = 1200  # the same buildings as before, plus `buildings`
+    after = with_totals(row(after_features), [117_400, 137_500], [21, 24])
+    after["rifts"] = [
+        {"appeared_s": 660, "secured_s": 717, "secured_by": 1, "souls": [0, 1512]},
+        {"appeared_s": 1137, "secured_s": 1175, "secured_by": 1, "souls": rift_souls},
+    ]
+    return before, after
+
+
+def test_a_rift_card_names_the_team_that_took_it_and_its_rift_souls():
+    before, after = rift_rows([0, 2814])
+
+    card = make_card(MODEL, before, after, start_s=1175, names=NAMES, trigger="Rift", owner=1)
+
+    assert (card["header"], card["header_team"], card["icon"]) == ("Unstable Rift", 1, "Unstable Rift")
+    assert [s["label"] for s in card["stats"]] == ["Kills", "Souls gained", "Rift souls"]
+    assert card["stats"][-1] == {"label": "Rift souls", "values": [0, 2814], "text": ["+0", "+2.8k"]}
+
+
+def test_a_contested_rift_card_shows_both_teams_rift_souls_and_any_building():
+    before, after = rift_rows([900, 600], walkers_0=1)
+
+    card = make_card(MODEL, before, after, start_s=1175, names=NAMES, trigger="Rift", owner=0)
+
+    assert card["stats"][-2] == {"label": "Rift souls", "values": [900, 600], "text": ["+0.9k", "+0.6k"]}
+    assert card["stats"][-1] == {"label": "Buildings", "values": [1, 0], "text": ["1", "0"]}

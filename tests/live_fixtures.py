@@ -208,3 +208,23 @@ def stream(
         events += at(t, *changes.get(t, []))
     events.append(end())
     return events
+
+
+def hud_announcement(game_time: float, title: str) -> RawEvent:
+    """A HUD announcement, such as the rift appearing (#Citadel_HUD_Koth_Warning)."""
+    return event("hud_announcement", tick=tick_of(game_time), game_time=game_time, event_type="hud_announcement", title=title)
+
+
+def team_msg(game_time: float, kind: int, team: int, player: int | None = None, souls: int = 0) -> RawEvent:
+    """A team message: 1 an urn pickup, 2 an urn return, 3 a rift secured; souls is killfeed_gold."""
+    return event(
+        "team_msg",
+        tick=tick_of(game_time),
+        game_time=game_time,
+        event_type="team_msg",
+        team_event=kind,
+        team=team,
+        lane_color=0,
+        player=player,
+        killfeed_gold=souls,
+    )

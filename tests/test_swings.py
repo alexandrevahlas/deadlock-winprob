@@ -3,7 +3,7 @@
 from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
 from swing_fixtures import rows, step
 
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
 
 def on_air(swings):
@@ -116,11 +116,14 @@ def test_a_fight_that_starts_after_two_minutes_goes_on_air():
 def test_every_default_comes_from_the_config_file():
     config = load_config()
 
-    assert config == SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+    assert config == SwingConfig(
+        threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20,
+        lanes_end_guardians=3, lanes_end_floor_s=540, lanes_end_cap_s=840,
+    )
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():
-    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
+    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
 
@@ -131,3 +134,300 @@ def test_a_fight_does_not_carry_over_a_gap_in_the_stream():
     gap = {"gap_from_s": 205, "gap_to_s": 230}
 
     assert detect_swings(before + [gap] + after, CONFIG) == []
+
+
+# Building and Mid Boss cards fire at their moment (decided 2026-12-20).
+
+
+def steps(*points: tuple[int, float]):
+    """P(Team0 wins) that steps to each value at its second."""
+    return lambda t: [p for at, p in ((0, points[0][1]), *points) if at <= t][-1]
+
+
+def test_a_walker_fires_a_card_in_the_second_it_falls():
+    swings = detect_swings(rows(steps((0, 0.50), (200, 0.60)), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team, s.before, s.after) for s in swings] == [(200, "Walker", 0, 0.50, 0.60)]
+
+
+def test_kills_after_a_building_card_do_not_fire_another_card():
+    p = steps((0, 0.50), (200, 0.60), (205, 0.63), (210, 0.66))
+
+    swings = detect_swings(rows(p, events=(205, 210), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger) for s in swings] == [(200, "Walker")]
+
+
+def test_a_second_building_in_the_same_fight_fires_a_new_card_even_inside_the_cooldown():
+    p = steps((0, 0.50), (200, 0.60), (210, 0.70))
+
+    swings = detect_swings(rows(p, changes={200: {"walkers_0": 1}, 210: {"shrines_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.before, s.after, s.on_air) for s in swings] == [
+        (200, "Walker", 0.50, 0.60, True),
+        (210, "Shrine", 0.60, 0.70, True),
+    ]
+
+
+def test_a_building_below_the_threshold_waits_for_the_end_of_the_fight():
+    p = steps((0, 0.50), (200, 0.53), (205, 0.62))
+
+    swings = detect_swings(rows(p, events=(205,), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings] == [(225, None, 0.50, 0.62)]
+
+
+def test_a_building_taken_by_the_team_that_lost_the_fight_fires_no_building_card():
+    p = steps((0, 0.50), (195, 0.38))
+
+    swings = detect_swings(rows(p, events=(195,), changes={200: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger) for s in swings] == [(220, None)]
+
+
+def mid_boss_info(killed_s: int, pickups: dict[int, list[int]], claimed_by: dict[int, int], window_end_s: int | None = None):
+    """Mid Boss info at second t: pickups[t] and claimed_by[t] apply from second t on; the buff
+    window end is known from the first pickup on."""
+
+    def info(t: int) -> list[dict]:
+        if t < killed_s:
+            return []
+        latest = max(s for s in pickups if s <= t) if any(s <= t for s in pickups) else None
+        owner = max(s for s in claimed_by if s <= t)
+        return [
+            {
+                "killed_s": killed_s,
+                "killed_by": 0,
+                "pickups": pickups[latest] if latest is not None else [0, 0],
+                "claimed_by": claimed_by[owner],
+                "revives_used": 0,
+                "window_end_s": window_end_s if latest is not None else None,
+            }
+        ]
+
+    return info
+
+
+def test_a_stolen_mid_boss_fires_for_the_claiming_team_once_all_rejuvenators_are_picked_up():
+    p = steps((0, 0.50), (200, 0.60), (207, 0.38))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 207: {"mid_boss_claims_0": -1, "mid_boss_claims_1": 1}}
+    info = mid_boss_info(200, {204: [1, 0], 207: [1, 1], 209: [1, 2]}, {200: 0, 207: 1})
+
+    swings = detect_swings(rows(p, changes=changes, mid_bosses=info), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team, s.after) for s in swings] == [(209, "Mid Boss", 1, 0.38)]
+
+
+def test_a_mid_boss_without_rejuvenator_info_fires_after_the_settle_time():
+    p = steps((0, 0.50), (200, 0.62))
+
+    swings = detect_swings(rows(p, changes={200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.team) for s in swings] == [(220, "Mid Boss", 0)]
+
+
+def test_a_building_in_the_first_two_minutes_is_held():
+    swings = detect_swings(rows(steps((0, 0.50), (110, 0.60)), changes={110: {"walkers_0": 1}}), CONFIG)
+
+    assert [(s.trigger, s.on_air, s.held) for s in swings] == [("Walker", False, "early")]
+
+
+def test_a_lane_guardian_makes_no_card_of_its_own_and_counts_in_its_fight():
+    swings = detect_swings(rows(steps((0, 0.50), (300, 0.62)), changes={300: {"guardians_0": 1}}), CONFIG)
+
+    assert [(s.end_s, s.trigger) for s in swings] == [(320, None)]
+
+
+# The Rejuv push recap
+
+
+def test_a_rejuv_push_recaps_the_buff_when_it_ends():
+    p = steps((0, 0.50), (200, 0.62), (300, 0.80))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 300: {"walkers_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(p, changes=changes, mid_bosses=info, stop=450), CONFIG)
+
+    push = [s for s in swings if s.trigger == "Rejuv push"]
+    assert [(s.start_s, s.end_s, s.team, s.before, s.after, s.on_air) for s in push] == [(204, 384, 0, 0.62, 0.80, True)]
+
+
+def test_a_rejuv_push_waits_for_the_fight_going_on_when_the_buff_ends():
+    p = steps((0, 0.50), (200, 0.62), (380, 0.70))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(p, events=(378, 380), changes=changes, mid_bosses=info, stop=450), CONFIG)
+
+    assert [(s.end_s, s.after) for s in swings if s.trigger == "Rejuv push"] == [(400, 0.70)]
+
+
+def test_a_rejuv_push_is_sent_once_and_never_without_a_pickup():
+    p = steps((0, 0.50), (200, 0.62))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    picked = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+    unpicked = mid_boss_info(200, {}, {200: 0}, window_end_s=384)
+
+    assert len([s for s in detect_swings(rows(p, changes=changes, mid_bosses=picked, stop=500), CONFIG) if s.trigger == "Rejuv push"]) == 1
+    assert [s for s in detect_swings(rows(p, changes=changes, mid_bosses=unpicked, stop=500), CONFIG) if s.trigger == "Rejuv push"] == []
+
+
+
+def test_a_gap_inside_a_rejuv_buff_drops_its_recap():
+    p = steps((0, 0.50), (200, 0.62), (240, 0.40), (300, 0.80))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+    feed = rows(p, changes=changes, mid_bosses=info, stop=450)
+    gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 250)
+    feed = [*feed[:gap_at], {"gap_from_s": 249, "gap_to_s": 255}, *feed[gap_at + 6 :]]
+
+    swings = detect_swings(feed, CONFIG)
+
+    assert [s for s in swings if s.trigger == "Rejuv push"] == []
+
+
+# The end-of-lanes card
+
+
+NO_GUARDIANS = {"guardians_0": -1, "guardians_1": -1}  # the fixture state starts with one each
+
+
+def lanes(swings):
+    return [(s.end_s, s.team, s.before, s.after) for s in swings if s.trigger == "End of lanes"]
+
+
+def test_lanes_end_when_the_third_lane_guardian_falls_after_nine_minutes():
+    p = steps((0, 0.50), (600, 0.40), (700, 0.30))
+    changes = {100: NO_GUARDIANS, 560: {"guardians_0": 1}, 600: {"guardians_1": 1}, 700: {"guardians_1": 1}}
+
+    swings = detect_swings(rows(p, changes=changes, start=100, stop=900), CONFIG)
+
+    assert lanes(swings) == [(720, 1, 0.50, 0.30)]  # the Guardian at 700 is a fight; its end is at 720
+
+
+def test_lanes_end_at_nine_minutes_if_three_guardians_fell_before():
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 3}}
+
+    swings = detect_swings(rows(steps((0, 0.60)), changes=changes, start=100, stop=700), CONFIG)
+
+    assert lanes(swings) == [(540, 0, 0.60, 0.60)]
+
+
+def test_lanes_end_at_fourteen_minutes_at_the_latest_and_never_on_a_late_join():
+    early = detect_swings(rows(steps((0, 0.55)), changes={100: NO_GUARDIANS}, start=100, stop=900), CONFIG)
+    late = detect_swings(rows(steps((0, 0.55)), changes={850: NO_GUARDIANS}, start=850, stop=1000), CONFIG)
+
+    assert lanes(early) == [(840, 0, 0.55, 0.55)]
+    assert lanes(late) == []
+
+
+def test_a_stream_joined_after_the_lanes_ended_has_no_end_of_lanes_card():
+    swings = detect_swings(rows(steps((0, 0.55)), changes={700: {"guardians_0": 3}}, start=700, stop=830), CONFIG)
+
+    assert lanes(swings) == []
+
+
+def test_the_fight_that_ends_a_rejuv_push_stays_off_air_and_the_recap_goes_out():
+    p = steps((0, 0.50), (200, 0.62), (380, 0.75))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(p, events=(378, 380), changes=changes, mid_bosses=info, stop=450), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.on_air, s.held) for s in swings if s.end_s == 400] == [
+        (400, None, False, "in Rejuv push"),
+        (400, "Rejuv push", True, None),
+    ]
+
+
+# The rift recap
+
+
+def rift_info(appeared_s: int | None, secured_s: int, team: int, souls: list[int]):
+    """Rift info at second t: the rift from its announcement, secured by `team` from secured_s on."""
+
+    def info(t: int) -> list[dict]:
+        if t < (appeared_s if appeared_s is not None else secured_s):
+            return []
+        secured = t >= secured_s
+        return [
+            {
+                "appeared_s": appeared_s,
+                "secured_s": secured_s if secured else None,
+                "secured_by": team if secured else None,
+                "souls": souls if secured else [0, 0],
+            }
+        ]
+
+    return info
+
+
+def rift_cards(swings):
+    return [(s.start_s, s.end_s, s.team, s.before, s.after, s.on_air) for s in swings if s.trigger == "Rift"]
+
+
+def test_a_rift_secured_without_a_fight_is_recapped_quiet_seconds_later():
+    p = steps((0, 0.50), (250, 0.46))
+
+    swings = detect_swings(rows(p, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert rift_cards(swings) == [(250, 270, 1, 0.50, 0.46, True)]
+
+
+def test_a_rift_recap_covers_the_fight_around_it_and_holds_that_fight_card():
+    p = steps((0, 0.50), (240, 0.40), (250, 0.36))
+
+    swings = detect_swings(rows(p, events=(240, 245, 262), rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG)
+
+    assert rift_cards(swings) == [(240, 282, 1, 0.50, 0.36, True)]
+    assert [(s.end_s, s.on_air, s.held) for s in swings if s.trigger is None] == [(282, False, "in Rift")]
+
+
+def test_a_building_inside_the_rift_fight_keeps_its_own_card():
+    p = steps((0, 0.50), (240, 0.40), (250, 0.36), (255, 0.20))
+
+    swings = detect_swings(rows(p, events=(240, 255), changes={255: {"walkers_1": 1}}, rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG)
+
+    assert [(s.trigger, s.end_s, s.on_air) for s in swings] == [("Walker", 255, True), ("Rift", 275, True)]
+
+
+def test_a_rift_card_goes_to_the_team_the_runner_credits_with_the_rift():
+    swings = detect_swings(rows(steps((0, 0.50)), rifts=rift_info(200, 250, 0, [900, 600])), CONFIG)
+
+    assert [s.team for s in swings if s.trigger == "Rift"] == [0]
+
+
+def test_a_fight_that_ends_as_a_quiet_rift_is_secured_keeps_its_own_card():
+    p = steps((0, 0.50), (220, 0.40))
+
+    swings = detect_swings(rows(p, events=(220, 230), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [(None, 220, 250, True, None), ("Rift", 250, 270, True, None)]
+
+
+def test_a_rift_secured_before_the_stream_was_joined_has_no_recap():
+    swings = detect_swings(rows(steps((0, 0.50)), start=260, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert rift_cards(swings) == []
+
+
+def test_a_gap_before_the_rift_recap_drops_it():
+    feed = rows(steps((0, 0.50)), rifts=rift_info(200, 250, 1, [0, 1512]))
+    gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 260)
+    feed = [*feed[:gap_at], {"gap_from_s": 259, "gap_to_s": 262}, *feed[gap_at + 3 :]]
+
+    assert rift_cards(detect_swings(feed, CONFIG)) == []
+
+
+def test_a_rift_is_recapped_once():
+    swings = detect_swings(rows(steps((0, 0.50)), stop=600, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert len(rift_cards(swings)) == 1
+
+
+def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes_its_own_card():
+    p = steps((0, 0.50), (250, 0.46), (260, 0.30))
+
+    swings = detect_swings(rows(p, events=(260, 279, 282), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, True, None)]

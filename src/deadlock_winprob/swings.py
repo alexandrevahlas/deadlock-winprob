@@ -1,19 +1,44 @@
-"""Swings: fights on the live feed that moved the win probability, one per fight.
+"""Swings: moments on the live feed that moved the win probability.
 
 A fight starts at the first second with a kill, a hero death, a destroyed building, or a Mid Boss
-kill or claim, and ends once quiet_s seconds pass with none. Then it is a swing if Team0's
-probability moved at least threshold_pts since the second before the fight, and stayed that far
-out, the same way, for the last hold_s seconds. A slow drift with no fight is never a swing.
+kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the second before it.
+
+- A building fires a card in the second it falls, if the team that took it gained at least
+  threshold_pts since the baseline. A Mid Boss fires once its claim is settled: all three
+  Rejuvenators picked up, or mid_boss_settle_s after the kill, so a steal is never credited to the
+  killer. A card moves the baseline to its own second: kills after it do not fire another card, a
+  next building does.
+- When the fight ends, it fires a card if the probability moved at least threshold_pts since the
+  baseline and stayed that far out, the same way, for the last hold_s seconds.
+
+A slow drift with no fight is never a swing.
+
+Three recap cards always go on air: the end of the laning phase and a Rejuvenator buff when it
+ends, once no fight is going on, and a rift once a team secures it (see rift_swing). The
+Rejuvenator and rift recaps cover the fight that ends with them, whose own card stays on the panel.
 """
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "swings.toml"
 
 # Feature changes that make a second part of a fight: kills, deaths, buildings and the Mid Boss.
+# Building feature -> the cause it fires as.
+BUILDING_CAUSES = {
+    "guardians": "Guardian",
+    "walkers": "Walker",
+    "barrack_bosses": "Base Guardians",
+    "shrines": "Shrine",
+    "patrons": "Patron",
+}
+# Lane Guardians barely move a game, so they never make a card of their own; they still count in
+# the fight they are part of.
+NO_CARD_OF_THEIR_OWN = {"Guardian"}
+REJUVENATORS = 3
+
 EVENT_FEATURES = (
     "kill_diff",
     *(f"{name}_{team}" for name in ("guardians", "walkers", "barrack_bosses", "shrines", "patrons") for team in (0, 1)),
@@ -28,6 +53,10 @@ class SwingConfig:
     quiet_s: int
     cooldown_s: int
     first_card_s: int
+    mid_boss_settle_s: int
+    lanes_end_guardians: int = 3
+    lanes_end_floor_s: int = 540
+    lanes_end_cap_s: int = 840
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -37,14 +66,17 @@ def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
 
 @dataclass(frozen=True)
 class Swing:
-    start_s: int  # first event of the fight
+    start_s: int  # first second after the baseline
     end_s: int  # when the card goes out
-    before: float  # P(Team0 wins) the second before the fight
+    before: float  # P(Team0 wins) at the baseline
     after: float  # P(Team0 wins) at end_s
     on_air: bool
-    held: str | None = None  # why it stays off the overlay: "early" or "cooldown"
+    held: str | None = None  # why it stays off the overlay: "early", "cooldown", "in Rejuv push" or "in Rift"
+    trigger: str | None = None  # the building kind, "Mid Boss" or a recap that fired it; None at a fight's end
+    team: int | None = None  # the team that took the trigger
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     after_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    rows: list[dict[str, Any]] = field(default_factory=list, compare=False, repr=False)  # baseline to end_s
 
 
 def is_event(previous: dict[str, Any], current: dict[str, Any]) -> bool:
@@ -59,8 +91,27 @@ def points(before: float, after: float) -> float:
     return round(100 * (after - before), 9)
 
 
+def buildings_taken(previous: dict[str, Any], current: dict[str, Any]) -> list[tuple[int, str]]:
+    return [
+        (team, cause)
+        for feature, cause in BUILDING_CAUSES.items()
+        for team in (0, 1)
+        if current[f"{feature}_{team}"] > previous[f"{feature}_{team}"]
+    ]
+
+
+def mid_boss_killed(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    return any(current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"] for kind in ("kills", "claims") for team in (0, 1))
+
+
+def gained(team: int, before: float, after: float) -> float:
+    """Points the team gained, from P(Team0 wins) before and after."""
+    change = points(before, after)
+    return change if team == 0 else -change
+
+
 class SwingDetector:
-    """Feed runner rows one at a time, in order; each call returns the swings that end there."""
+    """Feed runner rows one at a time, in order; each call returns the swings that fire there."""
 
     def __init__(self, config: SwingConfig) -> None:
         self.config = config
@@ -68,27 +119,222 @@ class SwingDetector:
         self.recent: list[dict[str, Any]] = []  # the last hold_s rows
         self.fight: dict[str, Any] | None = None
         self.last_on_air_s: int | None = None
+        self.pushes: dict[int, dict[str, Any]] = {}  # Rejuv pushes under way, by Mid Boss kill second
+        self.pushes_done: set[int] = set()
+        self.first_row: dict[str, Any] | None = None
+        self.lanes_done = False
+        self.rift: dict[str, Any] | None = None  # a secured rift waiting for its fight to end
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
             # A gap or the end: a fight cannot be measured across seconds that were not seen.
             self.previous, self.recent, self.fight = None, [], None
+            self.pushes = {}  # nor a Rejuv push: one under way is dropped, see first_pickup
+            self.rift = None  # nor a rift recap
             return []
         t_s = row["t_s"]
         self.recent = [*self.recent, row][-self.config.hold_s :]
         previous, self.previous = self.previous, row
+        out = []
         if previous is not None and is_event(previous["features"], row["features"]):
             if self.fight is None:
-                self.fight = {"start_s": t_s, "before_row": previous, "last_s": t_s}
+                self.fight = {
+                    "start_s": t_s,
+                    "base": previous,
+                    "rows": [previous],
+                    "all_rows": [previous],  # from the fight's start, whatever cards moved its base
+                    "last_s": t_s,
+                    "mid_boss_s": None,
+                }
             self.fight["last_s"] = t_s
-            return []
-        if self.fight is None or t_s < self.fight["last_s"] + self.config.quiet_s:
-            return []
-        fight, self.fight = self.fight, None
-        return [swing] if (swing := self.swing_of(fight, row)) else []
+            if mid_boss_killed(previous["features"], row["features"]) and self.fight["mid_boss_s"] is None:
+                self.fight["mid_boss_s"] = t_s
+        if self.fight is not None:
+            out += self.fight_swings(previous, row)
+        if swing := self.push_swing(row):
+            # The recap covers the fight that just ended: that fight's card stays on the panel.
+            out = [replace(s, on_air=False, held="in Rejuv push") if s.trigger is None and s.on_air else s for s in out]
+            out.append(swing)
+        self.note_rift(row)
+        covering = self.rift
+        rift_swing = self.rift_swing(row)
+        if covering is not None and covering["in_fight"]:
+            # A fight the rift recap covers keeps its card on the panel.
+            start = covering["base"]["t_s"] + 1
+            out = [replace(s, on_air=False, held="in Rift") if s.trigger is None and s.on_air and s.start_s >= start else s for s in out]
+        if rift_swing is not None:
+            out.append(rift_swing)
+        if swing := self.lanes_swing(row):
+            out.append(swing)
+        return out
 
-    def swing_of(self, fight: dict[str, Any], row: dict[str, Any]) -> Swing | None:
-        before = fight["before_row"]["p_team0"]
+    def note_rift(self, row: dict[str, Any]) -> None:
+        """Start a rift recap in the second a team secures a rift, if the second before was seen
+        without it. It covers the fight going on, from its start, else starts at that second before."""
+        if len(self.recent) < 2:
+            return
+        seen_before = {(r["appeared_s"], r["secured_s"]) for r in self.recent[-2].get("rifts") or []}
+        for rift in row.get("rifts") or []:
+            key = (rift["appeared_s"], rift["secured_s"])
+            if rift["secured_s"] != row["t_s"] or key in seen_before:
+                continue  # not secured in this second, or secured before the stream was joined
+            base = self.fight["all_rows"][0] if self.fight is not None else self.recent[-2]
+            rows = list(self.fight["all_rows"]) if self.fight is not None else [base, row]
+            self.rift = {"key": key, "base": base, "rows": rows, "in_fight": self.fight is not None}
+
+    def rift_swing(self, row: dict[str, Any]) -> Swing | None:
+        """The rift recap, for the team the runner credits with it (the one with the most rift
+        souls). A rift secured during a fight is recapped once that fight is over; a quiet capture
+        quiet_s after it, whatever happens next: a fight starting after it makes its own cards."""
+        rift = self.rift
+        if rift is None:
+            return None
+        if row is not rift["rows"][-1]:
+            rift["rows"].append(row)
+        if row["t_s"] < rift["key"][1] + self.config.quiet_s or (rift["in_fight"] and self.fight is not None):
+            return None
+        self.rift = None
+        self.last_on_air_s = row["t_s"]
+        base = rift["base"]
+        now = [r for r in row.get("rifts") or [] if (r["appeared_s"], r["secured_s"]) == rift["key"]]
+        return Swing(
+            start_s=base["t_s"] + 1,
+            end_s=row["t_s"],
+            before=base["p_team0"],
+            after=row["p_team0"],
+            on_air=True,
+            trigger="Rift",
+            team=now[0]["secured_by"] if now else None,
+            before_row=base,
+            after_row=row,
+            rows=rift["rows"],
+        )
+
+    def lanes_swing(self, row: dict[str, Any]) -> Swing | None:
+        """The end of the laning phase: once lanes_end_guardians lane Guardians are down, never
+        before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once no fight is
+        going on. A stream joined after the laning phase ended has none."""
+        if self.first_row is None:
+            self.first_row = row
+            self.lanes_done = self.lanes_over(row)  # they ended before the stream was joined
+            return None
+        if self.lanes_done or self.fight is not None or not self.lanes_over(row):
+            return None
+        self.lanes_done = True
+        self.last_on_air_s = row["t_s"]
+        return Swing(
+            start_s=self.first_row["t_s"],
+            end_s=row["t_s"],
+            before=self.first_row["p_team0"],
+            after=row["p_team0"],
+            on_air=True,
+            trigger="End of lanes",
+            team=0 if row["p_team0"] >= 0.5 else 1,
+            before_row=self.first_row,
+            after_row=row,
+        )
+
+    def fight_swings(self, previous: dict[str, Any] | None, row: dict[str, Any]) -> list[Swing]:
+        t_s, out = row["t_s"], []
+        self.fight["rows"].append(row)
+        self.fight["all_rows"].append(row)
+        for team, cause in buildings_taken(previous["features"], row["features"]) if previous else []:
+            if cause not in NO_CARD_OF_THEIR_OWN and (swing := self.objective_swing(team, cause, row)):
+                out.append(swing)
+        if self.fight["mid_boss_s"] is not None and self.mid_boss_settled(row):
+            self.fight["mid_boss_s"] = None
+            team = self.claimer(row)
+            if team is not None and (swing := self.objective_swing(team, "Mid Boss", row)):
+                out.append(swing)
+        if t_s >= self.fight["last_s"] + self.config.quiet_s and self.fight["mid_boss_s"] is None:
+            fight, self.fight = self.fight, None
+            if swing := self.fight_end_swing(fight, row):
+                out.append(swing)
+        return out
+
+    def lanes_over(self, row: dict[str, Any]) -> bool:
+        f, t_s = row["features"], row["t_s"]
+        if t_s >= self.config.lanes_end_cap_s:
+            return True
+        return t_s >= self.config.lanes_end_floor_s and f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians
+
+    def push_swing(self, row: dict[str, Any]) -> Swing | None:
+        """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out
+        or its revives are used), sent only once no fight is going on."""
+        t_s, out = row["t_s"], None
+        for boss in row.get("mid_bosses") or []:
+            key = boss["killed_s"]
+            if key in self.pushes_done:
+                continue
+            if key not in self.pushes and sum(boss["pickups"]) > 0:
+                if not self.first_pickup(key):
+                    self.pushes_done.add(key)  # its start was not seen: no recap
+                    continue
+                self.pushes[key] = {"base": self.previous_or(row), "rows": []}
+            if key not in self.pushes:
+                continue
+            push = self.pushes[key]
+            push["rows"].append(row)
+            ended = boss["window_end_s"] is not None and t_s >= boss["window_end_s"]
+            if ended and self.fight is None and out is None and boss["claimed_by"] is not None:
+                del self.pushes[key]
+                self.pushes_done.add(key)
+                self.last_on_air_s = t_s
+                base = push["base"]
+                out = Swing(
+                    start_s=base["t_s"] + 1,
+                    end_s=t_s,
+                    before=base["p_team0"],
+                    after=row["p_team0"],
+                    on_air=True,
+                    trigger="Rejuv push",
+                    team=boss["claimed_by"],
+                    before_row=base,
+                    after_row=row,
+                    rows=[base, *push["rows"]],
+                )
+        return out
+
+    def first_pickup(self, key: int) -> bool:
+        """Whether this second holds the buff's first pickup: the second before it was seen, and
+        showed this Mid Boss with no pickup or not yet killed."""
+        if len(self.recent) < 2:
+            return False
+        before = [b for b in self.recent[-2].get("mid_bosses") or [] if b["killed_s"] == key]
+        return not before or sum(before[0]["pickups"]) == 0
+
+    def previous_or(self, row: dict[str, Any]) -> dict[str, Any]:
+        """The second before the buff began: recent holds this row last, the one before it next."""
+        return self.recent[-2] if len(self.recent) >= 2 else row
+
+    def mid_boss_settled(self, row: dict[str, Any]) -> bool:
+        bosses = row.get("mid_bosses") or []
+        if bosses and sum(bosses[-1]["pickups"]) >= REJUVENATORS:
+            return True
+        return row["t_s"] >= self.fight["mid_boss_s"] + self.config.mid_boss_settle_s
+
+    def claimer(self, row: dict[str, Any]) -> int | None:
+        """The team holding the last Mid Boss: from the runner's Mid Boss info, else from the claims."""
+        bosses = row.get("mid_bosses") or []
+        if bosses:
+            return bosses[-1]["claimed_by"]
+        base, now = self.fight["base"]["features"], row["features"]
+        for team in (0, 1):
+            if now[f"mid_boss_claims_{team}"] > base[f"mid_boss_claims_{team}"]:
+                return team
+        return None
+
+    def objective_swing(self, team: int, cause: str, row: dict[str, Any]) -> Swing | None:
+        """A card at the second a team took an objective, if it gained the threshold since the baseline."""
+        if gained(team, self.fight["base"]["p_team0"], row["p_team0"]) < self.config.threshold_pts:
+            return None
+        held = "early" if self.fight["start_s"] < self.config.first_card_s else None
+        swing = self.make_swing(held, row, trigger=cause, team=team)
+        self.fight["base"], self.fight["rows"] = row, [row]
+        return swing
+
+    def fight_end_swing(self, fight: dict[str, Any], row: dict[str, Any]) -> Swing | None:
+        before = fight["base"]["p_team0"]
         change = points(before, row["p_team0"])
         if abs(change) < self.config.threshold_pts or len(self.recent) < self.config.hold_s:
             return None
@@ -101,17 +347,27 @@ class SwingDetector:
             held_reason = "early"
         elif self.last_on_air_s is not None and row["t_s"] - self.last_on_air_s < self.config.cooldown_s:
             held_reason = "cooldown"
-        else:
+        self.fight = fight
+        swing = self.make_swing(held_reason, row)
+        self.fight = None
+        return swing
+
+    def make_swing(self, held: str | None, row: dict[str, Any], trigger: str | None = None, team: int | None = None) -> Swing:
+        base = self.fight["base"]
+        if held is None:
             self.last_on_air_s = row["t_s"]
         return Swing(
-            start_s=fight["start_s"],
+            start_s=base["t_s"] + 1,
             end_s=row["t_s"],
-            before=before,
+            before=base["p_team0"],
             after=row["p_team0"],
-            on_air=held_reason is None,
-            held=held_reason,
-            before_row=fight["before_row"],
+            on_air=held is None,
+            held=held,
+            trigger=trigger,
+            team=team,
+            before_row=base,
             after_row=row,
+            rows=list(self.fight["rows"]),
         )
 
 
