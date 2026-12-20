@@ -305,3 +305,9 @@ def test_lanes_end_at_fourteen_minutes_at_the_latest_and_never_on_a_late_join():
 
     assert lanes(early) == [(840, 0, 0.55, 0.55)]
     assert lanes(late) == []
+
+
+def test_a_stream_joined_after_the_lanes_ended_has_no_end_of_lanes_card():
+    swings = detect_swings(rows(steps((0, 0.55)), changes={700: {"guardians_0": 3}}, start=700, stop=830), CONFIG)
+
+    assert lanes(swings) == []

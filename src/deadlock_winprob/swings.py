@@ -147,14 +147,12 @@ class SwingDetector:
     def lanes_swing(self, row: dict[str, Any]) -> Swing | None:
         """The end of the laning phase: once lanes_end_guardians lane Guardians are down, never
         before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once no fight is
-        going on. A stream joined after the cap has none."""
+        going on. A stream joined after the laning phase ended has none."""
         if self.first_row is None:
             self.first_row = row
-            self.lanes_done = row["t_s"] >= self.config.lanes_end_cap_s
-        if self.lanes_done or self.fight is not None or row["t_s"] < self.config.lanes_end_floor_s:
+            self.lanes_done = self.lanes_over(row)  # they ended before the stream was joined
             return None
-        f = row["features"]
-        if f["guardians_0"] + f["guardians_1"] < self.config.lanes_end_guardians and row["t_s"] < self.config.lanes_end_cap_s:
+        if self.lanes_done or self.fight is not None or not self.lanes_over(row):
             return None
         self.lanes_done = True
         self.last_on_air_s = row["t_s"]
@@ -186,6 +184,12 @@ class SwingDetector:
             if swing := self.fight_end_swing(fight, row):
                 out.append(swing)
         return out
+
+    def lanes_over(self, row: dict[str, Any]) -> bool:
+        f, t_s = row["features"], row["t_s"]
+        if t_s >= self.config.lanes_end_cap_s:
+            return True
+        return t_s >= self.config.lanes_end_floor_s and f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians
 
     def push_swing(self, row: dict[str, Any]) -> Swing | None:
         """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out
