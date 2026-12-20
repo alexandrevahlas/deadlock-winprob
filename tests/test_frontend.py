@@ -50,3 +50,11 @@ def test_the_fonts_folder_holds_only_the_font_files_and_their_licence():
         "Poppins-Regular.ttf",
         "Poppins-SemiBold.ttf",
     ]
+
+
+def test_the_panel_shows_every_held_card_as_held_not_on_air():
+    # Held reasons beyond early and cooldown ("in Rejuv push", "in Rift") must not fall through to "on air".
+    panel = (FRONTEND / "panel.html").read_text()
+
+    assert 'else if (swing.held) status.textContent = "held: " + swing.held;' in panel
+    assert panel.index('"held: " + swing.held') < panel.index('status.textContent = "on air"')

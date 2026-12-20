@@ -151,3 +151,44 @@ def test_a_change_the_model_clips_is_not_split_and_its_souls_stay_put():
     assert [model_inputs(r["features"])["log_net_worth_ratio"] for r in rows] == [LOG_RATIO_LIMIT, LOG_RATIO_LIMIT]
     assert adds_up(rows, grouped)
     assert math.isclose(grouped["Soul lead"], 0.0, abs_tol=1e-9)
+
+
+def with_rift(row: dict, secured_s: int, souls: list[int]) -> dict:
+    return {**row, "rifts": [{"appeared_s": secured_s - 60, "secured_s": secured_s, "secured_by": 1, "souls": souls}]}
+
+
+def test_a_rifts_souls_go_to_rift_over_the_seconds_they_land_in_and_farm_stays_soul_lead():
+    rows = fight(
+        [
+            (60_000, 59_000, {}),
+            (60_000, 60_878, {}),  # the rift is secured: 1,878 of its 2,814 souls land
+            (60_000, 61_937, {}),  # 936 more, then 123 of farm
+            (60_000, 62_100, {}),  # farm
+        ]
+    )
+    rows = [rows[0], *(with_rift(r, 1501, [0, 2814]) for r in rows[1:])]
+
+    grouped = fight_causes(MODEL, rows)
+    without = fight_causes(MODEL, [{k: v for k, v in r.items() if k != "rifts"} for r in rows])
+
+    assert adds_up(rows, grouped)
+    assert grouped["Rift"] < 0  # it helps Team1
+    assert math.isclose(grouped["Rift"] + grouped["Soul lead"], without["Soul lead"], abs_tol=1e-9)
+    assert math.isclose(grouped["Rift"] / without["Soul lead"], 2814 / 3100, rel_tol=0.02)
+
+
+def test_rift_souls_never_take_a_kills_souls_after_they_have_landed():
+    rows = fight(
+        [
+            (60_000, 59_000, {}),
+            (60_000, 59_500, {}),  # the rift's 500 souls land
+            (60_000, 60_500, {"kill_diff": -1, "heroes_alive_0": -1}),
+        ]
+    )
+    rows = [rows[0], *(with_rift(r, 1501, [0, 500]) for r in rows[1:])]
+
+    grouped = fight_causes(MODEL, rows)
+
+    assert adds_up(rows, grouped)
+    assert grouped["Team fight"] < 0 and grouped["Rift"] < 0
+    assert math.isclose(grouped["Soul lead"], 0.0, abs_tol=1e-6)

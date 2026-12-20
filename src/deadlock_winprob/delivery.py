@@ -78,6 +78,7 @@ def pipeline(
 ) -> Iterator[dict[str, Any]]:
     detector = SwingDetector(config)
     last_mid_boss = None
+    last_urn = None
     previous = None
     for row in run(events, model):
         if "end" in row:
@@ -96,6 +97,10 @@ def pipeline(
         if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
             yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
         last_mid_boss = mid_boss
+        urn = (row.get("urns") or [None])[-1]
+        if urn is not None and urn != last_urn:
+            yield {"type": "urn", "t_s": row["t_s"], **urn}
+        last_urn = urn
         for swing in detector.feed(row):
             card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
             yield {

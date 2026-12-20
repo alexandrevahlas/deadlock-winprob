@@ -40,7 +40,7 @@ Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anony
 
 ## Swing cards
 
-A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began (a Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the right team). A fight (kills, hero deaths, buildings, Mid Boss) that made no such card and moved the win probability by at least 10 points makes one card when it ends. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points, with each second's souls credited to that second's kills and buildings, plus a timeline of every kill and objective. A rift makes an Unstable Rift card for the team that secured it, covering the fight around it, once that fight is over. Defaults are in `config/swings.toml` and `config/stream.toml`.
+A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began (a Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the right team). A fight (kills, hero deaths, buildings, Mid Boss) that made no such card and moved the win probability by at least 10 points makes one card when it ends. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Rift, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points, with each second's souls credited to that second's kills and buildings, plus a timeline of every kill and objective. A rift makes an Unstable Rift card for the team that secured it, covering the fight around it, once that fight is over. Defaults are in `config/swings.toml` and `config/stream.toml`.
 
 ```
 uv run python -m deadlock_winprob.stream_server --match-id <match_id>
@@ -48,7 +48,7 @@ uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 
 uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir <dir>   # docs/swings-report.md
 ```
 
-The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
+The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
 
 ## Live test kit
 

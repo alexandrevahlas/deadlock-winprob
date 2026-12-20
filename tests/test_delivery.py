@@ -2,7 +2,7 @@
 
 from deadlock_winprob.delivery import DelayBuffer, Gate, encode, pipeline
 from deadlock_winprob.swings import SwingConfig
-from live_fixtures import boss_killed, controller, hero_killed, pawn, rejuv, stream
+from live_fixtures import boss_killed, controller, hero_killed, pawn, rejuv, stream, team_msg
 from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
@@ -172,3 +172,18 @@ def test_the_timeline_gets_every_kill_and_objective_with_its_change():
         (150, [{"team": 0, "what": "Mid Boss kill", "count": 1}, {"team": 0, "what": "Mid Boss claim", "count": 1}]),
     ]
     assert events[0]["p_after"] > events[0]["p_before"]
+
+
+def test_the_panel_gets_one_urn_message_for_each_change_of_the_soul_urn():
+    events = stream(
+        {
+            100.0: [team_msg(100.0, 1, 3, player=12)],
+            130.0: [team_msg(130.0, 1, 2, player=1)],
+            155.0: [team_msg(155.0, 2, 2, player=1, souls=994)],
+        },
+        until=200.0,
+    )
+
+    urns = [(m["t_s"], m["team"], m["returned_s"], m["souls"]) for m in pipeline(events, MODEL, LOOSE) if m["type"] == "urn"]
+
+    assert urns == [(100, 1, None, 0), (130, 0, None, 0), (155, 0, 155, 994)]
