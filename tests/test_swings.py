@@ -123,3 +123,11 @@ def test_a_higher_threshold_from_the_config_drops_the_card():
     strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=30, first_card_s=120)
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
+
+
+def test_a_fight_does_not_carry_over_a_gap_in_the_stream():
+    before = rows(step(0.50, 0.60, 200), events=(200,), stop=205)
+    after = rows(lambda t: 0.60, start=230, stop=300)
+    gap = {"gap_from_s": 205, "gap_to_s": 230}
+
+    assert detect_swings(before + [gap] + after, CONFIG) == []

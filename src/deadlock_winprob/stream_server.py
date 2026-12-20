@@ -10,7 +10,9 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 import argparse
 import asyncio
 import json
+import math
 import threading
+import urllib.error
 import time
 from collections.abc import Iterable
 from http import HTTPStatus
@@ -22,7 +24,7 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
-from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, read_recording, spectate
+from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.swings import SwingConfig, load_config
@@ -31,6 +33,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 RELEASE_EVERY_S = 0.1
+MAX_DELAY_S = 600
 
 
 class StreamServer:
@@ -64,7 +67,9 @@ class StreamServer:
     def send_settings(self) -> None:
         broadcast(self.panels | self.overlays, encode(self.settings.public()))
 
-    def command(self, message: dict[str, Any]) -> None:
+    def command(self, message: Any) -> None:
+        if not isinstance(message, dict):
+            return
         cmd, value = message.get("cmd"), message.get("value")
         if cmd == "send":
             for passed in self.gate.send(str(value)):
@@ -81,7 +86,10 @@ class StreamServer:
             self.settings.mode = self.gate.mode
             self.send_settings()
         elif cmd == "delay":
-            self.settings.delay_s = max(0.0, float(value))
+            delay = float(value)
+            if not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S:
+                return
+            self.settings.delay_s = delay
             self.delay.set_delay(self.settings.delay_s)
             self.send_settings()
         elif cmd == "display" and value in DISPLAYS:
@@ -138,9 +146,13 @@ def static_page(connection: ServerConnection, request: Request) -> Response | No
 
 
 def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable[RawEvent], model: Model, config: SwingConfig) -> None:
-    """Run the blocking pipeline in a thread and hand each message to the event loop."""
-    for message in pipeline(events, model, config, server.names):
-        loop.call_soon_threadsafe(server.publish, message)
+    """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
+    fails, the panel and overlay get an end message with the error instead of a frozen number."""
+    try:
+        for message in pipeline(events, model, config, server.names):
+            loop.call_soon_threadsafe(server.publish, message)
+    except (GaveUp, urllib.error.URLError, OSError) as error:
+        loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
 
 
 async def serve_match(events: Iterable[RawEvent], model: Model, config: SwingConfig, settings: StreamSettings, port: int) -> None:
@@ -170,7 +182,10 @@ def main() -> None:
     if args.recording:
         events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
     else:
-        events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
+        try:
+            events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
+        except urllib.error.URLError as error:
+            raise SystemExit(f"match {args.match_id}: {error}") from error
     try:
         asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port))
     except KeyboardInterrupt:

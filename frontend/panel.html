@@ -157,7 +157,11 @@ function renderSettings() {
 
 for (const input of document.querySelectorAll("input[name=mode]")) input.onchange = () => send("mode", input.value);
 for (const input of document.querySelectorAll("input[name=display]")) input.onchange = () => send("display", input.value);
-document.getElementById("delay").onchange = (e) => send("delay", Number(e.target.value));
+document.getElementById("delay").onchange = (e) => {
+    const value = e.target.value.trim() === "" ? NaN : Number(e.target.value);
+    if (Number.isFinite(value) && value >= 0) send("delay", value);
+    else e.target.value = settings.delay_s;
+};
 document.getElementById("overlay-rejuv").onchange = (e) => send("overlay_rejuv", e.target.checked);
 document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
@@ -179,7 +183,9 @@ function connect() {
             decisions = message.decisions;
             renderSwings();
         }
-        else if (message.type === "end") document.getElementById("connection").textContent = "game over";
+        else if (message.type === "end") {
+            document.getElementById("connection").textContent = message.error ? message.error : "game over";
+        }
     };
     socket.onclose = () => {
         document.getElementById("connection").textContent = "disconnected, retrying";

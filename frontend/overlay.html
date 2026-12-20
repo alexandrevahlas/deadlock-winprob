@@ -54,6 +54,7 @@ function connect() {
         else if (message.type === "tick") lastTick = message;
         else if (message.type === "rejuv") lastRejuv = message;
         else if (message.type === "swing") showCard(message);
+        else if (message.type === "end" && message.error) lastTick = null;
         render();
     };
     socket.onclose = () => setTimeout(connect, 1000);

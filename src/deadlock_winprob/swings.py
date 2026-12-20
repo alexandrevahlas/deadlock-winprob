@@ -71,6 +71,8 @@ class SwingDetector:
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
+            # A gap or the end: a fight cannot be measured across seconds that were not seen.
+            self.previous, self.recent, self.fight = None, [], None
             return []
         t_s = row["t_s"]
         self.recent = [*self.recent, row][-self.config.hold_s :]

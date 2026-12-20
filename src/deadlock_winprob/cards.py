@@ -94,7 +94,7 @@ def make_card(
     sign = 1 if team == 0 else -1
     gained = {cause: sign * pts for cause, pts in cause_points(model, before["features"], after["features"]).items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
-    top = [[cause, round(pts, 1)] for cause, pts in ranked if pts > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
+    top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
     cause = named_cause(gained, team, before["features"], after["features"])
     mid_boss = fight_mid_boss(after, start_s)
     p_before = before["p_team0"] if team == 0 else 1 - before["p_team0"]

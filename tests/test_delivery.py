@@ -119,3 +119,45 @@ def test_the_server_puts_a_manual_card_in_the_overlay_queue_only_after_send():
     server.command({"cmd": "send", "value": "swing-1"})
     assert [m["id"] for _, m in server.delay.waiting] == ["swing-1"]
     assert server.decisions == {"swing-1": "sent"}
+
+
+def test_lowering_a_mistyped_delay_releases_the_waiting_messages_at_the_new_delay():
+    buffer = DelayBuffer(delay_s=300)
+    buffer.push({"n": 0}, 0.0)
+    buffer.set_delay(30)
+
+    assert buffer.release(29.9) == []
+    assert buffer.release(30.0) == [{"n": 0}]
+
+
+class NowLoop:
+    """Runs a callback at once, in place of an event loop."""
+
+    def call_soon_threadsafe(self, callback, *args):
+        callback(*args)
+
+
+def test_the_server_ignores_bad_panel_commands():
+    from deadlock_winprob.delivery import StreamSettings
+    from deadlock_winprob.stream_server import StreamServer
+
+    server = StreamServer(StreamSettings(delay_s=10))
+    for bad in ("text", ["delay", 0], {"cmd": "delay", "value": float("inf")}, {"cmd": "delay", "value": -5}):
+        server.command(bad)
+
+    assert server.settings.delay_s == 10 and server.delay.delay_s == 10
+
+
+def test_a_lost_feed_reaches_the_panel_as_an_end_with_the_error():
+    from deadlock_winprob.delivery import StreamSettings
+    from deadlock_winprob.live_events import GaveUp
+    from deadlock_winprob.stream_server import StreamServer, feed
+
+    def lost():
+        yield from fight_stream()[:50]
+        raise GaveUp("gave up after 5 attempts")
+
+    server = StreamServer(StreamSettings())
+    feed(server, NowLoop(), lost(), MODEL, LOOSE)
+
+    assert server.history[-1] == {"type": "end", "error": "live feed lost: gave up after 5 attempts"}

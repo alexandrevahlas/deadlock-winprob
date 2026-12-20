@@ -86,21 +86,22 @@ def pipeline(
 
 class DelayBuffer:
     """Holds messages for delay_s seconds of wall clock, then releases them in the order they came.
-    A new delay applies to messages pushed after the change; one never overtakes an older one."""
+    A new delay applies to the waiting messages too, counted from when each was pushed, so a
+    mistyped long delay that is corrected does not hold the overlay."""
 
     def __init__(self, delay_s: float) -> None:
         self.delay_s = delay_s
-        self.waiting: deque[tuple[float, dict[str, Any]]] = deque()
+        self.waiting: deque[tuple[float, dict[str, Any]]] = deque()  # (pushed at, message)
 
     def set_delay(self, delay_s: float) -> None:
         self.delay_s = delay_s
 
     def push(self, message: dict[str, Any], now: float) -> None:
-        self.waiting.append((now + self.delay_s, message))
+        self.waiting.append((now, message))
 
     def release(self, now: float) -> list[dict[str, Any]]:
         out = []
-        while self.waiting and self.waiting[0][0] <= now:
+        while self.waiting and self.waiting[0][0] + self.delay_s <= now:
             out.append(self.waiting.popleft()[1])
         return out
 
