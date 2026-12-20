@@ -13,9 +13,9 @@ kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the
 
 A slow drift with no fight is never a swing.
 
-Three recap cards always go on air, once no fight is going on: the end of the laning phase, a
-Rejuvenator buff when it ends, and a rift once a team secures it. The Rejuvenator and rift recaps
-cover the fight that ends with them, whose own card stays on the panel.
+Three recap cards always go on air: the end of the laning phase and a Rejuvenator buff when it
+ends, once no fight is going on, and a rift once a team secures it (see rift_swing). The
+Rejuvenator and rift recaps cover the fight that ends with them, whose own card stays on the panel.
 """
 
 import tomllib
@@ -158,7 +158,7 @@ class SwingDetector:
         self.note_rift(row)
         covering = self.rift
         rift_swing = self.rift_swing(row)
-        if covering is not None:
+        if covering is not None and covering["in_fight"]:
             # A fight the rift recap covers keeps its card on the panel.
             start = covering["base"]["t_s"] + 1
             out = [replace(s, on_air=False, held="in Rift") if s.trigger is None and s.on_air and s.start_s >= start else s for s in out]
@@ -180,17 +180,18 @@ class SwingDetector:
                 continue  # not secured in this second, or secured before the stream was joined
             base = self.fight["all_rows"][0] if self.fight is not None else self.recent[-2]
             rows = list(self.fight["all_rows"]) if self.fight is not None else [base, row]
-            self.rift = {"key": key, "base": base, "rows": rows}
+            self.rift = {"key": key, "base": base, "rows": rows, "in_fight": self.fight is not None}
 
     def rift_swing(self, row: dict[str, Any]) -> Swing | None:
-        """The rift recap, quiet_s after the rift is secured and once no fight is going on, for the
-        team the runner credits with it (the one with the most rift souls)."""
+        """The rift recap, for the team the runner credits with it (the one with the most rift
+        souls). A rift secured during a fight is recapped once that fight is over; a quiet capture
+        quiet_s after it, whatever happens next: a fight starting after it makes its own cards."""
         rift = self.rift
         if rift is None:
             return None
         if row is not rift["rows"][-1]:
             rift["rows"].append(row)
-        if self.fight is not None or row["t_s"] < rift["key"][1] + self.config.quiet_s:
+        if row["t_s"] < rift["key"][1] + self.config.quiet_s or (rift["in_fight"] and self.fight is not None):
             return None
         self.rift = None
         self.last_on_air_s = row["t_s"]

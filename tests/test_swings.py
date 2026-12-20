@@ -423,3 +423,11 @@ def test_a_rift_is_recapped_once():
     swings = detect_swings(rows(steps((0, 0.50)), stop=600, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
     assert len(rift_cards(swings)) == 1
+
+
+def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes_its_own_card():
+    p = steps((0, 0.50), (250, 0.46), (260, 0.30))
+
+    swings = detect_swings(rows(p, events=(260, 279, 282), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, True, None)]
