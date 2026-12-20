@@ -30,6 +30,9 @@ BUILDING_CAUSES = {
     "shrines": "Shrine",
     "patrons": "Patron",
 }
+# Lane Guardians barely move a game, so they never make a card of their own; they still count in
+# the fight they are part of.
+NO_CARD_OF_THEIR_OWN = {"Guardian"}
 REJUVENATORS = 3
 
 EVENT_FEATURES = (
@@ -47,6 +50,9 @@ class SwingConfig:
     cooldown_s: int
     first_card_s: int
     mid_boss_settle_s: int
+    lanes_end_guardians: int = 3
+    lanes_end_floor_s: int = 540
+    lanes_end_cap_s: int = 840
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -109,11 +115,16 @@ class SwingDetector:
         self.recent: list[dict[str, Any]] = []  # the last hold_s rows
         self.fight: dict[str, Any] | None = None
         self.last_on_air_s: int | None = None
+        self.pushes: dict[int, dict[str, Any]] = {}  # Rejuv pushes under way, by Mid Boss kill second
+        self.pushes_done: set[int] = set()
+        self.first_row: dict[str, Any] | None = None
+        self.lanes_done = False
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
             # A gap or the end: a fight cannot be measured across seconds that were not seen.
             self.previous, self.recent, self.fight = None, [], None
+            self.pushes = {}  # nor a Rejuv push
             return []
         t_s = row["t_s"]
         self.recent = [*self.recent, row][-self.config.hold_s :]
@@ -125,11 +136,45 @@ class SwingDetector:
             self.fight["last_s"] = t_s
             if mid_boss_killed(previous["features"], row["features"]) and self.fight["mid_boss_s"] is None:
                 self.fight["mid_boss_s"] = t_s
-        if self.fight is None:
-            return out
+        if self.fight is not None:
+            out += self.fight_swings(previous, row)
+        if swing := self.push_swing(row):
+            out.append(swing)
+        if swing := self.lanes_swing(row):
+            out.append(swing)
+        return out
+
+    def lanes_swing(self, row: dict[str, Any]) -> Swing | None:
+        """The end of the laning phase: once lanes_end_guardians lane Guardians are down, never
+        before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once no fight is
+        going on. A stream joined after the cap has none."""
+        if self.first_row is None:
+            self.first_row = row
+            self.lanes_done = row["t_s"] >= self.config.lanes_end_cap_s
+        if self.lanes_done or self.fight is not None or row["t_s"] < self.config.lanes_end_floor_s:
+            return None
+        f = row["features"]
+        if f["guardians_0"] + f["guardians_1"] < self.config.lanes_end_guardians and row["t_s"] < self.config.lanes_end_cap_s:
+            return None
+        self.lanes_done = True
+        self.last_on_air_s = row["t_s"]
+        return Swing(
+            start_s=self.first_row["t_s"],
+            end_s=row["t_s"],
+            before=self.first_row["p_team0"],
+            after=row["p_team0"],
+            on_air=True,
+            trigger="End of lanes",
+            team=0 if row["p_team0"] >= 0.5 else 1,
+            before_row=self.first_row,
+            after_row=row,
+        )
+
+    def fight_swings(self, previous: dict[str, Any] | None, row: dict[str, Any]) -> list[Swing]:
+        t_s, out = row["t_s"], []
         self.fight["rows"].append(row)
         for team, cause in buildings_taken(previous["features"], row["features"]) if previous else []:
-            if swing := self.objective_swing(team, cause, row):
+            if cause not in NO_CARD_OF_THEIR_OWN and (swing := self.objective_swing(team, cause, row)):
                 out.append(swing)
         if self.fight["mid_boss_s"] is not None and self.mid_boss_settled(row):
             self.fight["mid_boss_s"] = None
@@ -141,6 +186,44 @@ class SwingDetector:
             if swing := self.fight_end_swing(fight, row):
                 out.append(swing)
         return out
+
+    def push_swing(self, row: dict[str, Any]) -> Swing | None:
+        """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out
+        or its revives are used), sent only once no fight is going on."""
+        t_s, out = row["t_s"], None
+        for boss in row.get("mid_bosses") or []:
+            key = boss["killed_s"]
+            if key in self.pushes_done:
+                continue
+            if key not in self.pushes and sum(boss["pickups"]) > 0:
+                self.pushes[key] = {"base": self.previous_or(row), "rows": []}
+            if key not in self.pushes:
+                continue
+            push = self.pushes[key]
+            push["rows"].append(row)
+            ended = boss["window_end_s"] is not None and t_s >= boss["window_end_s"]
+            if ended and self.fight is None and out is None and boss["claimed_by"] is not None:
+                del self.pushes[key]
+                self.pushes_done.add(key)
+                self.last_on_air_s = t_s
+                base = push["base"]
+                out = Swing(
+                    start_s=base["t_s"] + 1,
+                    end_s=t_s,
+                    before=base["p_team0"],
+                    after=row["p_team0"],
+                    on_air=True,
+                    trigger="Rejuv push",
+                    team=boss["claimed_by"],
+                    before_row=base,
+                    after_row=row,
+                    rows=[base, *push["rows"]],
+                )
+        return out
+
+    def previous_or(self, row: dict[str, Any]) -> dict[str, Any]:
+        """The second before the buff began: recent holds this row last, the one before it next."""
+        return self.recent[-2] if len(self.recent) >= 2 else row
 
     def mid_boss_settled(self, row: dict[str, Any]) -> bool:
         bosses = row.get("mid_bosses") or []

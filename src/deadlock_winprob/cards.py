@@ -26,6 +26,8 @@ TEXT = {
     "Base Guardians": ("Base Guardian down", "{n} Base Guardians down"),
     "Patron": ("Patron down", "{n} Patrons down"),
     "Team fight": "Team fight",
+    "Rejuv push": "Rejuv push",
+    "End of lanes": "End of lanes",
     "Soul lead": "Soul lead",
     "Time": "Time",
 }

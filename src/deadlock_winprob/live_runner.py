@@ -39,7 +39,8 @@ DEFAULT_MODEL = Path("models/model.json")
 def run(events: Iterable[RawEvent], model: Model) -> Iterator[dict[str, Any]]:
     """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
     (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
-    Rejuvenator pickups (information only, never a model input); a row per gap; a last row
+    Rejuvenator pickups, and each team's souls and kills (information for the cards, never a model
+    input); a row per gap; a last row
     {"end": true} with the winner once a Core falls, or the error if the stream stopped early."""
     joined_at_s = None
     tracker = Tracker()
@@ -53,6 +54,7 @@ def run(events: Iterable[RawEvent], model: Model) -> Iterator[dict[str, Any]]:
                 "features": row,
                 "p_team0": round(model.predict(row), 6),
                 "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
+                "totals": {"souls": [item.team0.net_worth, item.team1.net_worth], "kills": [item.team0.kills, item.team1.kills]},
             }
         elif isinstance(item, Gap):
             yield {"gap_from_s": item.from_s, "gap_to_s": item.to_s}
