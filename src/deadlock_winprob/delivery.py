@@ -21,6 +21,7 @@ from deadlock_winprob.cards import DEFAULT_NAMES, make_card, odds_line
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
+from deadlock_winprob.pregame import Ratings
 from deadlock_winprob.swings import BUILDING_CAUSES, SwingConfig, SwingDetector
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
@@ -75,12 +76,15 @@ def pipeline(
     model: Model,
     config: SwingConfig,
     names: Callable[[], tuple[str, str]] = lambda: DEFAULT_NAMES,
+    ratings: Ratings | None = None,
 ) -> Iterator[dict[str, Any]]:
+    """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge; swings and
+    cards are measured on the game-state model alone, so the edge fading out never makes or moves a card."""
     detector = SwingDetector(config)
     last_mid_boss = None
     last_urn = None
     previous = None
-    for row in run(events, model):
+    for row in run(events, model, ratings):
         if "end" in row:
             yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
             continue
@@ -101,7 +105,8 @@ def pipeline(
         if urn is not None and urn != last_urn:
             yield {"type": "urn", "t_s": row["t_s"], **urn}
         last_urn = urn
-        for swing in detector.feed(row):
+        game_row = {**row, "p_team0": row["p_model"]} if "p_model" in row else row
+        for swing in detector.feed(game_row):
             card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
             yield {
                 "type": "swing",

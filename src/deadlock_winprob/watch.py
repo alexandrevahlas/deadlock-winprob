@@ -19,6 +19,7 @@ from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
+from deadlock_winprob.pregame import load_ratings
 from deadlock_winprob.stream_server import serve_match
 from deadlock_winprob.swings import load_config
 
@@ -135,7 +136,7 @@ def watch(match_id: int, model_path: Path = DEFAULT_MODEL, server: str = DEFAULT
     if open_pages:
         threading.Timer(1.0, lambda: [webbrowser.open(f"http://localhost:{port}/{page}.html") for page in ("panel", "overlay")]).start()
     try:
-        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes))
+        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes, load_ratings()))
     except KeyboardInterrupt:
         pass
     finally:
