@@ -38,6 +38,7 @@ from deadlock_winprob.model import (  # noqa: E402
     read_rows,
     save,
     split_by_match,
+    train,
 )
 
 METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
@@ -204,6 +205,33 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
     return table
 
 
+def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picked: Model) -> list[dict[str, Any]]:
+    """Scores per game update. A train update is scored by a logistic fitted on every other update,
+    so a change in how game state maps to winning shows as a worse score there. Test is scored by
+    the picked model."""
+
+    def score(name: str, rows: list[TrainingRow], p: np.ndarray) -> dict[str, Any]:
+        y = np.array([r["team0_won"] for r in rows])
+        return {
+            "update": name,
+            "matches": len({r["match_id"] for r in rows}),
+            "log loss": log_loss(y, p),
+            "ECE": expected_calibration_error(y, p),
+            "mean p": float(p.mean()),
+            "win rate": float(y.mean()),
+        }
+
+    table = []
+    for update in sorted({r["game_update"] for r in train_rows}, key=str):
+        held_out = [r for r in train_rows if r["game_update"] == update]
+        model = train([r for r in train_rows if r["game_update"] != update], "logistic")
+        table.append(score(f"{update} (train, left out)", held_out, np.array(model.predict_rows(held_out))))
+    for update in sorted({r["game_update"] for r in test_rows}, key=str):
+        rows = [r for r in test_rows if r["game_update"] == update]
+        table.append(score(f"{update} (test, picked)", rows, np.array(picked.predict_rows(rows))))
+    return table
+
+
 def reliability_plot(rows: list[TrainingRow], p: np.ndarray, title: str, path: Path) -> None:
     """Mean outcome against mean prediction in 10 bins, overall and per time bucket."""
     y = np.array([r["team0_won"] for r in rows], dtype=float)
@@ -271,6 +299,7 @@ def write_report(
     lobby: dict[str, dict[str, dict[str, Interval]]],
     dlns: dict[str, dict[str, dict[str, Interval]]],
     sizes: dict[str, tuple[int, int]],
+    updates: list[dict[str, Any]] | None = None,
 ) -> None:
     v = report["validation"]
     gain, low, high = v["lightgbm_gain"]
@@ -333,6 +362,25 @@ def write_report(
     lines += [
         "![Reliability on test](model-report/reliability-test.png)",
         "",
+    ]
+    if updates:
+        lines += [
+            "## By game update",
+            "",
+            "Each train update is scored by a logistic fitted on all the other updates, so if an update changed "
+            "how game state maps to winning, its score is worse than the others. Times are UTC: big patch days "
+            "and the updates Valve announces on Steam. Log loss depends on the game length mix of an update, so "
+            "compare ECE and mean p against win rate more than log loss across updates.",
+            "",
+            "| update | matches | log loss | ECE | mean p | win rate |",
+            "|---|---|---|---|---|---|",
+            *(
+                f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} | {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
+                for u in updates
+            ),
+            "",
+        ]
+    lines += [
         "## DLNS games",
         "",
         f"{sizes['DLNS'][0]} Night Shift matches ({sizes['DLNS'][1]} rows) from docs/dlns-match-ids.csv. "
@@ -418,7 +466,8 @@ def main() -> None:
         return len({r["match_id"] for r in rows}), len(rows)
 
     sizes = {"train": size(train_rows), "test": size(test_rows), "private lobby": size(lobby_rows), "DLNS": size(dlns_rows)}
-    write_report(args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes)
+    updates = by_update(train_rows, test_rows, picked)
+    write_report(args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes, updates)
     print((args.docs_dir / "model-report.md").read_text())
 
 

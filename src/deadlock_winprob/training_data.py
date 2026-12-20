@@ -171,6 +171,12 @@ def patch_for(start_time: datetime, big_patch_days: list[datetime]) -> str | Non
     return max(earlier).date().isoformat() if earlier else None
 
 
+def update_for(start_time: datetime, updates: list[datetime]) -> datetime | None:
+    """Release time of the newest game update at or before start_time."""
+    earlier = [update for update in updates if update <= start_time]
+    return max(earlier) if earlier else None
+
+
 @dataclass(frozen=True)
 class MatchSelection:
     main: set[int]

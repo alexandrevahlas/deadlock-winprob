@@ -16,7 +16,7 @@ import duckdb
 
 from deadlock_winprob import dump
 from deadlock_winprob.features import PER_TEAM_COUNTS
-from deadlock_winprob.training_data import STATS_DELAY_S, match_rows, patch_for, select_matches, split_matches
+from deadlock_winprob.training_data import STATS_DELAY_S, match_rows, patch_for, select_matches, split_matches, update_for
 
 RANK_LEVELS = {"Ascendant": 101, "Phantom": 91, "Oracle": 81}
 LEADER_TIMES_S = (540 + STATS_DELAY_S, 1200 + STATS_DELAY_S, 1800 + STATS_DELAY_S)  # rows of the snapshots stamped 540, 1200, 1800
@@ -53,16 +53,18 @@ def matches_of(con: duckdb.DuckDBPyConnection, match_ids: set[int]) -> Iterator[
 
 
 def training_rows(
-    con: duckdb.DuckDBPyConnection, match_ids: set[int], big_days: list[datetime]
+    con: duckdb.DuckDBPyConnection, match_ids: set[int], big_days: list[datetime], updates: list[datetime]
 ) -> list[dict[str, Any]]:
-    """Flat training rows: ids, patch, hero ids, features and label."""
-    return [flat_row(row, big_days) for players in matches_of(con, match_ids) for row in match_rows(players)]
+    """Flat training rows: ids, patch, game update, hero ids, features and label."""
+    return [flat_row(row, big_days, updates) for players in matches_of(con, match_ids) for row in match_rows(players)]
 
 
-def flat_row(row: dict[str, Any], big_days: list[datetime]) -> dict[str, Any]:
-    """A match_rows row with its features as top-level columns and the patch added."""
+def flat_row(row: dict[str, Any], big_days: list[datetime], updates: list[datetime] | None = None) -> dict[str, Any]:
+    """A match_rows row with its features as top-level columns, and the big patch and the game
+    update it was played on added."""
     flat = {key: value for key, value in row.items() if key != "features"}
-    return {**flat, "patch": patch_for(row["start_time"], big_days), **row["features"]}
+    game_update = update_for(row["start_time"], updates) if updates else None
+    return {**flat, "patch": patch_for(row["start_time"], big_days), "game_update": game_update, **row["features"]}
 
 
 # Output column types, so the Parquet schema does not depend on JSON type inference.
@@ -70,6 +72,7 @@ OUTPUT_COLUMNS = {
     "match_id": "UBIGINT",
     "start_time": "TIMESTAMP",
     "patch": "DATE",
+    "game_update": "TIMESTAMP",
     "t_s": "INTEGER",
     "team0_won": "TINYINT",
     "team0_hero_ids": "INTEGER[]",
@@ -100,6 +103,10 @@ def write_parquet(con: duckdb.DuckDBPyConnection, rows: list[dict[str, Any]], pa
 def win_rate(rows: list[dict[str, Any]]) -> str:
     matches = {r["match_id"]: r["team0_won"] for r in rows}
     return f"{sum(matches.values()) / len(matches):.3f}" if matches else "n/a"
+
+
+def matches_on(rows: list[dict[str, Any]], update: datetime | None) -> int:
+    return len({r["match_id"] for r in rows if r["game_update"] == update})
 
 
 def leader_win_rate(rows: list[dict[str, Any]], t_s: int) -> str:
@@ -155,6 +162,15 @@ def report(
             for name, rows in splits.items()
         ),
         "",
+        f"## Matches per game update (big patch days and Steam announcements, {dump.STEAM_ANNOUNCEMENTS_URL.split('?')[0]})",
+        "",
+        "| game update (UTC) | train | test |",
+        "|---|---|---|",
+        *(
+            f"| {update} | {matches_on(splits['train'], update)} | {matches_on(splits['test'], update)} |"
+            for update in sorted({r["game_update"] for r in splits["train"] + splits["test"]}, key=str)
+        ),
+        "",
         "## Rows per snapshot time (train and test)",
         "",
         "| t_s | rows |",
@@ -186,6 +202,7 @@ def main() -> None:
     manifest = dump.fetch_json(dump.MANIFEST_URL)
     big_days = dump.big_patch_days()
     patch_start = max(big_days)
+    updates = dump.game_updates(big_days)
     partitions = dump.compacted_partitions(manifest, args.partitions)
 
     con = duckdb.connect()
@@ -213,14 +230,14 @@ def main() -> None:
     }
     selection = select_matches(con, "filters", min_badge=args.min_badge, patch_start=patch_start)
 
-    main_rows = training_rows(con, selection.main, big_days)
+    main_rows = training_rows(con, selection.main, big_days, updates)
     start_times = {r["match_id"]: r["start_time"] for r in main_rows}
     train_ids, test_ids = split_matches(start_times, args.test_fraction)
     assert train_ids.isdisjoint(test_ids)
     splits = {
         "train": [r for r in main_rows if r["match_id"] in train_ids],
         "test": [r for r in main_rows if r["match_id"] in test_ids],
-        "private_lobby": training_rows(con, selection.private_lobby, big_days),
+        "private_lobby": training_rows(con, selection.private_lobby, big_days, updates),
     }
     for name, rows in splits.items():
         write_parquet(con, rows, data_dir / f"{name}.parquet")
