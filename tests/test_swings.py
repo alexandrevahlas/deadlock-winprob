@@ -391,10 +391,18 @@ def test_a_building_inside_the_rift_fight_keeps_its_own_card():
     assert [(s.trigger, s.end_s, s.on_air) for s in swings] == [("Walker", 255, True), ("Rift", 275, True)]
 
 
-def test_a_contested_rift_goes_to_the_team_with_more_rift_souls():
-    swings = detect_swings(rows(steps((0, 0.50)), rifts=rift_info(200, 250, 1, [900, 600])), CONFIG)
+def test_a_rift_card_goes_to_the_team_the_runner_credits_with_the_rift():
+    swings = detect_swings(rows(steps((0, 0.50)), rifts=rift_info(200, 250, 0, [900, 600])), CONFIG)
 
     assert [s.team for s in swings if s.trigger == "Rift"] == [0]
+
+
+def test_a_fight_that_ends_as_a_quiet_rift_is_secured_keeps_its_own_card():
+    p = steps((0, 0.50), (220, 0.40))
+
+    swings = detect_swings(rows(p, events=(220, 230), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [(None, 220, 250, True, None), ("Rift", 250, 270, True, None)]
 
 
 def test_a_rift_secured_before_the_stream_was_joined_has_no_recap():

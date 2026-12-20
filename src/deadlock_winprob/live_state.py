@@ -62,6 +62,9 @@ REJUV_PICKUP, REJUV_REVIVE, REJUV_WINDOW_END = 4, 5, 6
 REJUV_WINDOW_S = 180
 RIFT_WARNING = "#Citadel_HUD_Koth_Warning"
 URN_PICKUP, URN_RETURN, RIFT_SECURED = 1, 2, 3  # team message kinds
+# A capture message this soon after the last one belongs to the same rift (its souls split between
+# the teams); rifts come about 7 minutes apart.
+RIFT_SAME_CAPTURE_S = 60
 TEAM_INDEX = {TEAM0: 0, TEAM1: 1}
 
 
@@ -261,11 +264,16 @@ class Tracker:
         if team not in (TEAM0, TEAM1):
             return
         if kind == RIFT_SECURED:
-            if not self.rifts or self.rifts[-1].secured_s is not None:
-                self.rifts.append(Rift(appeared_s=None))  # its announcement came before the stream was joined
-            rift = self.rifts[-1]
-            rift.secured_s, rift.secured_by = second, team
-            rift.souls[team] += souls
+            last = self.rifts[-1] if self.rifts else None
+            if last is None or (last.secured_s is not None and second - last.secured_s > RIFT_SAME_CAPTURE_S):
+                last = Rift(appeared_s=None)  # its announcement came before the stream was joined
+                self.rifts.append(last)
+            if last.secured_s is None:
+                last.secured_s = second
+            last.souls[team] += souls
+            other = TEAM1 if team == TEAM0 else TEAM0
+            if last.secured_by is None or last.souls[team] > last.souls[other]:
+                last.secured_by = team
         elif kind == URN_PICKUP:
             if self.urns and self.urns[-1].returned_s is None:
                 self.urns[-1].team = team  # taken from the carrier

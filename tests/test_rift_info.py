@@ -1,6 +1,7 @@
 """Rift and Soul Urn information on runner rows: shown on stream, never a model input."""
 
 from deadlock_winprob import live_runner
+from deadlock_winprob.swings import load_config, detect_swings
 from live_fixtures import hud_announcement, stream, team_msg
 from swing_fixtures import fitted_model
 
@@ -80,3 +81,23 @@ def test_an_urn_taken_from_its_carrier_goes_to_the_team_that_returns_it():
     assert by_s[120]["urns"] == [{"picked_s": 100, "team": 1, "returned_s": None, "souls": 0}]
     assert by_s[140]["urns"] == [{"picked_s": 100, "team": 0, "returned_s": None, "souls": 0}]
     assert by_s[155]["urns"] == [{"picked_s": 100, "team": 0, "returned_s": 155, "souls": 994}]
+
+
+def test_a_contested_rift_is_one_rift_credited_to_the_team_with_more_rift_souls():
+    rows = run(
+        {
+            100.0: [hud_announcement(100.0, RIFT_WARNING)],
+            155.0: [team_msg(155.0, RIFT_SECURED, 2, souls=900)],
+            156.0: [team_msg(156.0, RIFT_SECURED, 3, souls=600)],
+        }
+    )
+
+    assert rows[-1]["rifts"] == [{"appeared_s": 100, "secured_s": 155, "secured_by": 0, "souls": [900, 600]}]
+    assert [(s.trigger, s.team) for s in detect_swings(rows, load_config()) if s.trigger == "Rift"] == [("Rift", 0)]
+
+
+def test_a_rift_capture_without_souls_still_names_the_team_that_secured_it():
+    rows = run({100.0: [hud_announcement(100.0, RIFT_WARNING)], 155.5: [team_msg(155.5, RIFT_SECURED, 3, souls=None)]})
+
+    assert rows[-1]["rifts"][0]["secured_by"] == 1
+    assert [s.team for s in detect_swings(rows, load_config()) if s.trigger == "Rift"] == [1]

@@ -124,7 +124,6 @@ class SwingDetector:
         self.first_row: dict[str, Any] | None = None
         self.lanes_done = False
         self.rift: dict[str, Any] | None = None  # a secured rift waiting for its fight to end
-        self.rifts_done: set[tuple[int | None, int]] = set()
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
@@ -157,10 +156,12 @@ class SwingDetector:
             out = [replace(s, on_air=False, held="in Rejuv push") if s.trigger is None and s.on_air else s for s in out]
             out.append(swing)
         self.note_rift(row)
+        covering = self.rift
         rift_swing = self.rift_swing(row)
-        if self.rift is not None or rift_swing is not None:
-            # The rift recap covers this fight: its card stays on the panel.
-            out = [replace(s, on_air=False, held="in Rift") if s.trigger is None and s.on_air else s for s in out]
+        if covering is not None:
+            # A fight the rift recap covers keeps its card on the panel.
+            start = covering["base"]["t_s"] + 1
+            out = [replace(s, on_air=False, held="in Rift") if s.trigger is None and s.on_air and s.start_s >= start else s for s in out]
         if rift_swing is not None:
             out.append(rift_swing)
         if swing := self.lanes_swing(row):
@@ -175,28 +176,26 @@ class SwingDetector:
         seen_before = {(r["appeared_s"], r["secured_s"]) for r in self.recent[-2].get("rifts") or []}
         for rift in row.get("rifts") or []:
             key = (rift["appeared_s"], rift["secured_s"])
-            if rift["secured_s"] is None or key in self.rifts_done:
-                continue
-            self.rifts_done.add(key)
-            if key in seen_before or rift["secured_s"] != row["t_s"]:
-                continue  # secured before the stream was joined or across a gap
+            if rift["secured_s"] != row["t_s"] or key in seen_before:
+                continue  # not secured in this second, or secured before the stream was joined
             base = self.fight["all_rows"][0] if self.fight is not None else self.recent[-2]
             rows = list(self.fight["all_rows"]) if self.fight is not None else [base, row]
-            self.rift = {"secured_s": row["t_s"], "base": base, "rows": rows, "souls": rift["souls"]}
+            self.rift = {"key": key, "base": base, "rows": rows}
 
     def rift_swing(self, row: dict[str, Any]) -> Swing | None:
         """The rift recap, quiet_s after the rift is secured and once no fight is going on, for the
-        team that got the most rift souls."""
+        team the runner credits with it (the one with the most rift souls)."""
         rift = self.rift
         if rift is None:
             return None
         if row is not rift["rows"][-1]:
             rift["rows"].append(row)
-        if self.fight is not None or row["t_s"] < rift["secured_s"] + self.config.quiet_s:
+        if self.fight is not None or row["t_s"] < rift["key"][1] + self.config.quiet_s:
             return None
         self.rift = None
         self.last_on_air_s = row["t_s"]
-        base, souls = rift["base"], rift["souls"]
+        base = rift["base"]
+        now = [r for r in row.get("rifts") or [] if (r["appeared_s"], r["secured_s"]) == rift["key"]]
         return Swing(
             start_s=base["t_s"] + 1,
             end_s=row["t_s"],
@@ -204,7 +203,7 @@ class SwingDetector:
             after=row["p_team0"],
             on_air=True,
             trigger="Rift",
-            team=0 if souls[0] >= souls[1] else 1,
+            team=now[0]["secured_by"] if now else None,
             before_row=base,
             after_row=row,
             rows=rift["rows"],
