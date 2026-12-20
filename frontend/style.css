@@ -1,0 +1,90 @@
+/* Neutral placeholder styling. Text and CSS shapes only. */
+
+:root {
+    --ink: #f2f2f2;
+    --ink-soft: #c8c8c8;
+    --box: rgba(20, 20, 20, 0.85);
+    --line: #555;
+    --team0: #d9a441;
+    --team1: #5b8fd9;
+    font-family: system-ui, sans-serif;
+}
+
+/* Overlay */
+
+body.overlay {
+    margin: 0;
+    background: transparent;
+    color: var(--ink);
+    overflow: hidden;
+}
+
+.card {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    padding: 8px 14px;
+    background: var(--box);
+    border-left: 4px solid var(--line);
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.card.shown { opacity: 1; }
+.card.team0 { border-left-color: var(--team0); }
+.card.team1 { border-left-color: var(--team1); }
+.card .main { font-size: 22px; font-weight: 600; }
+.card .cause { font-size: 15px; color: var(--ink-soft); }
+
+.odds {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    padding: 4px 10px;
+    background: var(--box);
+    font-size: 15px;
+    display: none;
+}
+
+.odds.shown { display: block; }
+
+.rejuv {
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    padding: 4px 10px;
+    background: var(--box);
+    font-size: 15px;
+    display: none;
+}
+
+.rejuv.shown { display: block; }
+
+/* Panel */
+
+body.panel {
+    margin: 0 auto;
+    max-width: 960px;
+    padding: 16px;
+    background: #1b1b1b;
+    color: var(--ink);
+}
+
+.panel section {
+    margin-bottom: 16px;
+    padding: 12px;
+    border: 1px solid var(--line);
+}
+
+.panel h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
+.panel .big { font-size: 32px; font-weight: 600; }
+.panel canvas { width: 100%; height: 160px; display: block; }
+.panel .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.panel input[type="text"] { width: 10em; }
+.panel input[type="number"] { width: 5em; }
+.panel .status { color: var(--ink-soft); }
+.panel ul { list-style: none; margin: 0; padding: 0; }
+.panel li { padding: 8px 0; border-top: 1px solid var(--line); }
+.panel li:first-child { border-top: none; }
+.panel .held { color: var(--ink-soft); }
+.panel .causes { color: var(--ink-soft); font-size: 14px; }
