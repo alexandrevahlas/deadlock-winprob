@@ -78,8 +78,9 @@ def pipeline(
     names: Callable[[], tuple[str, str]] = lambda: DEFAULT_NAMES,
     ratings: Ratings | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge; swings and
-    cards are measured on the game-state model alone, so the edge fading out never makes or moves a card."""
+    """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge. Swings are
+    detected and their causes split on the game-state model alone, so the edge fading out never makes
+    a card; a card prints the shown probability, and the edge's change is its own cause."""
     detector = SwingDetector(config)
     last_mid_boss = None
     last_urn = None
@@ -93,7 +94,8 @@ def pipeline(
             previous = None
             continue
         team_names = names()
-        yield {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+        tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+        yield {**tick, "pregame": True} if ratings is not None else tick
         if previous is not None and (happened := second_events(previous["features"], row["features"])):
             yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
         previous = row
@@ -105,7 +107,7 @@ def pipeline(
         if urn is not None and urn != last_urn:
             yield {"type": "urn", "t_s": row["t_s"], **urn}
         last_urn = urn
-        game_row = {**row, "p_team0": row["p_model"]} if "p_model" in row else row
+        game_row = {**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row
         for swing in detector.feed(game_row):
             card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
             yield {
@@ -113,8 +115,8 @@ def pipeline(
                 "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
                 "start_s": swing.start_s,
                 "t_s": swing.end_s,
-                "before": swing.before,
-                "after": swing.after,
+                "before": swing.before_row.get("p_shown", swing.before),
+                "after": swing.after_row.get("p_shown", swing.after),
                 "on_air": swing.on_air,
                 "held": swing.held,
                 "trigger": swing.trigger,

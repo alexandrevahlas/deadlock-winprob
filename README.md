@@ -52,11 +52,12 @@ The server prints two addresses: `overlay.html` is a transparent OBS browser sou
 
 ## Pre-game odds
 
-At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating learned from the Deadlock Night Shift history, game by game, so a game is only rated from the games before it (a replayed DLNS game too). A side's strength is the mean of its six players' ratings, by account id, so renamed teams, roster changes and stand-ins need nothing. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Live rosters come from the feed's player accounts. The odds bar and the panel's probability include it; swing cards are measured on the game state alone, so the fading edge never makes or moves a card. Without a ratings file nothing changes.
+At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating learned from the Deadlock Night Shift history, game by game, so a game is only rated from the games before it (a replayed DLNS game too). A side's strength is the mean of its six players' ratings, by account id, so renamed teams, roster changes and stand-ins need nothing. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Live rosters come from the feed's player accounts. It is on only with `--pregame` (for Night Shift games: the ratings come from tournament results, not public games), and the panel says whether it is on. Swings are detected on the game state alone, so the fading edge never makes a card; a card prints the probability on screen, and the panel lists the edge's change as the "Pre-game edge" cause.
 
 ```
 uv run python -m deadlock_winprob.pregame fetch     # data/pregame/dlns_games.json from dlns-stats.co.uk
-uv run python -m deadlock_winprob.pregame ratings   # data/pregame/ratings.json, read by watch, stream_server and live_runner
+uv run python -m deadlock_winprob.pregame ratings   # data/pregame/ratings.json
+uv run winprob watch <match_id> --pregame           # also --pregame on stream_server and live_runner
 uv run python -m deadlock_winprob.pregame_report    # docs/pregame-report.md
 ```
 

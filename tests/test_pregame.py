@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from deadlock_winprob import live_runner
+from deadlock_winprob.cards import PREGAME_CAUSE, card_causes, percent
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.pregame import (
     FADE_S,
@@ -194,14 +195,20 @@ def test_without_ratings_the_rows_are_unchanged():
     assert [r["p_team0"] for r in plain if "t_s" in r] == [r["p_model"] for r in live_runner.run(events, MODEL, Ratings()) if "t_s" in r]
 
 
-def test_the_fading_edge_moves_the_odds_but_never_a_card():
+def test_the_fading_edge_moves_the_odds_but_never_makes_or_names_a_card():
     events = with_accounts(fight_stream(), ACCOUNTS)
     plain = list(pipeline(events, MODEL, LOOSE))
     with_prior = list(pipeline(events, MODEL, LOOSE, ratings=rated()))
 
-    swings = [m for m in plain if m["type"] == "swing"]
-    assert swings
-    assert swings == [m for m in with_prior if m["type"] == "swing"]
+    def detected(messages: list[dict]) -> list[tuple]:
+        return [
+            (m["id"], m["start_s"], m["t_s"], m["trigger"], m["held"], m["card"]["team"], m["card"]["header"])
+            for m in messages
+            if m["type"] == "swing"
+        ]
+
+    assert detected(plain)
+    assert detected(plain) == detected(with_prior)
     ticks = [(a["p_team0"], b["p_team0"]) for a, b in zip(plain, with_prior) if a["type"] == "tick"]
     assert ticks[0][0] != ticks[0][1]
 
@@ -236,3 +243,100 @@ def test_a_replayed_dlns_game_is_rated_only_from_the_games_before_it(tmp_path: P
 
     assert replayed.edge(g.team0, g.team1, g.start_time) == pytest.approx(walk_forward(games)[1])
     assert load_ratings(saved).edge(g.team0, g.team1, g.start_time) != pytest.approx(walk_forward(games)[1])
+
+
+# Cards print what the overlay shows (strategist review)
+
+
+def pipeline_rows(events: list, ratings: Ratings) -> list[dict]:
+    """Runner rows as the swing detector sees them: the game-state probability, plus the shown one."""
+    return [
+        {**r, "p_team0": r["p_model"], "p_shown": r["p_team0"]}
+        for r in live_runner.run(events, MODEL, ratings)
+        if "t_s" in r
+    ]
+
+
+def test_a_card_prints_the_shown_probability_and_its_causes_add_up_to_the_shown_change():
+    events = with_accounts(fight_stream(), ACCOUNTS)
+    messages = list(pipeline(events, MODEL, LOOSE, ratings=rated()))
+    shown = {m["t_s"]: m["p_team0"] for m in messages if m["type"] == "tick"}
+    swings = [m for m in messages if m["type"] == "swing"]
+
+    assert swings
+    for swing in swings:
+        assert swing["after"] == shown[swing["t_s"]]
+        team = swing["card"]["team"]
+        p_after = swing["after"] if team == 0 else 1 - swing["after"]
+        assert f"{percent(p_after)}%" in swing["card"]["lines"][0]
+
+    rows = pipeline_rows(events, rated())
+    before, after = rows[0], rows[200]
+    split = card_causes(MODEL, before, after, rows[:201])
+    assert sum(split.values()) == pytest.approx(100 * (after["p_shown"] - before["p_shown"]), abs=1e-9)
+    assert split[PREGAME_CAUSE] == pytest.approx(
+        100 * (after["p_shown"] - before["p_shown"]) - 100 * (after["p_model"] - before["p_model"]), abs=1e-3
+    )  # p_model is rounded to 6 decimals in the rows
+    assert split[PREGAME_CAUSE] != 0.0
+
+
+def test_without_ratings_cards_have_no_pre_game_cause():
+    rows = [r for r in live_runner.run(fight_stream(), MODEL) if "t_s" in r]
+
+    assert PREGAME_CAUSE not in card_causes(MODEL, rows[0], rows[200], rows[:201])
+
+
+def test_ticks_say_whether_pre_game_odds_are_on():
+    events = with_accounts(stream(until=5.0), ACCOUNTS)
+
+    assert all(m.get("pregame") is True for m in pipeline(events, MODEL, LOOSE, ratings=rated()) if m["type"] == "tick")
+    assert all("pregame" not in m for m in pipeline(events, MODEL, LOOSE) if m["type"] == "tick")
+
+
+# Only for Night Shift games (strategist review): ratings are used only when asked for
+
+
+def test_a_replay_without_pregame_equals_the_model_even_with_a_ratings_file(tmp_path: Path):
+    from deadlock_winprob.live_events import write_recording
+    from deadlock_winprob.model import save
+
+    ratings_file = tmp_path / "ratings.json"
+    save_ratings(rated(), ratings_file)
+    recording = tmp_path / "157000000.jsonl.gz"
+    write_recording(with_accounts(stream(until=20.0), ACCOUNTS), recording)
+    model_file = tmp_path / "model.json"
+    save(MODEL, model_file)
+
+    plain, pregame = tmp_path / "plain.jsonl", tmp_path / "pregame.jsonl"
+    live_runner.replay(recording, model_file, plain, fast=True)
+    live_runner.replay(recording, model_file, pregame, fast=True, ratings_path=ratings_file)
+
+    rows = [json.loads(line) for line in plain.read_text().splitlines()]
+    assert all("prior_logit" not in r for r in rows)
+    assert [r["p_team0"] for r in rows if "t_s" in r] == [
+        round(MODEL.predict(r["features"]), 6) for r in rows if "t_s" in r
+    ]
+    assert any(r.get("prior_logit") for r in map(json.loads, pregame.read_text().splitlines()))
+
+
+def test_the_command_lines_add_the_prior_only_with_pregame(monkeypatch):
+    from deadlock_winprob import cli
+
+    monkeypatch.setattr("sys.argv", ["live_runner", "replay", "x.jsonl.gz"])
+    assert live_runner.parse_args().pregame is False
+    monkeypatch.setattr("sys.argv", ["live_runner", "replay", "x.jsonl.gz", "--pregame"])
+    assert live_runner.parse_args().pregame is True
+    assert cli.parse_args(["watch", "1"]).pregame is False
+    assert cli.parse_args(["watch", "1", "--pregame"]).pregame is True
+
+
+def test_ratings_are_read_at_the_streams_first_receive_time():
+    ratings = Ratings(k=0.3, half_life_days=30.0)
+    for g in history():
+        ratings.update(g)
+    events = with_accounts(stream(until=2.0), ACCOUNTS)
+    stamp = 40 * DAY
+    stamped = [type(e)(e.name, e.data, stamp + i) for i, e in enumerate(events)]
+    row = next(r for r in live_runner.run(stamped, MODEL, ratings) if "t_s" in r)
+
+    assert row["prior_logit"] == pytest.approx(ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6)

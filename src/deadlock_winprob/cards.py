@@ -38,6 +38,8 @@ TEXT = {
     "rift souls": "Rift souls",
 }
 
+PREGAME_CAUSE = "Pre-game edge"  # panel only: the rating edge fading out (pregame.py)
+
 # The overlay card's header, by cause. The overlay shows it in capitals.
 HEADERS = {
     "Mid Boss": "Mid Boss Down",
@@ -179,6 +181,21 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     return max(named, key=lambda cause: (gained[cause], cause))
 
 
+def card_causes(
+    model: Model, before: dict[str, Any], after: dict[str, Any], rows: list[dict[str, Any]] | None = None
+) -> dict[str, float]:
+    """Points of Team0's change by cause, from runner row `before` to `after`. Rows that carry the
+    shown probability (p_shown, with the pre-game edge) get its change as a cause of its own, so the
+    causes add up to the change the card prints."""
+    if rows and len(rows) > 1:
+        split = fight_points(model, rows)
+    else:
+        split = cause_points(model, before["features"], after["features"])
+    if "p_shown" in after:
+        split[PREGAME_CAUSE] = 100 * (after["p_shown"] - before["p_shown"]) - sum(split.values())
+    return split
+
+
 def make_card(
     model: Model,
     before: dict[str, Any],
@@ -196,17 +213,15 @@ def make_card(
     team with the Rejuvenator buff, or that took the rift), named in the header."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
-    if rows and len(rows) > 1:
-        split = fight_points(model, rows)
-    else:
-        split = cause_points(model, before["features"], after["features"])
+    split = card_causes(model, before, after, rows)
     gained = {cause: sign * pts for cause, pts in split.items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
     top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
     cause = trigger or named_cause(gained, team, before["features"], after["features"])
     mid_boss = (after.get("mid_bosses") or [None])[-1] if trigger == "Mid Boss" else fight_mid_boss(after, start_s)
-    p_before = before["p_team0"] if team == 0 else 1 - before["p_team0"]
-    p_after = after["p_team0"] if team == 0 else 1 - after["p_team0"]
+    shown_before, shown_after = before.get("p_shown", before["p_team0"]), after.get("p_shown", after["p_team0"])
+    p_before = shown_before if team == 0 else 1 - shown_before
+    p_after = shown_after if team == 0 else 1 - shown_after
     mid_boss_card = cause == "Mid Boss" and mid_boss is not None
     return {
         "team": team,
