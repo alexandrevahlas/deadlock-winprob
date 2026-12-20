@@ -1,4 +1,9 @@
-/* Neutral placeholder styling. Text and CSS shapes only. */
+/* Text and CSS shapes only; the one outside file is the bundled font. */
+
+/* Barlow Condensed, SIL Open Font License 1.1 (fonts/OFL.txt). */
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Bold.ttf") format("truetype"); font-weight: 700; }
 
 :root {
     --ink: #f2f2f2;
@@ -15,8 +20,7 @@
     --card-soft: #a9c4bf;
     --up: #7fdc8a;
     --down: #ff6f5e;
-    --display: "DIN Condensed", "Arial Narrow", sans-serif;  /* macOS ships DIN Condensed Bold */
-    --figures: "DIN Alternate", system-ui, sans-serif;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif;
     font-family: system-ui, sans-serif;
 }
 
@@ -67,13 +71,12 @@ body.overlay {
     font-weight: 700;
     letter-spacing: 0.04em;
     line-height: 1;
-    padding-top: 4px;  /* DIN Condensed sits high on its line */
     text-transform: uppercase;
 }
 .card .title.long { font-size: 25px; letter-spacing: 0.03em; }
 .card .title .t0 { color: var(--team0); }
 .card .title .t1 { color: var(--team1); }
-.card .clock { text-align: right; color: var(--card-soft); font-family: var(--figures); font-size: 15px; font-variant-numeric: tabular-nums; }
+.card .clock { text-align: right; color: var(--card-soft); font-family: var(--display); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .card .teams { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 18px 8px; }
 .card .side { display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; align-items: end; }
@@ -85,7 +88,6 @@ body.overlay {
     height: 40px;
     display: grid;
     place-items: center;
-    padding-top: 3px;
     font-family: var(--display);
     font-size: 24px;
     font-weight: 700;
@@ -99,11 +101,11 @@ body.overlay {
 .card .side.t1 .name, .card .side.t1 .pct { grid-column: 1; }
 .card .side.t1 .name { grid-row: 1; }
 .card .side.t1 .pct { grid-row: 2; }
-.card .name { font-family: var(--figures); font-size: 16px; letter-spacing: 0.01em; }
+.card .name { font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: 0.01em; }
 .card .t0 .name { color: var(--team0); }
 .card .t1 .name { color: var(--team1); }
-.card .pct { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 0.8; padding-top: 6px; font-variant-numeric: tabular-nums; }
-.card .pct .sign { font-size: 0.5em; margin-left: 2px; vertical-align: 0.75em; color: var(--card-soft); }
+.card .pct { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.card .pct .sign { font-size: 0.5em; margin-left: -1px; vertical-align: 0.75em; color: var(--card-soft); }
 
 .card .split { position: relative; display: flex; height: 6px; margin: 4px 18px 0; }
 .card .split .t0 { background: var(--team0); }
@@ -111,15 +113,15 @@ body.overlay {
 .card .split::after { content: ""; position: absolute; left: 50%; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--ink); opacity: 0.7; }
 
 .card .split + .stats { margin-top: 14px; }
-.card .change { display: flex; justify-content: space-between; padding: 8px 18px 12px; font-family: var(--figures); font-size: 16px; font-variant-numeric: tabular-nums; }
+.card .change { display: flex; justify-content: space-between; padding: 8px 18px 12px; font-family: var(--display); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .card .up { color: var(--up); }
 .card .down { color: var(--down); }
 .card .flat { color: var(--card-soft); }
 
 .card .stats { border-top: 1px solid var(--rim-soft); padding: 10px 18px 14px; display: grid; gap: 7px; }
-.card .stat { display: grid; grid-template-columns: 64px 1fr 116px 1fr 64px; align-items: center; column-gap: 8px; font-family: var(--figures); font-size: 17px; font-variant-numeric: tabular-nums; }
+.card .stat { display: grid; grid-template-columns: 64px 1fr 116px 1fr 64px; align-items: center; column-gap: 8px; font-family: var(--display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .card .stat .right { text-align: right; }
-.card .stat .label { text-align: center; color: var(--card-soft); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.card .stat .label { text-align: center; color: var(--card-soft); font-family: var(--display); font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .card .stat .bar { height: 6px; }
 .card .stat .bar.t0 { background: var(--team0); justify-self: end; }
 .card .stat .bar.t1 { background: var(--team1); justify-self: start; }

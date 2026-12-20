@@ -34,7 +34,9 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 ASSETS = FRONTEND / "assets"
+FONTS = FRONTEND / "fonts"
 IMAGE_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg"}
+FONT_TYPES = {".ttf": "font/ttf"}
 RELEASE_EVERY_S = 0.1
 MAX_DELAY_S = 600
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
@@ -196,7 +198,9 @@ def static_page(connection: ServerConnection, request: Request) -> Response | No
         return None
     url_path = request.path.split("?")[0]
     if url_path.startswith("/assets/"):
-        return asset(connection, url_path.removeprefix("/assets/"))
+        return asset(connection, ASSETS, url_path.removeprefix("/assets/"), IMAGE_TYPES)
+    if url_path.startswith("/fonts/"):
+        return asset(connection, FONTS, url_path.removeprefix("/fonts/"), FONT_TYPES)
     name = PAGES.get(url_path)
     if name is None:
         return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
@@ -205,12 +209,12 @@ def static_page(connection: ServerConnection, request: Request) -> Response | No
     return Response(HTTPStatus.OK, "OK", headers, path.read_bytes())
 
 
-def asset(connection: ServerConnection, name: str) -> Response:
-    """An image from frontend/assets/, by plain file name only."""
-    path = ASSETS / name
-    if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in IMAGE_TYPES or not path.is_file():
+def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str, str]) -> Response:
+    """A file from one frontend folder, by plain file name only."""
+    path = folder / name
+    if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in types or not path.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": IMAGE_TYPES[path.suffix]}), path.read_bytes())
+    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix]}), path.read_bytes())
 
 
 def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable[RawEvent], model: Model, config: SwingConfig) -> None:
