@@ -36,6 +36,9 @@ class StreamSettings:
     card_s: float = 6
     overlay_rejuv: bool = False
     team_names: list[str] = field(default_factory=lambda: list(DEFAULT_NAMES))
+    # Images made for the stream, as file names in frontend/assets/; empty shows text only.
+    team_logos: list[str] = field(default_factory=lambda: ["", ""])
+    icons: dict[str, str] = field(default_factory=dict)  # card header ("Walker down") -> image
 
     def public(self) -> dict[str, Any]:
         return {"type": "settings", **self.__dict__}

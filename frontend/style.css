@@ -7,6 +7,12 @@
     --line: #555;
     --team0: #d9a441;
     --team1: #5b8fd9;
+    --card: #0f3d3b;
+    --rim: #c9a54a;
+    --rim-soft: rgba(201, 165, 74, 0.4);
+    --card-soft: #b9cbc8;
+    --up: #5fd38a;
+    --down: #ef6a6a;
     font-family: system-ui, sans-serif;
 }
 
@@ -23,18 +29,46 @@ body.overlay {
     position: absolute;
     left: 24px;
     bottom: 24px;
-    padding: 8px 14px;
-    background: var(--box);
-    border-left: 4px solid var(--line);
+    width: 520px;
+    background: var(--card);
+    border: 2px solid var(--rim);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
     opacity: 0;
     transition: opacity 0.3s;
 }
 
 .card.shown { opacity: 1; }
-.card.team0 { border-left-color: var(--team0); }
-.card.team1 { border-left-color: var(--team1); }
-.card .main { font-size: 22px; font-weight: 600; }
-.card .cause { font-size: 15px; color: var(--ink-soft); }
+.card .head { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; padding: 8px 12px; border-bottom: 2px solid var(--rim); }
+.card .icon { width: 34px; height: 34px; object-fit: contain; }
+.card .title { text-align: center; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+.card .clock { text-align: right; color: var(--card-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+.card .teams { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 16px 6px; }
+.card .side { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; }
+.card .side .logo { grid-row: 1 / span 2; width: 44px; height: 44px; border-radius: 50%; border: 2px solid; display: grid; place-items: center; font-weight: 800; font-size: 20px; object-fit: contain; }
+.card .side.t1 { grid-template-columns: 1fr 44px; text-align: right; }
+.card .side.t1 .logo { grid-column: 2; }
+.card .side.t1 .name, .card .side.t1 .pct { grid-column: 1; }
+.card .side.t1 .name { grid-row: 1; }
+.card .side.t1 .pct { grid-row: 2; }
+.card .t0 .logo, .card .t0 .name { border-color: var(--team0); color: var(--team0); }
+.card .t1 .logo, .card .t1 .name { border-color: var(--team1); color: var(--team1); }
+.card img.logo { border: none; border-radius: 0; }
+.card .name { font-size: 15px; font-weight: 700; }
+.card .pct { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.card .split { display: flex; height: 8px; margin: 6px 16px 10px; }
+.card .split .t0 { background: var(--team0); }
+.card .split .t1 { background: var(--team1); }
+.card .change { display: flex; justify-content: space-between; padding: 0 16px 10px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.card .up { color: var(--up); }
+.card .down { color: var(--down); }
+.card .flat { color: var(--card-soft); }
+.card .stats { border-top: 1px solid var(--rim-soft); padding: 8px 16px 12px; display: grid; gap: 6px; }
+.card .stat { display: grid; grid-template-columns: 70px 1fr 120px 1fr 70px; align-items: center; gap: 8px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.card .stat .right { text-align: right; }
+.card .stat .label { text-align: center; color: var(--card-soft); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+.card .stat .bar { height: 7px; }
+.card .stat .bar.t0 { background: var(--team0); justify-self: end; }
+.card .stat .bar.t1 { background: var(--team1); justify-self: start; }
 
 .odds {
     position: absolute;

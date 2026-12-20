@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="overlay">
-<div class="card" id="card"><div class="main" id="card-main"></div><div class="cause" id="card-cause"></div></div>
+<div class="card" id="card"></div>
 <div class="odds" id="odds"></div>
 <div class="rejuv" id="rejuv"></div>
 <script>
@@ -14,16 +14,81 @@
 const card = document.getElementById("card");
 const odds = document.getElementById("odds");
 const rejuv = document.getElementById("rejuv");
-let settings = {display: "cards", card_s: 6, overlay_rejuv: false, team_names: ["", ""]};
+let settings = {display: "cards", card_s: 6, overlay_rejuv: false, team_names: ["", ""], team_logos: ["", ""], icons: {}};
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
 
+function element(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
+}
+
+function image(file, className) {
+    const img = element("img", className);
+    img.src = "/assets/" + encodeURIComponent(file);
+    img.alt = "";
+    return img;
+}
+
+function side(team, p) {
+    const box = element("div", "side t" + team);
+    const logo = settings.team_logos[team]
+        ? image(settings.team_logos[team], "logo")
+        : element("div", "logo", (settings.team_names[team] || "?").charAt(0));
+    box.append(logo, element("div", "name", settings.team_names[team]), element("div", "pct", Math.round(100 * p) + "%"));
+    return box;
+}
+
+function change(before, after) {
+    const b = Math.round(100 * before), a = Math.round(100 * after);
+    return element("span", a > b ? "up" : a < b ? "down" : "flat", b + "% → " + a + "%");
+}
+
+function statRow(stat) {
+    const row = element("div", "stat");
+    const most = Math.max(...stat.values) || 1;
+    const bar = (team) => {
+        const b = element("span", "bar t" + team);
+        b.style.width = (100 * stat.values[team] / most) + "%";
+        return b;
+    };
+    row.append(element("span", "value", stat.text[0]), bar(0), element("span", "label", stat.label), bar(1), element("span", "value right", stat.text[1]));
+    return row;
+}
+
+function buildCard(message) {
+    const c = message.card;
+    const head = element("div", "head");
+    const icon = settings.icons[c.header];
+    head.append(icon ? image(icon, "icon") : element("div", "icon"), element("div", "title", c.header), element("div", "clock", clock(message.t_s)));
+    const teams = element("div", "teams");
+    teams.append(side(0, message.after), side(1, 1 - message.after));
+    const split = element("div", "split");
+    const a = element("div", "t0"), b = element("div", "t1");
+    a.style.width = (100 * message.after) + "%";
+    b.style.width = (100 * (1 - message.after)) + "%";
+    split.append(a, b);
+    const parts = [head, teams, split];
+    if (message.trigger !== "End of lanes") {
+        const line = element("div", "change");
+        line.append(change(message.before, message.after), change(1 - message.before, 1 - message.after));
+        parts.push(line);
+    }
+    if (c.stats && c.stats.length) {
+        const stats = element("div", "stats");
+        stats.append(...c.stats.map(statRow));
+        parts.push(stats);
+    }
+    card.replaceChildren(...parts);
+}
+
 function showCard(message) {
     if (settings.display !== "cards") return;
-    document.getElementById("card-main").textContent = message.card.lines[0];
-    document.getElementById("card-cause").textContent = message.card.lines[1];
-    card.className = "card shown team" + message.card.team;
+    buildCard(message);
+    card.className = "card shown";
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => { card.className = "card"; }, settings.card_s * 1000);
 }
