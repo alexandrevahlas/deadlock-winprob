@@ -25,7 +25,7 @@ Side bias: Team0 wins 0.5051 [0.4971, 0.5124] of train matches. Every model is m
 | logistic | 0.5647 |
 | lightgbm | 0.5696 |
 
-Heroes and respawn wait, gain over the game state logistic: 0.0180 [0.0128, 0.0237] (95% match bootstrap). They are kept only if the whole interval is above 0.
+Respawn wait and heroes are each kept only if the whole 95% match-bootstrap interval of their own validation gain over the game state logistic is above 0 (see Heroes and respawn wait). Kept: respawn wait, heroes.
 
 LightGBM gain over the kept logistic: -0.0048 [-0.0079, -0.0017] (95% match bootstrap). It is kept only if the gain is at least 0.005 and the whole interval is above 0. Picked: **logistic**.
 
@@ -133,6 +133,8 @@ Each group added to the game state logistic, fitted on the fit matches and score
 | respawn wait | 0.0007 [0.0002, 0.0011] |
 | heroes | 0.0173 [0.0122, 0.0233] |
 | heroes and respawn wait | 0.0180 [0.0128, 0.0237] |
+
+Two more groups were tried on the same split before this report and dropped: the spread of souls within a team (largest share, spread across players), which gained about 0, and souls by hero, which gained 0.0003 on top of heroes and respawn wait.
 
 ### Hero strength by game time
 
