@@ -65,7 +65,7 @@ function statRow(stat) {
 function buildCard(message) {
     const c = message.card;
     const head = element("div", "head");
-    const icon = settings.icons[c.header];
+    const icon = settings.icons[c.icon];
     const title = element("div", "title", c.header);
     if (c.header_team !== null && c.header_team !== undefined) {
         title.append(" · ", element("span", "t" + c.header_team, settings.team_names[c.header_team]));

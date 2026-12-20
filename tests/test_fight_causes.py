@@ -5,7 +5,7 @@ import math
 from scipy.special import logit
 
 from deadlock_winprob.attribution import RESPAWNS, fight_causes, fight_points
-from deadlock_winprob.model import swap_features
+from deadlock_winprob.model import LOG_RATIO_LIMIT, model_inputs, swap_features
 from model_fixtures import even_state
 from swing_fixtures import fitted_model
 
@@ -110,3 +110,44 @@ def test_a_building_a_team_took_never_counts_against_it():
     grouped = fight_causes(MODEL, rows)
 
     assert grouped["Guardian"] > 0
+
+
+def test_souls_a_team_loses_with_its_own_hero_go_to_team_fight_not_soul_lead():
+    rows = fight(
+        [
+            (60_000, 59_000, {}),
+            (61_000, 58_500, {"kill_diff": 1, "heroes_alive_1": -1}),
+        ]
+    )
+
+    grouped = fight_causes(MODEL, rows)
+
+    assert adds_up(rows, grouped)
+    assert grouped["Team fight"] > 0
+    assert math.isclose(grouped["Soul lead"], 0.0, abs_tol=1e-6)
+
+
+def with_totals(row: dict, worth0: float, worth1: float) -> dict:
+    return {**row, "totals": {"souls": [worth0, worth1], "kills": [0, 0]}}
+
+
+def test_a_fight_from_level_souls_still_credits_its_souls_to_its_events():
+    first = with_totals(state(1500, 30_000, 30_000), 30_000, 30_000)
+    second = with_totals(state(1501, 33_000, 30_000, kill_diff=2, heroes_alive_1=-2), 33_000, 30_000)
+
+    grouped = fight_causes(MODEL, [first, second])
+
+    assert first["features"]["net_worth_ratio"] == 1
+    assert adds_up([first, second], grouped)
+    assert math.isclose(grouped["Soul lead"], 0.0, abs_tol=1e-6)
+    assert grouped["Team fight"] > 0
+
+
+def test_a_change_the_model_clips_is_not_split_and_its_souls_stay_put():
+    rows = fight([(9_000, 1_000, {}), (10_000, 1_000, {"kill_diff": 1, "heroes_alive_1": -1})], start=300)
+
+    grouped = fight_causes(MODEL, rows)
+
+    assert [model_inputs(r["features"])["log_net_worth_ratio"] for r in rows] == [LOG_RATIO_LIMIT, LOG_RATIO_LIMIT]
+    assert adds_up(rows, grouped)
+    assert math.isclose(grouped["Soul lead"], 0.0, abs_tol=1e-9)

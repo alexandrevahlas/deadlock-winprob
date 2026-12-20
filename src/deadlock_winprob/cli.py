@@ -3,6 +3,7 @@
 import argparse
 import sys
 import time
+import urllib.error
 from pathlib import Path
 
 from deadlock_winprob import doctor
@@ -14,10 +15,23 @@ from deadlock_winprob.swings import load_config
 from deadlock_winprob.watch import RECORDINGS, WatchError, watch
 
 
+def player_matches(player: str) -> tuple[int, list[dict]] | None:
+    """find_player, with an unknown name or a failed lookup printed as one line."""
+    try:
+        return find_player(player)
+    except LookupError as error:
+        print(f"error: {error}", file=sys.stderr)
+    except urllib.error.URLError as error:
+        print(f"error: could not look up {player}: {getattr(error, 'reason', error)}", file=sys.stderr)
+    return None
+
+
 def cmd_find(args: argparse.Namespace) -> int:
     heroes = hero_names()
     if args.player:
-        player_id, matches = find_player(args.player)
+        if (found := player_matches(args.player)) is None:
+            return 1
+        player_id, matches = found
         if not matches:
             print(f"account {player_id} is not in a live match of the watch tab (top 200 matches)")
             return 1
@@ -32,7 +46,9 @@ def cmd_find(args: argparse.Namespace) -> int:
 def cmd_watch(args: argparse.Namespace) -> int:
     match_id = args.match_id
     if match_id is None:
-        _, matches = find_player(args.player)
+        if (found := player_matches(args.player)) is None:
+            return 1
+        _, matches = found
         if not matches:
             print(f"{args.player} is not in a live match of the watch tab (top 200 matches)", file=sys.stderr)
             return 1

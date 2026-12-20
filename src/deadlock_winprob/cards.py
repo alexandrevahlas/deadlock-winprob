@@ -51,8 +51,6 @@ HEADERS = {
     "Time": "Team Fight",
     "End of lanes": "End of Lanes",
     "Rejuv push": "Rejuvenator Buff",
-    "Soul lead": "Soul lead",
-    "Time": "Time",
 }
 BUILDING_FEATURE = {
     "Shrine": "shrines",
@@ -71,9 +69,7 @@ def stat(label: str, values: list[float], text: list[str]) -> dict[str, Any]:
 
 
 def souls(row: dict[str, Any]) -> list[float] | None:
-    if "totals" in row:
-        return list(row["totals"]["souls"])
-    worth = team_worth(row["features"])
+    worth = team_worth(row)
     return list(worth) if worth else None
 
 
@@ -144,6 +140,15 @@ def cause_line(
     return table[cause]
 
 
+def icon_name(cause: str, mid_boss: dict[str, Any] | None = None) -> str:
+    """The header an icon is set under in config/stream.toml: the one-building form, so that
+    "2 Walkers Down" shows the "Walker Down" icon."""
+    if cause == "Mid Boss":
+        return HEADERS["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
+    header = HEADERS[cause]
+    return header[0] if isinstance(header, tuple) else header
+
+
 def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], after: dict[str, Any]) -> str:
     """The cause the card names, from the points each cause gave the gaining team."""
     taken = [
@@ -201,6 +206,7 @@ def make_card(
             cause_line(cause, team, before, after, mid_boss),
         ],
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
+        "icon": icon_name(cause, mid_boss),
         "header_team": owner if cause == "Rejuv push" else None,
         "stats": card_stats(cause, before, after, mid_boss),
         "cause": cause,

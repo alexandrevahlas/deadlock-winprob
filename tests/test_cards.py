@@ -3,7 +3,7 @@
 import copy
 
 from deadlock_winprob import live_runner
-from deadlock_winprob.cards import make_card, named_cause
+from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause
 from deadlock_winprob.model import swap_features
 from live_fixtures import boss_killed, rejuv, stream
 from model_fixtures import even_state
@@ -214,3 +214,20 @@ def test_a_fight_won_by_a_lane_guardian_is_named_a_team_fight():
     before, after = even_state(600), with_change(even_state(640), guardians_0=1)
 
     assert named_cause({"Guardian": 3.0, "Team fight": 1.0, "Soul lead": 0.5}, 0, before, after) == "Team fight"
+
+
+def test_every_overlay_header_is_title_case():
+    headers = [h for value in HEADERS.values() for h in (value if isinstance(value, tuple) else (value,))]
+
+    for header in headers:
+        words = [w for w in header.split() if w not in ("{n}", "of")]
+        assert all(w[0].isupper() for w in words), header
+
+
+def test_a_plural_header_keeps_the_one_building_icon_name():
+    assert [icon_name(cause) for cause in ("Walker", "Shrine", "Base Guardians", "Team fight")] == [
+        "Walker Down",
+        "Shrine Down",
+        "Base Guardian Down",
+        "Team Fight",
+    ]

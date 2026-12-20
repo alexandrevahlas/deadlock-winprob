@@ -138,7 +138,10 @@ class StreamServer:
         elif cmd == "note" and isinstance(value, dict) and value.get("kind") in NOTE_KINDS:
             self.save_note(value["kind"], str(value.get("text", ""))[:500])
         elif cmd == "sync" and self.last_tick is not None:
-            result = sync_offset(parse_clock(value), self.last_tick["t_s"])
+            stream_s = parse_clock(value)
+            if not math.isfinite(stream_s):
+                return  # "nan" or "1e400" would be written to the notes as invalid JSON
+            result = sync_offset(stream_s, self.last_tick["t_s"])
             broadcast(self.panels, encode({"type": "sync", **result}))
             self.save_note("sync", describe_offset(result["offset_s"]), **result)
 

@@ -65,3 +65,14 @@ def test_notes_survive_a_restart_and_a_sync_is_noted(tmp_path):
 def test_the_offset_is_told_in_words_with_its_sign():
     assert describe_offset(54) == "feed 54 s behind the stream"
     assert describe_offset(-17) == "feed 17 s ahead of the stream: overlay delay 17 s"
+
+
+def test_a_sync_clock_that_is_not_a_number_writes_no_note(tmp_path):
+    notes = tmp_path / "1.notes.jsonl"
+    live = server(notes, clock=lambda: 2000.0)
+    live.command({"cmd": "sync", "value": "12:34"})
+
+    for typed in ("nan", "1e400", "-inf"):
+        live.command({"cmd": "sync", "value": typed})
+
+    assert [n["kind"] for n in read(notes)] == ["sync"]

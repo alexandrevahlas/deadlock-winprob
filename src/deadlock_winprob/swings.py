@@ -124,7 +124,7 @@ class SwingDetector:
         if "t_s" not in row:
             # A gap or the end: a fight cannot be measured across seconds that were not seen.
             self.previous, self.recent, self.fight = None, [], None
-            self.pushes = {}  # nor a Rejuv push
+            self.pushes = {}  # nor a Rejuv push: one under way is dropped, see first_pickup
             return []
         t_s = row["t_s"]
         self.recent = [*self.recent, row][-self.config.hold_s :]
@@ -202,6 +202,9 @@ class SwingDetector:
             if key in self.pushes_done:
                 continue
             if key not in self.pushes and sum(boss["pickups"]) > 0:
+                if not self.first_pickup(key):
+                    self.pushes_done.add(key)  # its start was not seen: no recap
+                    continue
                 self.pushes[key] = {"base": self.previous_or(row), "rows": []}
             if key not in self.pushes:
                 continue
@@ -226,6 +229,14 @@ class SwingDetector:
                     rows=[base, *push["rows"]],
                 )
         return out
+
+    def first_pickup(self, key: int) -> bool:
+        """Whether this second holds the buff's first pickup: the second before it was seen, and
+        showed this Mid Boss with no pickup or not yet killed."""
+        if len(self.recent) < 2:
+            return False
+        before = [b for b in self.recent[-2].get("mid_bosses") or [] if b["killed_s"] == key]
+        return not before or sum(before[0]["pickups"]) == 0
 
     def previous_or(self, row: dict[str, Any]) -> dict[str, Any]:
         """The second before the buff began: recent holds this row last, the one before it next."""

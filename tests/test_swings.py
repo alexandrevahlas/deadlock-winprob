@@ -272,6 +272,20 @@ def test_a_rejuv_push_is_sent_once_and_never_without_a_pickup():
     assert [s for s in detect_swings(rows(p, changes=changes, mid_bosses=unpicked, stop=500), CONFIG) if s.trigger == "Rejuv push"] == []
 
 
+
+def test_a_gap_inside_a_rejuv_buff_drops_its_recap():
+    p = steps((0, 0.50), (200, 0.62), (240, 0.40), (300, 0.80))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+    feed = rows(p, changes=changes, mid_bosses=info, stop=450)
+    gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 250)
+    feed = [*feed[:gap_at], {"gap_from_s": 249, "gap_to_s": 255}, *feed[gap_at + 6 :]]
+
+    swings = detect_swings(feed, CONFIG)
+
+    assert [s for s in swings if s.trigger == "Rejuv push"] == []
+
+
 # The end-of-lanes card
 
 
