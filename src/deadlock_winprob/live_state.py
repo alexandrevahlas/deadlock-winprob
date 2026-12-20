@@ -280,7 +280,7 @@ class Tracker:
             last_mid_boss_claim_s=self.last_claim_s.get(team),
             mid_boss_kills=self.mid_boss_kills[team],
             players=tuple(
-                PlayerState(hero_id=p.get("hero_id", NO_HERO), net_worth=p.get("net_worth", 0), died_s=died_s.get(i))
+                PlayerState(hero_id=p.get("hero_id", NO_HERO), died_s=died_s.get(i))
                 for i, p in controllers.items()
             ),
             **buildings,

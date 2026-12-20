@@ -17,6 +17,8 @@ from deadlock_winprob.features import (
     features,
 )
 from deadlock_winprob.live_state import timeline
+from deadlock_winprob.respawn_table import fit_deaths, respawn_table
+from deadlock_winprob.train_model import train_and_evaluate
 from deadlock_winprob.model import fit_and_select, hero_signs, model_inputs, swap_features, train
 from deadlock_winprob.training_data import game_state_at
 from live_fixtures import entity, hero_killed, pawn, stream
@@ -68,7 +70,7 @@ def test_a_team_without_player_details_has_unknown_heroes_and_no_wait():
 
 
 def team_with(heroes: list[int], died: list[int | None]) -> TeamState:
-    players = tuple(PlayerState(hero_id=h, net_worth=3000, died_s=d) for h, d in zip(heroes, died))
+    players = tuple(PlayerState(hero_id=h, died_s=d) for h, d in zip(heroes, died))
     return TeamState(20_000, 8, sum(d is None for d in died), 1, 1, 0, 0, 0, 0, None, players=players)
 
 
@@ -80,10 +82,10 @@ def test_swapping_teams_swaps_heroes_and_respawn_wait():
     assert swap_features(features(GameState(1200, A, B))) == features(GameState(1200, B, A))
 
 
-def rows_with_heroes(n_matches: int, seed: int) -> list[dict]:
-    """synthetic_rows with a line-up per match; hero 1 on Team0 wins a little more often."""
+def rows_with_heroes(n_matches: int, seed: int, first_match_id: int = 1) -> list[dict]:
+    """synthetic_rows with a random line-up and respawn wait per row."""
     rng = np.random.default_rng(seed)
-    rows = synthetic_rows(n_matches, seed)
+    rows = synthetic_rows(n_matches, seed, first_match_id)
     lineups = {}
     for r in rows:
         if r["match_id"] not in lineups:
@@ -201,3 +203,50 @@ def test_each_group_is_kept_on_its_own_validation_gain():
     assert "respawn_wait_diff_100s" not in info["models"]["logistic"].fitted["inputs"]
     assert info["kept_groups"] == ["heroes"]
     assert 1 in info["models"]["logistic"].fitted["heroes"]
+
+
+# 6. Test and validation data never reach fitting.
+
+
+def test_changing_test_labels_and_heroes_leaves_the_hero_model_unchanged():
+    train_rows = rows_with_heroes(300, seed=1)
+    test_rows = rows_with_heroes(100, seed=2, first_match_id=10_000)
+    changed = [{**r, "team0_won": 1 - r["team0_won"], "hero1_0": 99} for r in test_rows]
+
+    _, report = train_and_evaluate(train_rows, test_rows, n=10)
+    _, report_changed = train_and_evaluate(train_rows, changed, n=10)
+
+    for kind in ("game_state_logistic", "logistic"):
+        assert report["models"][kind].fitted == report_changed["models"][kind].fitted
+    assert 99 not in report["models"]["logistic"].fitted["heroes"]
+    probe = features(GameState(1200, A, B))
+    assert report["models"]["picked"].predict(probe) == report_changed["models"]["picked"].predict(probe)
+
+
+def test_the_respawn_table_is_the_median_by_minute_of_death():
+    deaths = [(0, 8), (30, 10), (59, 9), (60, 12), (61, 14), (125, 20), (190, 40), (4000, 44)]
+
+    # Minute 0: median of 8, 10, 9. Minute 1: 12 and 14. Minute 2: 20. Minutes 3 and later count as 3.
+    assert respawn_table(deaths, last_minute=3) == (9, 13, 20, 42)
+    with pytest.raises(ValueError):
+        respawn_table([(0, 8), (125, 20)], last_minute=2)
+
+
+def test_the_respawn_table_uses_only_fit_match_deaths():
+    train_rows = synthetic_rows(50, seed=1)
+    ids = sorted({r["match_id"] for r in train_rows})  # synthetic match ids grow with start time
+    fit_ids, valid_ids = ids[:40], ids[40:]  # validation is the newest 20% of train matches
+
+    def players(valid_duration: int) -> list[dict]:
+        return [
+            {
+                "match_id": m,
+                "death_details.game_time_s": [60 * minute for minute in range(4)],
+                "death_details.death_duration_s": [10 + minute if m in fit_ids else valid_duration for minute in range(4)],
+            }
+            for m in [*fit_ids, *valid_ids, *range(90_000, 90_050)]  # 90_000 on are not in train, like test
+        ]
+
+    table = respawn_table(fit_deaths(train_rows, players(500)), last_minute=3)
+
+    assert table == respawn_table(fit_deaths(train_rows, players(1)), last_minute=3) == (10, 11, 12, 13)

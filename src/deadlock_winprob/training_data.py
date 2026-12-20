@@ -140,7 +140,6 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             players=tuple(
                 PlayerState(
                     hero_id=p["hero_id"],
-                    net_worth=_snapshot_value(p, "stats.net_worth", t_s),
                     died_s=_died_s(p, t_s, patron_fell_s),
                 )
                 for p in members

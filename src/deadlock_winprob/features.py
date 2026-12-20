@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 # Median respawn time in seconds by minute of death, from the deaths of the fit matches (module 06).
+# Rebuilt and checked by `uv run python -m deadlock_winprob.respawn_table`.
 # The match data has each death's real duration, the live feed has none, so both use this table.
 # From minute 40 on, the respawn time stays at the last value.
 RESPAWN_S_BY_MINUTE = (
@@ -24,7 +25,6 @@ class PlayerState:
     """One player at time t. died_s is when the current death started, None while alive."""
 
     hero_id: int
-    net_worth: int = 0
     died_s: int | None = None
 
 
