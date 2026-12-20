@@ -45,4 +45,8 @@ def test_the_fonts_folder_holds_only_the_font_files_and_their_licence():
         "BarlowCondensed-Regular.ttf",
         "BarlowCondensed-SemiBold.ttf",
         "OFL.txt",
+        "Poppins-Bold.ttf",
+        "Poppins-OFL.txt",
+        "Poppins-Regular.ttf",
+        "Poppins-SemiBold.ttf",
     ]
