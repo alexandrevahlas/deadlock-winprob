@@ -28,12 +28,14 @@ TEXT = {
     "Team fight": "Team fight",
     "Rejuv push": "Rejuv push",
     "End of lanes": "End of lanes",
+    "Rift": "Unstable Rift",
     "souls": "Souls",
     "souls gained": "Souls gained",
     "kills": "Kills",
     "guardians": "Guardians",
     "buildings": "Buildings",
     "rejuvenators": "Rejuvs",
+    "rift souls": "Rift souls",
 }
 
 # The overlay card's header, by cause. The overlay shows it in capitals.
@@ -51,6 +53,7 @@ HEADERS = {
     "Time": "Team Fight",
     "End of lanes": "End of Lanes",
     "Rejuv push": "Rejuvenator Buff",
+    "Rift": "Unstable Rift",
 }
 BUILDING_FEATURE = {
     "Shrine": "shrines",
@@ -98,8 +101,14 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
     if s0 and s1:
         gained = [max(0.0, s1[team] - s0[team]) for team in (0, 1)]
         out.append(stat("souls gained", gained, [thousands(v, sign=True) for v in gained]))
-    if cause == "Rejuv push":
-        taken = [sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDINGS) for team in (0, 1)]
+    taken = [sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDINGS) for team in (0, 1)]
+    if cause == "Rift":
+        rift_souls = [0, 0]
+        for rift in after.get("rifts") or []:
+            if rift["secured_s"] is not None and before["t_s"] < rift["secured_s"] <= after["t_s"]:
+                rift_souls = [rift_souls[team] + rift["souls"][team] for team in (0, 1)]
+        out.append(stat("rift souls", rift_souls, [thousands(v, sign=True) for v in rift_souls]))
+    if cause == "Rejuv push" or (cause == "Rift" and sum(taken) > 0):
         out.append(stat("buildings", taken, [str(t) for t in taken]))
     if cause == "Mid Boss" and mid_boss is not None and sum(mid_boss["pickups"]):
         out.append(stat("rejuvenators", mid_boss["pickups"], [str(n) for n in mid_boss["pickups"]]))
@@ -184,7 +193,7 @@ def make_card(
     the team that gained: two lines for the overlay, and the top causes with points for the panel.
     trigger is the building kind or "Mid Boss" that fired the card; rows are every second from
     before to after, to credit souls to their events; owner is the team the trigger belongs to (the
-    team with the Rejuvenator buff), named in the header."""
+    team with the Rejuvenator buff, or that took the rift), named in the header."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
     if rows and len(rows) > 1:
@@ -207,7 +216,7 @@ def make_card(
         ],
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
         "icon": icon_name(cause, mid_boss),
-        "header_team": owner if cause == "Rejuv push" else None,
+        "header_team": owner if cause in ("Rejuv push", "Rift") else None,
         "stats": card_stats(cause, before, after, mid_boss),
         "cause": cause,
         "top_causes": top,

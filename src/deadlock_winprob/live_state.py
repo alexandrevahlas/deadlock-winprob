@@ -21,6 +21,11 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   a revive used by any hero of the claiming team, and status 6 ends the team's buff window. The
   window lasts 180 s from the first pickup (157337251: pickups at 2151.1, end at 2331.1), or
   until the third revive.
+- Rifts and the Soul Urn are information that never feeds the model (157778559, 2026-12-20): the HUD
+  announcement #Citadel_HUD_Koth_Warning comes when a rift appears, and team message 3 when a team
+  secures it, with that team and the souls it got (killfeed_gold; Sapphire +1,512 at 11:57 and
+  +2,814 at 19:35, both seen in the team's net worth). Team message 1 is an urn pickup and 2 an
+  urn return, with the souls.
 - The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
   while the game rules say paused.
 - A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
@@ -55,6 +60,8 @@ BASE_GUARDIANS_PER_LANE = 2
 RESPAWN_HEALTH_SHARE = 0.5
 REJUV_PICKUP, REJUV_REVIVE, REJUV_WINDOW_END = 4, 5, 6
 REJUV_WINDOW_S = 180
+RIFT_WARNING = "#Citadel_HUD_Koth_Warning"
+URN_PICKUP, URN_RETURN, RIFT_SECURED = 1, 2, 3  # team message kinds
 TEAM_INDEX = {TEAM0: 0, TEAM1: 1}
 
 
@@ -102,6 +109,35 @@ class MidBoss:
 
 
 @dataclass
+class Rift:
+    appeared_s: int | None  # None when the stream joined after the announcement
+    secured_s: int | None = None
+    secured_by: int | None = None
+    souls: Counter[int] = field(default_factory=Counter)
+
+    def info(self) -> dict[str, Any]:
+        """What viewers may see about this rift, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
+        return {
+            "appeared_s": self.appeared_s,
+            "secured_s": self.secured_s,
+            "secured_by": TEAM_INDEX.get(self.secured_by),
+            "souls": [self.souls[TEAM0], self.souls[TEAM1]],
+        }
+
+
+@dataclass
+class Urn:
+    picked_s: int
+    team: int
+    returned_s: int | None = None
+    souls: int = 0
+
+    def info(self) -> dict[str, Any]:
+        """The Soul Urn as viewers may see it, with the team as 0 or 1. Never a model input."""
+        return {"picked_s": self.picked_s, "team": TEAM_INDEX.get(self.team), "returned_s": self.returned_s, "souls": self.souls}
+
+
+@dataclass
 class Tracker:
     """Everything known so far, updated one tick at a time."""
 
@@ -114,6 +150,8 @@ class Tracker:
     mid_boss_claims: Counter[int] = field(default_factory=Counter)
     last_claim_s: dict[int, int] = field(default_factory=dict)
     mid_bosses: list[MidBoss] = field(default_factory=list)
+    rifts: list[Rift] = field(default_factory=list)
+    urns: list[Urn] = field(default_factory=list)
     seen_messages: set[tuple[str, str]] = field(default_factory=set)
     dead: set[int] = field(default_factory=set)  # pawn indices
     healthy_tick: dict[int, int] = field(default_factory=dict)  # last tick a pawn was seen alive
@@ -123,13 +161,18 @@ class Tracker:
     def apply(self, name: str, data: dict[str, Any], second: int) -> None:
         if "_entity_" in name:
             self.apply_entity(name, data)
-        elif name in ("boss_killed", "rejuv_status", "hero_killed"):
+        elif name in ("boss_killed", "rejuv_status", "hero_killed", "hud_announcement", "team_msg"):
             key = (name, json.dumps(data, sort_keys=True))
             if key in self.seen_messages:
                 return
             self.seen_messages.add(key)
             if name == "boss_killed":
                 self.apply_boss_killed(data, second)
+            elif name == "hud_announcement":
+                if data.get("title") == RIFT_WARNING:
+                    self.rifts.append(Rift(appeared_s=second))
+            elif name == "team_msg":
+                self.apply_team_msg(data, second)
             elif name == "hero_killed":
                 victim = data.get("entindex_victim")
                 if data.get("tick", 0) >= self.healthy_tick.get(victim, 0):  # not a death already over
@@ -212,6 +255,27 @@ class Tracker:
             boss.revives_used += 1
         elif status == REJUV_WINDOW_END and boss.claimed_by == team and boss.window_ended_s is None:
             boss.window_ended_s = second
+
+    def apply_team_msg(self, data: dict[str, Any], second: int) -> None:
+        kind, team, souls = data.get("team_event"), data.get("team"), data.get("killfeed_gold") or 0
+        if team not in (TEAM0, TEAM1):
+            return
+        if kind == RIFT_SECURED:
+            if not self.rifts or self.rifts[-1].secured_s is not None:
+                self.rifts.append(Rift(appeared_s=None))  # its announcement came before the stream was joined
+            rift = self.rifts[-1]
+            rift.secured_s, rift.secured_by = second, team
+            rift.souls[team] += souls
+        elif kind == URN_PICKUP:
+            if self.urns and self.urns[-1].returned_s is None:
+                self.urns[-1].team = team  # taken from the carrier
+            else:
+                self.urns.append(Urn(picked_s=second, team=team))
+        elif kind == URN_RETURN:
+            if not self.urns or self.urns[-1].returned_s is not None:
+                self.urns.append(Urn(picked_s=second, team=team))
+            urn = self.urns[-1]
+            urn.team, urn.returned_s, urn.souls = team, second, souls
 
     def claim(self, team: int) -> None:
         """Give the last Mid Boss to `team`, taking it from the team that held it."""
