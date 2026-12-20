@@ -1,0 +1,250 @@
+"""Pre-game odds: player ratings from DLNS history, and their edge fading into the live model.
+
+The live model already knows the heroes at 0:00, but not who plays them. Each player gets a
+rating in logit units, learned game by game from the DLNS history, so a game is only ever rated
+from the games before it. A side's strength is the mean of its six players' ratings, a player
+not known counting as 0. Recent form counts through a high K; a decay toward 0 with a half-life
+in days was measured and is off (HALF_LIFE_DAYS).
+The rating difference is added to the model's logit at 0:00 and fades linearly to 0 at FADE_S,
+as the game state takes over.
+
+Usage:
+  uv run python -m deadlock_winprob.pregame fetch    # DLNS history from dlns-stats.co.uk
+  uv run python -m deadlock_winprob.pregame ratings  # ratings file the live runner reads
+"""
+
+import argparse
+import json
+import math
+import re
+import time
+import urllib.request
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from deadlock_winprob.features import TEAM_SIZE
+
+# RATING_K and HALF_LIFE_DAYS: chosen by pregame_report on DLNS games before CUTOFF (walk-forward log
+# loss), scored on games after it; see docs/pregame-report.md.
+RATING_K = 0.3  # logit change per player for a fully unexpected result; high, so recent results weigh a lot
+HALF_LIFE_DAYS = math.inf  # no decay: every half-life on the grid scored worse
+# FADE_S is a judgment call, not a held-out choice: on the 45 DLNS games with game-state rows the
+# older half prefers 1200 s and the newer half 300 s; 600 s is best on all 45 together, and its
+# in-game gain there is not significant. Refit when more games exist.
+FADE_S = 600  # the rating edge falls linearly from full at 0:00 to nothing at 10:00
+CUTOFF = "2026-10-01"  # games before it choose RATING_K and HALF_LIFE_DAYS; games after score them
+
+DLNS_STATS_PAGE = "https://dlns-stats.co.uk/db/matches/latest/paged?page={page}&per_page=20&include_players=1"
+DEFAULT_HISTORY = Path("data/pregame/dlns_games.json")
+DEFAULT_RATINGS = Path("data/pregame/ratings.json")
+DAY_S = 86400
+
+
+@dataclass(frozen=True)
+class DlnsGame:
+    """One DLNS game. Team0 is Amber, as in the dump and the live feed (stream team 2)."""
+
+    match_id: int
+    start_time: int  # unix seconds
+    team0: tuple[int, ...]  # account ids
+    team1: tuple[int, ...]
+    team0_won: bool
+    heroes0: tuple[int, ...] = ()
+    heroes1: tuple[int, ...] = ()
+    names: tuple[str | None, str | None] = (None, None)  # display only, never used for ratings
+    series: str = ""  # games of one series share it (for the bootstrap)
+
+
+def parse_page(page: dict[str, Any]) -> list[DlnsGame]:
+    """Games of one dlns-stats page. A game without 6 players a side is left out."""
+    games = []
+    for m in page["matches"]:
+        sides = {team: [p for p in m["players"] if p["team"] == team] for team in (0, 1)}
+        if len(sides[0]) != 6 or len(sides[1]) != 6:
+            continue
+        a_side = m.get("event_team_a_ingame_side")
+        team_a, team_b = m.get("event_team_a"), m.get("event_team_b")
+        names = (team_a, team_b) if a_side == 0 else (team_b, team_a) if a_side == 1 else (None, None)
+        teams = "/".join(sorted(str(n) for n in (team_a, team_b)))
+        games.append(
+            DlnsGame(
+                match_id=int(m["match_id"]),
+                start_time=int(datetime.fromisoformat(m["start_time"]).timestamp()),
+                team0=tuple(int(p["account_id"]) for p in sides[0]),
+                team1=tuple(int(p["account_id"]) for p in sides[1]),
+                team0_won=m["winning_team"] == 0,
+                heroes0=tuple(sorted(int(p["hero_id"]) for p in sides[0])),
+                heroes1=tuple(sorted(int(p["hero_id"]) for p in sides[1])),
+                names=names,
+                series=f"{m.get('event_title')}|{m.get('event_week')}|{teams}" if team_a and team_b else str(m["match_id"]),
+            )
+        )
+    return games
+
+
+def read_history(path: Path = DEFAULT_HISTORY) -> list[DlnsGame]:
+    """Games of a saved history, oldest first, one per match id."""
+    games = {g.match_id: g for page in json.loads(path.read_text()) for g in parse_page(page)}
+    return sorted(games.values(), key=lambda g: (g.start_time, g.match_id))
+
+
+def fetch_history(path: Path = DEFAULT_HISTORY, pause_s: float = 1.0) -> int:
+    """Download every dlns-stats page, one a second, and save them as they are. Returns the game count."""
+    pages: list[dict[str, Any]] = []
+    page, total_pages = 1, 1
+    while page <= total_pages:
+        request = urllib.request.Request(DLNS_STATS_PAGE.format(page=page), headers={"User-Agent": "deadlock-winprob"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = json.load(response)
+        pages.append(body)
+        total_pages = int(body["total_pages"])
+        page += 1
+        if page <= total_pages:
+            time.sleep(pause_s)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(pages))
+    return sum(len(p["matches"]) for p in pages)
+
+
+def logit(p: float) -> float:
+    return math.log(p / (1 - p))
+
+
+def sigmoid(z: float) -> float:
+    return 1 / (1 + math.exp(-z))
+
+
+class Ratings:
+    """Player ratings in logit units, updated one game at a time."""
+
+    def __init__(self, k: float = RATING_K, half_life_days: float = HALF_LIFE_DAYS) -> None:
+        self.k = k
+        self.half_life_days = half_life_days
+        self.players: dict[int, tuple[float, int]] = {}  # account id -> (rating, time of its last game)
+
+    def rating(self, account_id: int, at: int) -> float:
+        """The player's rating at unix time `at`, decayed toward 0 since their last game. Unknown players are 0."""
+        if account_id not in self.players:
+            return 0.0
+        rating, last = self.players[account_id]
+        days = max(0, at - last) / DAY_S
+        return rating * 0.5 ** (days / self.half_life_days) if math.isfinite(self.half_life_days) else rating
+
+    def edge(self, team0: Iterable[int], team1: Iterable[int], at: int) -> float:
+        """Team0's strength minus Team1's, in logits: each side's ratings summed over TEAM_SIZE, so a
+        player not known yet (a stream before every controller arrived) counts as 0."""
+        return (sum(self.rating(a, at) for a in team0) - sum(self.rating(a, at) for a in team1)) / TEAM_SIZE
+
+    def update(self, game: DlnsGame) -> None:
+        surprise = (1.0 if game.team0_won else 0.0) - sigmoid(self.edge(game.team0, game.team1, game.start_time))
+        for sign, side in ((1, game.team0), (-1, game.team1)):
+            for a in side:
+                self.players[a] = (self.rating(a, game.start_time) + sign * self.k * surprise, game.start_time)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "k": self.k,
+            "half_life_days": self.half_life_days if math.isfinite(self.half_life_days) else None,
+            "players": {str(a): [round(r, 6), t] for a, (r, t) in self.players.items()},
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> "Ratings":
+        half_life = data["half_life_days"]
+        ratings = cls(float(data["k"]), math.inf if half_life is None else float(half_life))
+        ratings.players = {int(a): (float(r), int(t)) for a, (r, t) in data["players"].items()}
+        return ratings
+
+
+def walk_forward(games: list[DlnsGame], k: float = RATING_K, half_life_days: float = HALF_LIFE_DAYS) -> list[float]:
+    """Each game's edge from the games strictly before it (games must be oldest first)."""
+    ratings = Ratings(k, half_life_days)
+    edges = []
+    for game in games:
+        edges.append(ratings.edge(game.team0, game.team1, game.start_time))
+        ratings.update(game)
+    return edges
+
+
+def fade(t_s: float, fade_s: float = FADE_S) -> float:
+    """Share of the pre-game edge that still counts at game time t_s: 1 at 0:00, 0 from fade_s on."""
+    if fade_s <= 0:
+        return 0.0
+    return max(0.0, 1.0 - max(0.0, t_s) / fade_s)
+
+
+def prior_logit(edge: float, t_s: float, fade_s: float = FADE_S) -> float:
+    """What the rating edge still adds to the model's logit at game time t_s."""
+    return edge * fade(t_s, fade_s)
+
+
+def add_prior(p_model: float, prior: float) -> float:
+    """The model's probability with `prior` added to its logit."""
+    if prior == 0.0:
+        return p_model
+    p = min(max(p_model, 1e-9), 1 - 1e-9)
+    return sigmoid(logit(p) + prior)
+
+
+def combine(p_model: float, edge: float, t_s: float, fade_s: float = FADE_S) -> float:
+    """P(Team0 wins): the live model's probability with the faded rating edge added to its logit.
+    Used by live, replay and the report alike."""
+    return add_prior(p_model, prior_logit(edge, t_s, fade_s))
+
+
+def build_ratings(games: list[DlnsGame], before: int | None = None) -> Ratings:
+    """Ratings from the games (oldest first), only those that started before unix time `before` if given."""
+    ratings = Ratings()
+    for game in games:
+        if before is not None and game.start_time >= before:
+            break
+        ratings.update(game)
+    return ratings
+
+
+def ratings_for_match(match_id: int, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> Ratings | None:
+    """Ratings to replay a match with: for a game in the DLNS history, only the games before it, so a
+    replay never knows its own result or later ones; for any other match, the saved ratings."""
+    if history.exists():
+        games = read_history(history)
+        start = next((g.start_time for g in games if g.match_id == match_id), None)
+        if start is not None:
+            return build_ratings(games, before=start)
+    return load_ratings(ratings)
+
+
+def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> Ratings | None:
+    """ratings_for_match for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz."""
+    match = re.match(r"\d+", recording.name)
+    return ratings_for_match(int(match.group()), history, ratings) if match else load_ratings(ratings)
+
+
+def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(ratings.to_json()))
+
+
+def load_ratings(path: Path = DEFAULT_RATINGS) -> Ratings | None:
+    """The saved ratings, or None when there is no ratings file (the prior then adds nothing)."""
+    return Ratings.from_json(json.loads(path.read_text())) if path.exists() else None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("fetch", "ratings"))
+    parser.add_argument("--history", type=Path, default=DEFAULT_HISTORY)
+    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS)
+    args = parser.parse_args()
+    if args.command == "fetch":
+        print(f"{fetch_history(args.history)} games saved to {args.history}")
+    else:
+        games = read_history(args.history)
+        save_ratings(build_ratings(games), args.ratings)
+        print(f"{len(games)} games rated, {args.ratings} written")
+
+
+if __name__ == "__main__":
+    main()

@@ -13,6 +13,7 @@
         <div class="big" id="prob">waiting for the game</div>
         <div class="status" id="clock"></div>
         <div class="status" id="connection">connecting</div>
+        <div class="status" id="pregame">pre-game odds off</div>
     </div>
     <canvas id="curve" width="900" height="160"></canvas>
 </section>
@@ -243,6 +244,7 @@ function connect() {
         if (message.type === "settings") { settings = message; renderSettings(); }
         else if (message.type === "tick") {
             ticks.push(message); renderProb(); renderRejuv(); drawCurve();
+            document.getElementById("pregame").textContent = message.pregame ? "pre-game odds on" : "pre-game odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
         else if (message.type === "sync") renderSync(message);
