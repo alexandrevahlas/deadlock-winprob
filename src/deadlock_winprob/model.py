@@ -24,7 +24,7 @@ from deadlock_winprob.training_data import split_matches
 FeatureRow = dict[str, Any]  # features(state) output
 TrainingRow = dict[str, Any]  # a row of data/train.parquet: ids, features and team0_won
 
-KINDS = ("constant", "net_worth_logistic", "logistic", "lightgbm")
+KINDS = ("constant", "net_worth_logistic", "game_state_logistic", "logistic", "lightgbm")
 FORMAT_VERSION = 2  # 2: hero weights and respawn wait (module 06)
 
 CLAIM_CAP_S = 600  # "never claimed" counts as a claim this long ago; older claims are clipped to it
@@ -40,6 +40,8 @@ DIFF_INPUTS = (
     "claim_freshness_diff",
     "respawn_wait_diff_100s",
 )
+# The module 02 logistic: game state only, no respawn wait and no heroes.
+GAME_STATE_INPUTS = tuple(name for name in DIFF_INPUTS if name != "respawn_wait_diff_100s")
 # Inputs of the boosted model, with the direction each one may move P(Team0 wins).
 LEVEL_INPUTS: dict[str, int] = {
     "t_s": 0,
@@ -274,7 +276,7 @@ class Model:
         """Symmetric P(Team0 wins) before calibration."""
         if self.kind == "constant":
             return np.full(len(rows), 0.5)
-        if self.kind in ("net_worth_logistic", "logistic"):
+        if self.kind in ("net_worth_logistic", "game_state_logistic", "logistic"):
             x = _logistic_design(rows, tuple(self.fitted["inputs"]), tuple(self.fitted["heroes"]))
             return expit((x / np.array(self.fitted["scale"])) @ np.array(self.fitted["weights"]))
         booster = self.fitted["booster"]
@@ -308,12 +310,19 @@ def train(rows: list[TrainingRow], kind: str, validation: list[TrainingRow] | No
         return Model(kind)
     if kind == "net_worth_logistic":
         return Model(kind, _fit_logistic(rows, ("net_worth_diff_k",)))
+    if kind == "game_state_logistic":
+        return Model(kind, _fit_logistic(rows, GAME_STATE_INPUTS))
     if kind == "logistic":
-        return Model(kind, _fit_logistic(rows, DIFF_INPUTS, seen_heroes(rows)))
+        return train_logistic(rows, DIFF_INPUTS, seen_heroes(rows))
     if kind == "lightgbm":
         heroes = seen_heroes(rows)
         return Model(kind, {"booster": _fit_lightgbm(rows, validation, heroes), "heroes": list(heroes)})
     raise ValueError(f"unknown model kind: {kind}")
+
+
+def train_logistic(rows: list[TrainingRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> Model:
+    """A logistic on chosen inputs and heroes, to measure what each group of inputs adds."""
+    return Model("logistic", _fit_logistic(rows, inputs, heroes))
 
 
 def calibrate(model: Model, validation: list[TrainingRow], method: str) -> Model:
@@ -368,11 +377,18 @@ def split_by_match(rows: list[TrainingRow], fraction: float) -> tuple[list[Train
     return [r for r in rows if r["match_id"] in older], [r for r in rows if r["match_id"] in newest]
 
 
+def validation_gain(y: np.ndarray, before: np.ndarray, after: np.ndarray, match_ids: list[int]) -> tuple[float, float, float]:
+    """Drop in log loss from `before` to `after`, with a 95% match-bootstrap interval."""
+    gains = np.array([log_loss(y[i], before[i]) - log_loss(y[i], after[i]) for i in bootstrap_indices(match_ids, 1000, seed=0)])
+    return log_loss(y, before) - log_loss(y, after), float(np.quantile(gains, 0.025)), float(np.quantile(gains, 0.975))
+
+
 def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = VALIDATION_FRACTION) -> tuple[Model, dict[str, Any]]:
     """Split train by match into fit and validation, fit every kind, pick and calibrate. Never sees test.
 
-    LightGBM is kept only if it beats the logistic on validation log loss by at least MIN_GAIN and the
-    whole 95% match-bootstrap interval of the difference is in its favour.
+    The logistic with heroes and respawn wait is kept over the game state logistic only if the whole
+    95% match-bootstrap interval of its validation log loss gain is above 0. LightGBM is kept only if
+    it beats the kept logistic by at least MIN_GAIN and the whole interval is in its favour.
     """
     fit_rows, valid_rows = split_by_match(train_rows, validation_fraction)
     models = {kind: train(fit_rows, kind, validation=valid_rows) for kind in KINDS}
@@ -381,12 +397,10 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
     validation_log_loss = {kind: log_loss(y, p) for kind, p in raw.items()}
 
     match_ids = [r["match_id"] for r in valid_rows]
-    gains = np.array(
-        [log_loss(y[i], raw["logistic"][i]) - log_loss(y[i], raw["lightgbm"][i]) for i in bootstrap_indices(match_ids, 1000, seed=0)]
-    )
-    gain = validation_log_loss["logistic"] - validation_log_loss["lightgbm"]
-    gain_low, gain_high = float(np.quantile(gains, 0.025)), float(np.quantile(gains, 0.975))
-    kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else "logistic"
+    hero_gain = validation_gain(y, raw["game_state_logistic"], raw["logistic"], match_ids)
+    logistic = "logistic" if hero_gain[1] > 0 else "game_state_logistic"
+    gain, gain_low, gain_high = validation_gain(y, raw[logistic], raw["lightgbm"], match_ids)
+    kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else logistic
 
     method, held_out_log_loss = cross_fitted_calibration(models[kind], valid_rows)
     picked = calibrate(models[kind], valid_rows, method) if method else models[kind]
@@ -396,6 +410,7 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
         "fit_matches": len({r["match_id"] for r in fit_rows}),
         "validation_matches": len(set(match_ids)),
         "validation_log_loss": validation_log_loss,
+        "hero_gain": hero_gain,
         "lightgbm_gain": (gain, gain_low, gain_high),
         "picked": kind,
         "calibration": method,

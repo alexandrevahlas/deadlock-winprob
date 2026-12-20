@@ -41,7 +41,7 @@ CAUSES = tuple(dict.fromkeys(CAUSE_OF_INPUT.values()))
 
 def input_weights(model: Model, t_s: int) -> dict[str, float]:
     """W_f(t): the logit per unit of each input at game time t."""
-    if model.kind != "logistic":
+    if model.kind not in ("logistic", "game_state_logistic"):
         raise ValueError(f"an exact split needs the logistic model, not {model.kind}")
     names = [*model.fitted["inputs"], *(f"hero_{hero_id}" for hero_id in model.fitted["heroes"])]
     basis = time_basis(np.array([t_s]))[0]

@@ -5,6 +5,7 @@ Usage: uv run python -m deadlock_winprob.train_model
 
 import argparse
 import csv
+import json
 import statistics
 from collections.abc import Callable
 from datetime import datetime
@@ -29,7 +30,10 @@ from deadlock_winprob.metrics import (  # noqa: E402
     log_loss,
     time_bucket,
 )
+from deadlock_winprob.attribution import input_weights  # noqa: E402
 from deadlock_winprob.model import (  # noqa: E402
+    DIFF_INPUTS,
+    GAME_STATE_INPUTS,
     KINDS,
     VALIDATION_FRACTION,
     Model,
@@ -37,8 +41,11 @@ from deadlock_winprob.model import (  # noqa: E402
     fit_and_select,
     read_rows,
     save,
+    seen_heroes,
     split_by_match,
     train,
+    train_logistic,
+    validation_gain,
 )
 
 METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
@@ -54,6 +61,7 @@ MAX_PER_TEAM = {"guardians": 3, "walkers": 3, "barrack_bosses": 3, "shrines": 2}
 RARE_SHARE = 0.01  # an event seen in fewer games than this at a time is "not seen"
 ECE_LIMIT_OVERALL = 0.03
 ECE_LIMIT_BUCKET = 0.05
+HERO_TIMES_S = (600, 1200, 1800, 2400)
 
 Interval = tuple[float, float, float]
 
@@ -214,12 +222,13 @@ def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picke
     so a change in how game state maps to winning shows as a worse score there. Test is scored by
     the picked model."""
 
-    def score(name: str, rows: list[TrainingRow], p: np.ndarray) -> dict[str, Any]:
+    def score(name: str, rows: list[TrainingRow], p: np.ndarray, game_state: np.ndarray | None = None) -> dict[str, Any]:
         y = np.array([r["team0_won"] for r in rows])
         return {
             "update": name,
             "matches": len({r["match_id"] for r in rows}),
             "log loss": log_loss(y, p),
+            "game state log loss": None if game_state is None else log_loss(y, game_state),
             "ECE": expected_calibration_error(y, p),
             "mean p": float(p.mean()),
             "win rate": float(y.mean()),
@@ -228,12 +237,41 @@ def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picke
     table = []
     for update in sorted({r["game_update"] for r in train_rows}, key=str):
         held_out = [r for r in train_rows if r["game_update"] == update]
-        model = train([r for r in train_rows if r["game_update"] != update], "logistic")
-        table.append(score(f"{update} (train, left out)", held_out, np.array(model.predict_rows(held_out))))
+        others = [r for r in train_rows if r["game_update"] != update]
+        model, game_state = train(others, "logistic"), train(others, "game_state_logistic")
+        p, p_game_state = np.array(model.predict_rows(held_out)), np.array(game_state.predict_rows(held_out))
+        table.append(score(f"{update} (train, left out)", held_out, p, p_game_state))
     for update in sorted({r["game_update"] for r in test_rows}, key=str):
         rows = [r for r in test_rows if r["game_update"] == update]
         table.append(score(f"{update} (test, picked)", rows, np.array(picked.predict_rows(rows))))
     return table
+
+
+def group_gains(train_rows: list[TrainingRow]) -> dict[str, Interval]:
+    """Validation log loss gain of each new input group over the game state logistic, fitted on the
+    same fit rows."""
+    fit_rows, valid_rows = split_by_match(train_rows, VALIDATION_FRACTION)
+    heroes = seen_heroes(fit_rows)
+    y = np.array([r["team0_won"] for r in valid_rows], dtype=float)
+    match_ids = [r["match_id"] for r in valid_rows]
+    base = train_logistic(fit_rows, GAME_STATE_INPUTS).raw_rows(valid_rows)
+    groups = {
+        "respawn wait": train_logistic(fit_rows, DIFF_INPUTS),
+        "heroes": train_logistic(fit_rows, GAME_STATE_INPUTS, heroes),
+        "heroes and respawn wait": train_logistic(fit_rows, DIFF_INPUTS, heroes),
+    }
+    return {name: validation_gain(y, base, model.raw_rows(valid_rows), match_ids) for name, model in groups.items()}
+
+
+def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[float]]]:
+    """Each hero's effect on P(Team0 wins) in points at HERO_TIMES_S, when Team0 has it and Team1
+    does not, around an even game. By name."""
+    weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
+    curves = []
+    for hero_id in model.fitted["heroes"]:
+        points = [100 * (1 / (1 + np.exp(-w[f"hero_{hero_id}"])) - 0.5) for w in weights]
+        curves.append((names.get(hero_id, str(hero_id)), points))
+    return sorted(curves)
 
 
 def reliability_plot(rows: list[TrainingRow], p: np.ndarray, title: str, path: Path) -> None:
@@ -304,6 +342,8 @@ def write_report(
     dlns: dict[str, dict[str, dict[str, Interval]]],
     sizes: dict[str, tuple[int, int]],
     updates: list[dict[str, Any]] | None = None,
+    groups: dict[str, Interval] | None = None,
+    heroes: list[tuple[str, list[float]]] | None = None,
 ) -> None:
     v = report["validation"]
     gain, low, high = v["lightgbm_gain"]
@@ -330,7 +370,10 @@ def write_report(
         "|---|---|",
         *(f"| {kind} | {loss:.4f} |" for kind, loss in v["validation_log_loss"].items()),
         "",
-        f"LightGBM gain over the logistic: {gain:.4f} [{low:.4f}, {high:.4f}] (95% match bootstrap). "
+        f"Heroes and respawn wait, gain over the game state logistic: {fmt(v['hero_gain'])} (95% match bootstrap). "
+        "They are kept only if the whole interval is above 0.",
+        "",
+        f"LightGBM gain over the kept logistic: {gain:.4f} [{low:.4f}, {high:.4f}] (95% match bootstrap). "
         f"It is kept only if the gain is at least 0.005 and the whole interval is above 0. Picked: **{v['picked']}**.",
         "",
         f"Calibration: **{v['calibration'] or 'none'}**. Validation is split in two halves by match; each "
@@ -376,12 +419,49 @@ def write_report(
             "and the updates Valve announces on Steam. Log loss depends on the game length mix of an update, so "
             "compare ECE and mean p against win rate more than log loss across updates.",
             "",
-            "| update | matches | log loss | ECE | mean p | win rate |",
-            "|---|---|---|---|---|---|",
+            "`game state only` is the logistic without heroes and respawn wait, fitted the same way, so the "
+            "gap shows whether hero strengths learned on the other updates carry over.",
+            "",
+            "| update | matches | log loss | game state only | ECE | mean p | win rate |",
+            "|---|---|---|---|---|---|---|",
             *(
-                f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} | {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
+                f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} "
+                f"| {'' if u['game state log loss'] is None else format(u['game state log loss'], '.4f')} "
+                f"| {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
                 for u in updates
             ),
+            "",
+        ]
+    if groups:
+        lines += [
+            "## Heroes and respawn wait",
+            "",
+            "Each group added to the game state logistic, fitted on the fit matches and scored on validation. "
+            "Gain is the drop in validation log loss, with a 95% match-bootstrap interval.",
+            "",
+            "- Heroes: for each hero, +1 if Team0 has it and -1 if Team1 has it, with its own weight at each "
+            "time knot, so a hero can be strong early and weak late. The weights are penalised more than the "
+            "game state ones and have no forced sign.",
+            "- Respawn wait: seconds the dead heroes of each team still have to wait, added up, from a table of "
+            "the median respawn time by minute of death. Live has no respawn time, so training uses the same "
+            "table instead of the real durations.",
+            "",
+            "| group | validation gain |",
+            "|---|---|",
+            *(f"| {name} | {fmt(interval)} |" for name, interval in groups.items()),
+            "",
+        ]
+    if heroes:
+        lines += [
+            "### Hero strength by game time",
+            "",
+            "Change in Team0's win probability, in points, when Team0 has the hero and Team1 does not, around an "
+            "even game, from the picked model's hero weights. It is measured at equal souls, objectives and time, "
+            "so it is what the hero adds beyond the game state, not its raw win rate.",
+            "",
+            "| hero | " + " | ".join(f"{t // 60} min" for t in HERO_TIMES_S) + " |",
+            "|---" * (len(HERO_TIMES_S) + 1) + "|",
+            *(f"| {name} | " + " | ".join(f"{p:+.1f}" for p in points) + " |" for name, points in heroes),
             "",
         ]
     lines += [
@@ -440,6 +520,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--models-dir", type=Path, default=Path("models"))
     parser.add_argument("--docs-dir", type=Path, default=Path("docs"))
+    parser.add_argument("--heroes", type=Path, default=Path("data/heroes.json"), help="hero id to name")
     args = parser.parse_args()
 
     train_rows = read_rows(args.data_dir / "train.parquet")
@@ -471,7 +552,12 @@ def main() -> None:
 
     sizes = {"train": size(train_rows), "test": size(test_rows), "private lobby": size(lobby_rows), "DLNS": size(dlns_rows)}
     updates = by_update(train_rows, test_rows, picked)
-    write_report(args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes, updates)
+    groups = group_gains(train_rows)
+    names = {int(k): v for k, v in json.loads(args.heroes.read_text()).items()} if args.heroes.exists() else {}
+    heroes = hero_curves(picked, names) if picked.kind == "logistic" else None
+    write_report(
+        args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes, updates, groups, heroes
+    )
     print((args.docs_dir / "model-report.md").read_text())
 
 
