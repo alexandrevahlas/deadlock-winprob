@@ -15,7 +15,7 @@ from typing import Any
 import duckdb
 
 from deadlock_winprob import dump
-from deadlock_winprob.features import PER_TEAM_COUNTS
+from deadlock_winprob.features import HERO_SLOTS, PER_TEAM_COUNTS
 from deadlock_winprob.training_data import STATS_DELAY_S, match_rows, patch_for, select_matches, split_matches, update_for
 
 RANK_LEVELS = {"Ascendant": 101, "Phantom": 91, "Oracle": 81}
@@ -80,7 +80,11 @@ OUTPUT_COLUMNS = {
     "net_worth_diff": "BIGINT",
     "net_worth_ratio": "DOUBLE",
     "kill_diff": "BIGINT",
-    **{f"{name}_{team}": "INTEGER" for name in (*PER_TEAM_COUNTS, "since_mid_boss_claim_s") for team in (0, 1)},
+    **{
+        f"{name}_{team}": "INTEGER"
+        for name in (*PER_TEAM_COUNTS, "since_mid_boss_claim_s", "respawn_wait_s", *HERO_SLOTS)
+        for team in (0, 1)
+    },
 }
 
 

@@ -179,7 +179,7 @@ def assert_swapped(f: dict, g: dict) -> None:
     for name in PER_TEAM:
         assert g[f"{name}_0"] == f[f"{name}_1"]
         assert g[f"{name}_1"] == f[f"{name}_0"]
-    assert set(g) == set(f) == {"t_s", "net_worth_ratio", *DIFFS, *(f"{n}_{i}" for n in PER_TEAM for i in (0, 1))}
+    assert set(g) == set(f) == {"t_s", "net_worth_ratio", *DIFFS, *(f"{n}_{i}" for n in [*PER_TEAM, "respawn_wait_s", *(f"hero{k}" for k in range(1, 7))] for i in (0, 1))}
 
 
 def test_feature_function_is_symmetric_under_team_swap():

@@ -7,7 +7,7 @@ from typing import Any
 
 import duckdb
 
-from deadlock_winprob.features import GameState, TeamState, features
+from deadlock_winprob.features import GameState, PlayerState, TeamState, features
 
 # One match_player row: column name as in the dump -> value.
 PlayerRow = dict[str, Any]
@@ -86,9 +86,15 @@ def _patron_fell_s(match: PlayerRow, team: str) -> int | None:
     return None
 
 
-def _is_alive(player: PlayerRow, t_s: int, patron_fell_s: int | None) -> bool:
+def _died_s(player: PlayerRow, t_s: int, patron_fell_s: int | None) -> int | None:
+    """When the player's death at t_s started, None if alive at t_s."""
     deaths = zip(player["death_details.game_time_s"], player["death_details.death_duration_s"])
-    return not any(died <= t_s < respawn_s(died, duration, patron_fell_s) for died, duration in deaths)
+    started = [died for died, duration in deaths if died <= t_s < respawn_s(died, duration, patron_fell_s)]
+    return max(started) if started else None
+
+
+def _is_alive(player: PlayerRow, t_s: int, patron_fell_s: int | None) -> bool:
+    return _died_s(player, t_s, patron_fell_s) is None
 
 
 def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
@@ -122,7 +128,7 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             kills[team] += 1
 
     def team_state(team: str) -> TeamState:
-        members = [p for p in players if p["team"] == team]
+        members = sorted((p for p in players if p["team"] == team), key=lambda p: p["player_slot"])
         patron_fell_s = _patron_fell_s(match, team)
         return TeamState(
             net_worth=sum(_snapshot_value(p, "stats.net_worth", t_s) for p in members),
@@ -131,6 +137,14 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             mid_boss_claims=claims[team],
             last_mid_boss_claim_s=last_claim[team],
             mid_boss_kills=kills[team],
+            players=tuple(
+                PlayerState(
+                    hero_id=p["hero_id"],
+                    net_worth=_snapshot_value(p, "stats.net_worth", t_s),
+                    died_s=_died_s(p, t_s, patron_fell_s),
+                )
+                for p in members
+            ),
             **counts[team],
         )
 
