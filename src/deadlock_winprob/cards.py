@@ -1,15 +1,14 @@
 """The text of a swing card. Every word viewers can see is in the TEXT table below.
 
-The card names what happened in the fight, not the biggest model cause: kills and objectives pay
-souls, so the model gives most swings to the soul lead they create (29 of 37 cards on the recorded
-matches). The named cause is the building kind or the Mid Boss the gaining team took with the most
-points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the exact
-top 3 causes with their points.
+A building or Mid Boss card names that objective. A card at the end of a fight names what happened
+in it, not the biggest model cause: the building kind or the Mid Boss the gaining team took with the
+most points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the top
+3 causes with their points, with each second's souls credited to that second's kills and buildings.
 """
 
 from typing import Any
 
-from deadlock_winprob.attribution import cause_points
+from deadlock_winprob.attribution import cause_points, fight_points, team_worth
 from deadlock_winprob.model import Model
 
 DEFAULT_NAMES = ("Amber", "Sapphire")  # Team0 is Hidden King (amber), Team1 Archmother (sapphire)
@@ -27,8 +26,31 @@ TEXT = {
     "Base Guardians": ("Base Guardian down", "{n} Base Guardians down"),
     "Patron": ("Patron down", "{n} Patrons down"),
     "Team fight": "Team fight",
-    "Soul lead": "Soul lead",
-    "Time": "Time",
+    "Rejuv push": "Rejuv push",
+    "End of lanes": "End of lanes",
+    "souls": "Souls",
+    "souls gained": "Souls gained",
+    "kills": "Kills",
+    "guardians": "Guardians",
+    "buildings": "Buildings",
+    "rejuvenators": "Rejuvs",
+}
+
+# The overlay card's header, by cause. The overlay shows it in capitals.
+HEADERS = {
+    "Mid Boss": "Mid Boss Down",
+    "Mid Boss stolen": "Mid Boss Stolen",
+    "Shrine": ("Shrine Down", "{n} Shrines Down"),
+    "Walker": ("Walker Down", "{n} Walkers Down"),
+    "Guardian": ("Guardian Down", "{n} Guardians Down"),
+    "Base Guardians": ("Base Guardian Down", "{n} Base Guardians Down"),
+    "Patron": ("Patron Down", "{n} Patrons Down"),
+    "Team fight": "Team Fight",
+    "Soul lead": "Soul Lead",
+    "Respawns": "Team Fight",
+    "Time": "Team Fight",
+    "End of lanes": "End of Lanes",
+    "Rejuv push": "Rejuvenator Buff",
 }
 BUILDING_FEATURE = {
     "Shrine": "shrines",
@@ -38,6 +60,50 @@ BUILDING_FEATURE = {
     "Patron": "patrons",
 }
 TOP_CAUSES = 3
+NOT_NAMED = {"Guardian"}  # lane Guardians barely move a game: a fight with one is a team fight
+BUILDINGS = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons")
+
+
+def stat(label: str, values: list[float], text: list[str]) -> dict[str, Any]:
+    return {"label": TEXT[label], "values": values, "text": text}
+
+
+def souls(row: dict[str, Any]) -> list[float] | None:
+    worth = team_worth(row)
+    return list(worth) if worth else None
+
+
+def thousands(n: float, sign: bool = False) -> str:
+    plus = "+" if sign and n >= 0 else ""
+    return f"{plus}0" if abs(n) < 50 else f"{plus}{n / 1000:.1f}k"
+
+
+def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The stat rows under a card, Team0 first: totals at the end of lanes, else what each team did
+    from before to after."""
+    out = []
+    s0, s1 = souls(before), souls(after)
+    kills = after.get("totals", {}).get("kills")
+    if cause == "End of lanes":
+        if s1:
+            out.append(stat("souls", s1, [thousands(v) for v in s1]))
+        if kills:
+            out.append(stat("kills", kills, [str(k) for k in kills]))
+        guardians = [after["features"][f"guardians_{team}"] for team in (0, 1)]
+        out.append(stat("guardians", guardians, [str(g) for g in guardians]))
+        return out
+    if kills and "totals" in before:
+        gained = [kills[team] - before["totals"]["kills"][team] for team in (0, 1)]
+        out.append(stat("kills", gained, [str(k) for k in gained]))
+    if s0 and s1:
+        gained = [max(0.0, s1[team] - s0[team]) for team in (0, 1)]
+        out.append(stat("souls gained", gained, [thousands(v, sign=True) for v in gained]))
+    if cause == "Rejuv push":
+        taken = [sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDINGS) for team in (0, 1)]
+        out.append(stat("buildings", taken, [str(t) for t in taken]))
+    if cause == "Mid Boss" and mid_boss is not None and sum(mid_boss["pickups"]):
+        out.append(stat("rejuvenators", mid_boss["pickups"], [str(n) for n in mid_boss["pickups"]]))
+    return out
 
 
 def percent(p: float) -> int:
@@ -57,23 +123,39 @@ def is_stolen(mid_boss: dict[str, Any] | None) -> bool:
     return mid_boss["killed_by"] != mid_boss["claimed_by"]
 
 
-def cause_line(cause: str, team: int, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None) -> str:
+def cause_line(
+    cause: str, team: int, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None, table: dict[str, Any] = TEXT
+) -> str:
+    """The cause as the panel's second line (TEXT) or as the overlay's header (HEADERS, no Rejuvs)."""
     if cause == "Mid Boss":
-        line = TEXT["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
-        if mid_boss is not None and sum(mid_boss["pickups"]):
+        line = table["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
+        if table is TEXT and mid_boss is not None and sum(mid_boss["pickups"]):
             line += TEXT["rejuvs"].format(mine=mid_boss["pickups"][team], theirs=mid_boss["pickups"][1 - team])
         return line
     if cause in BUILDING_FEATURE:
         name = f"{BUILDING_FEATURE[cause]}_{team}"
         n = after["features"][name] - before["features"][name]
-        one, many = TEXT[cause]
+        one, many = table[cause]
         return many.format(n=n) if n >= 2 else one
-    return TEXT[cause]
+    return table[cause]
+
+
+def icon_name(cause: str, mid_boss: dict[str, Any] | None = None) -> str:
+    """The header an icon is set under in config/stream.toml: the one-building form, so that
+    "2 Walkers Down" shows the "Walker Down" icon."""
+    if cause == "Mid Boss":
+        return HEADERS["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
+    header = HEADERS[cause]
+    return header[0] if isinstance(header, tuple) else header
 
 
 def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], after: dict[str, Any]) -> str:
     """The cause the card names, from the points each cause gave the gaining team."""
-    taken = [cause for cause, feature in BUILDING_FEATURE.items() if after[f"{feature}_{team}"] > before[f"{feature}_{team}"]]
+    taken = [
+        cause
+        for cause, feature in BUILDING_FEATURE.items()
+        if cause not in NOT_NAMED and after[f"{feature}_{team}"] > before[f"{feature}_{team}"]
+    ]
     if after[f"mid_boss_claims_{team}"] > before[f"mid_boss_claims_{team}"]:
         taken.append("Mid Boss")
     taken = [cause for cause in taken if gained[cause] > 0]
@@ -82,21 +164,38 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
     if kills_won:
         return "Team fight"
-    return max(gained, key=lambda cause: (gained[cause], cause))
+    named = [cause for cause in gained if cause in TEXT and cause not in NOT_NAMED and gained[cause] > 0]
+    if not named:
+        return "Team fight"  # the gain came from heroes coming back or the clock, after a fight
+    return max(named, key=lambda cause: (gained[cause], cause))
 
 
 def make_card(
-    model: Model, before: dict[str, Any], after: dict[str, Any], start_s: int, names: tuple[str, str] = DEFAULT_NAMES
+    model: Model,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    start_s: int,
+    names: tuple[str, str] = DEFAULT_NAMES,
+    trigger: str | None = None,
+    rows: list[dict[str, Any]] | None = None,
+    owner: int | None = None,
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
-    the team that gained: two lines for the overlay, and the top causes with points for the panel."""
+    the team that gained: two lines for the overlay, and the top causes with points for the panel.
+    trigger is the building kind or "Mid Boss" that fired the card; rows are every second from
+    before to after, to credit souls to their events; owner is the team the trigger belongs to (the
+    team with the Rejuvenator buff), named in the header."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
-    gained = {cause: sign * pts for cause, pts in cause_points(model, before["features"], after["features"]).items()}
+    if rows and len(rows) > 1:
+        split = fight_points(model, rows)
+    else:
+        split = cause_points(model, before["features"], after["features"])
+    gained = {cause: sign * pts for cause, pts in split.items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
     top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
-    cause = named_cause(gained, team, before["features"], after["features"])
-    mid_boss = fight_mid_boss(after, start_s)
+    cause = trigger or named_cause(gained, team, before["features"], after["features"])
+    mid_boss = (after.get("mid_bosses") or [None])[-1] if trigger == "Mid Boss" else fight_mid_boss(after, start_s)
     p_before = before["p_team0"] if team == 0 else 1 - before["p_team0"]
     p_after = after["p_team0"] if team == 0 else 1 - after["p_team0"]
     mid_boss_card = cause == "Mid Boss" and mid_boss is not None
@@ -106,6 +205,10 @@ def make_card(
             TEXT["change"].format(team=names[team], before=percent(p_before), after=percent(p_after)),
             cause_line(cause, team, before, after, mid_boss),
         ],
+        "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
+        "icon": icon_name(cause, mid_boss),
+        "header_team": owner if cause == "Rejuv push" else None,
+        "stats": card_stats(cause, before, after, mid_boss),
         "cause": cause,
         "top_causes": top,
         "stolen": mid_boss_card and is_stolen(mid_boss),

@@ -20,8 +20,9 @@ The live feed reads the [deadlock-live-events](https://github.com/deadlock-api/d
 git clone https://github.com/deadlock-api/deadlock-api.git && cd deadlock-api
 git checkout ac4ed357cb99c5efacb77c0f114c5cfe7bd8a1bf
 git apply /path/to/deadlock-winprob/server/live-events.patch
-docker build -f live-events/Dockerfile -t live-events-patched .
-docker run --rm -p 3000:3000 live-events-patched
+docker build -f live-events/Dockerfile -t live-events-patched:local \
+  --label winprob.patch=$(shasum -a 256 /path/to/deadlock-winprob/server/live-events.patch | cut -d" " -f1) .
+docker run -d --name live-events-patched -p 3000:3000 live-events-patched:local
 ```
 
 Then, from this repository:
@@ -39,7 +40,7 @@ Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anony
 
 ## Swing cards
 
-A fight (kills, hero deaths, buildings, Mid Boss) that moves the win probability by at least 8 points becomes a swing. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points. Defaults are in `config/swings.toml` and `config/stream.toml`.
+A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began (a Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the right team). A fight (kills, hero deaths, buildings, Mid Boss) that made no such card and moved the win probability by at least 10 points makes one card when it ends. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points, with each second's souls credited to that second's kills and buildings, plus a timeline of every kill and objective. Defaults are in `config/swings.toml` and `config/stream.toml`.
 
 ```
 uv run python -m deadlock_winprob.stream_server --match-id <match_id>
@@ -48,6 +49,18 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 ```
 
 The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
+
+## Live test kit
+
+```
+uv run winprob doctor                       # Docker, image, model, hero names, spectates left, disk
+uv run winprob find --top                   # the live matches with the highest match score
+uv run winprob find --player <steam id, profile URL, vanity name or a name in streamers.toml>
+uv run winprob watch <match_id>             # or --player <name>
+uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
+```
+
+`watch` starts the live-events container if needed, spectates the match once, records it to `recordings/<match_id>.jsonl.gz`, serves the overlay and the caster panel, and opens both. Ctrl-C stops it and keeps the recording. The panel shows our game clock: typing the clock seen on stream into "stream clock" gives how far our feed (Valve's spectator stream) is behind the stream. The note buttons save the game time, wall time, current probability and last card to `recordings/<match_id>.notes.jsonl`. `streamers.toml` (see `streamers.example.toml`, not committed) maps names to Steam accounts.
 
 ## Data sources
 

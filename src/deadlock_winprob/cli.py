@@ -1,0 +1,117 @@
+"""`winprob`: find a live match, watch it, check readiness, and report a session."""
+
+import argparse
+import sys
+import time
+import urllib.error
+from pathlib import Path
+
+from deadlock_winprob import doctor
+from deadlock_winprob.find_match import active_matches, describe, find_player, hero_names, top
+from deadlock_winprob.live_runner import DEFAULT_MODEL
+from deadlock_winprob.model import load
+from deadlock_winprob.session_report import official, report
+from deadlock_winprob.swings import load_config
+from deadlock_winprob.watch import RECORDINGS, WatchError, watch
+
+
+def player_matches(player: str) -> tuple[int, list[dict]] | None:
+    """find_player, with an unknown name or a failed lookup printed as one line."""
+    try:
+        return find_player(player)
+    except LookupError as error:
+        print(f"error: {error}", file=sys.stderr)
+    except urllib.error.URLError as error:
+        print(f"error: could not look up {player}: {getattr(error, 'reason', error)}", file=sys.stderr)
+    return None
+
+
+def cmd_find(args: argparse.Namespace) -> int:
+    heroes = hero_names()
+    if args.player:
+        if (found := player_matches(args.player)) is None:
+            return 1
+        player_id, matches = found
+        if not matches:
+            print(f"account {player_id} is not in a live match of the watch tab (top 200 matches)")
+            return 1
+        for m in matches:
+            print(describe(m, heroes, player=player_id))
+        return 0
+    for m in top(active_matches(), args.count):
+        print(describe(m, heroes))
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    match_id = args.match_id
+    if match_id is None:
+        if (found := player_matches(args.player)) is None:
+            return 1
+        _, matches = found
+        if not matches:
+            print(f"{args.player} is not in a live match of the watch tab (top 200 matches)", file=sys.stderr)
+            return 1
+        match_id = matches[0]["match_id"]
+    try:
+        watch(match_id, args.model, port=args.port, open_pages=not args.no_browser)
+    except WatchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    results = doctor.checks()
+    for check in results:
+        print(check.line())
+    return 0 if all(c.ok for c in results) else 1
+
+
+def cmd_session_report(args: argparse.Namespace) -> int:
+    recording = args.recording or RECORDINGS / f"{args.match_id}.jsonl.gz"
+    info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
+    text = report(args.match_id, recording, RECORDINGS / f"{args.match_id}.notes.jsonl", load(args.model), load_config(), info)
+    out = args.out or Path("planning/reviews") / f"session-{args.match_id}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+    print(text)
+    print(f"written to {out}")
+    return 0
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="winprob", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    find = commands.add_parser("find", help="find a live match by player, or list the top ones")
+    which = find.add_mutually_exclusive_group(required=True)
+    which.add_argument("--player", help="account id, SteamID64, profile URL, vanity name, or a name in streamers.toml")
+    which.add_argument("--top", action="store_true", help="the live matches with the highest match score")
+    find.add_argument("--count", type=int, default=10)
+    find.set_defaults(run=cmd_find)
+    w = commands.add_parser("watch", help="record and serve a live match, and open the panel and overlay")
+    target = w.add_mutually_exclusive_group(required=True)
+    target.add_argument("match_id", type=int, nargs="?")
+    target.add_argument("--player")
+    w.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    w.add_argument("--port", type=int, default=8765)
+    w.add_argument("--no-browser", action="store_true")
+    w.set_defaults(run=cmd_watch)
+    d = commands.add_parser("doctor", help="check everything a live session needs")
+    d.set_defaults(run=cmd_doctor)
+    r = commands.add_parser("session-report", help="summarise a watched match")
+    r.add_argument("match_id", type=int)
+    r.add_argument("--recording", type=Path)
+    r.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    r.add_argument("--out", type=Path)
+    r.set_defaults(run=cmd_session_report)
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    args = parse_args()
+    sys.exit(args.run(args))
+
+
+if __name__ == "__main__":
+    main()

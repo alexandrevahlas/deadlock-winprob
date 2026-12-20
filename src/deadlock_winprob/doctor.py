@@ -1,0 +1,88 @@
+"""Readiness check before a live session: one line per check, OK or what to do."""
+
+import hashlib
+import shutil
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from deadlock_winprob.find_match import HEROES_CACHE
+from deadlock_winprob.live_runner import DEFAULT_MODEL
+from deadlock_winprob.watch import IMAGE, SPECTATE_LOG, Run, container_state, run_command, spectates_left
+
+PATCH = Path("server/live-events.patch")
+PATCH_LABEL = "winprob.patch"
+MIN_FREE_GB = 5
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool
+    message: str
+
+    def line(self) -> str:
+        return f"{'OK  ' if self.ok else 'FIX '} {self.name}: {self.message}"
+
+
+def check_container(run: Run) -> Check:
+    state = container_state(run)
+    messages = {
+        "running": (True, "live-events container running"),
+        "stopped": (True, "live-events container stopped; `winprob watch` starts it"),
+        "missing": (False, "no live-events container: build the image (README, Live feed), `winprob watch` then runs it"),
+        "no docker": (False, "Docker is not running: start Docker Desktop"),
+    }
+    ok, message = messages[state]
+    return Check("docker", ok, message)
+
+
+def check_image(run: Run, patch: Path = PATCH) -> Check:
+    try:
+        result = run(["docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{PATCH_LABEL}"}}}}', IMAGE])
+    except (FileNotFoundError, OSError):
+        return Check("image", False, "Docker is not available")
+    if result.returncode != 0:
+        return Check("image", False, f"no image {IMAGE}: build it with the README steps")
+    label = result.stdout.strip()
+    current = hashlib.sha256(patch.read_bytes()).hexdigest()
+    if not label or label == "<no value>":
+        return Check("image", False, f"{IMAGE} has no {PATCH_LABEL} label: rebuild with --label {PATCH_LABEL}={current} to check it")
+    if label != current:
+        return Check("image", False, f"{IMAGE} was built from another patch: rebuild it")
+    return Check("image", True, f"{IMAGE} built from the current patch")
+
+
+def check_file(name: str, path: Path, fix: str) -> Check:
+    return Check(name, True, f"{path} present") if path.exists() else Check(name, False, f"{path} missing: {fix}")
+
+
+def check_quota(now: float, log: Path = SPECTATE_LOG) -> Check:
+    left = spectates_left(now, log)
+    return Check("spectate", left > 0, f"{left} of 6 spectates left this hour" + ("" if left else ": wait, or watch a recording"))
+
+
+def check_disk(free_bytes: Callable[[], int]) -> Check:
+    free_gb = free_bytes() / 1e9
+    ok = free_gb >= MIN_FREE_GB
+    return Check("disk", ok, f"{free_gb:.1f} GB free" + ("" if ok else f": free some space, keep at least {MIN_FREE_GB} GB"))
+
+
+def checks(
+    run: Run = run_command,
+    now: float | None = None,
+    free_bytes: Callable[[], int] = lambda: shutil.disk_usage(".").free,
+    model: Path = DEFAULT_MODEL,
+    heroes: Path = HEROES_CACHE,
+    patch: Path = PATCH,
+    spectate_log: Path = SPECTATE_LOG,
+) -> list[Check]:
+    return [
+        check_container(run),
+        check_image(run, patch),
+        check_file("model", model, "run `uv run python -m deadlock_winprob.train_model`"),
+        check_file("heroes", heroes, "run `winprob find --top` once to cache hero names"),
+        check_quota(time.time() if now is None else now, spectate_log),
+        check_disk(free_bytes),
+    ]
