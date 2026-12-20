@@ -2,17 +2,26 @@
 
 GameState replayed from each recording, compared with `game_state_at` built from the dump at every
 stats snapshot the recording covers. Objective counts, Mid Boss kills and claims, kills and heroes
-alive must match exactly; net worth within 1% per team.
+alive must match exactly; net worth within 1% per team. The probability difference
+at a snapshot is between the live and the dump state, with the picked model.
 
-Buildings, Mid Bosses and deaths have event times in the dump, so they are also compared at every
-second the recording covers before the end of the match.
+| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | max probability difference |
+|---|---|---|---|---|---|
+| 157279687 | 749-1333 | 2 of 6 | 2 | 2 of 2 | 0.0017 |
+| 157245594 | 1006-1758 | 2 of 7 | 2 | 2 of 2 | 0.0046 |
+| 157279879 | 702-1645 | 4 of 7 | 4 | 4 of 4 | 0.0065 |
+| 157278939 | 834-1777 | 3 of 7 | 3 | 3 of 3 | 0.0055 |
 
-| match | live seconds | snapshots covered | snapshots with a mismatch | seconds compared | seconds with a mismatch | gaps |
+Buildings, Mid Bosses and heroes alive have event times in the dump, so they are also compared at
+every second the recording covers before the end of the match. The probability difference there
+is between the live state and the same state with the dump's values for these fields.
+
+| match | seconds compared | with a mismatch | max probability difference | seconds above 0.02 | gaps | winner live / dump |
 |---|---|---|---|---|---|---|
-| 157279687 | 749-1374 | 2 of 6 | 2 | 586 | 23 | none |
-| 157245594 | 1006-1799 | 2 of 7 | 2 | 754 | 58 | none |
-| 157279879 | 702-1686 | 4 of 7 | 4 | 945 | 21 | none |
-| 157278939 | 834-1818 | 3 of 7 | 3 | 944 | 58 | none |
+| 157279687 | 585 | 16 | 0.0033 | 0 | none | Team0 / Team0 |
+| 157245594 | 753 | 57 | 0.0481 | 19 | none | Team1 / Team1 |
+| 157279879 | 944 | 9 | 0.0253 | 1 | none | Team1 / Team1 |
+| 157278939 | 944 | 51 | 0.1221 | 44 | none | Team0 / Team0 |
 
 ## 157279687
 
@@ -28,7 +37,6 @@ Every second:
 - 843 s: team1 heroes_alive: 3 vs 4
 - 854 s: team1 heroes_alive: 6 vs 5
 - 912 s: team1 heroes_alive: 5 vs 4
-- 971-977 s: team0 mid_boss_claims: 0 vs 1; team0 last_mid_boss_claim_s: None vs 971
 - 1010 s: team1 heroes_alive: 4 vs 3
 - 1037 s: team1 heroes_alive: 5 vs 4
 - 1104 s: team1 heroes_alive: 2 vs 1
@@ -46,7 +54,7 @@ Stats snapshots:
 
 Every second:
 - 1152 s: team0 heroes_alive: 2 vs 3
-- 1175-1182 s: team0 mid_boss_claims: 0 vs 1; team0 last_mid_boss_claim_s: None vs 1175
+- 1175-1182 s: team0 mid_boss_claims: 0 vs 1; team0 last_mid_boss_claim_s: None vs 1175; team1 mid_boss_claims: 1 vs 0; team1 last_mid_boss_claim_s: 1175 vs None
 - 1188 s: team0 heroes_alive: 4 vs 5; team1 heroes_alive: 6 vs 5
 - 1263 s: team1 heroes_alive: 4 vs 5
 - 1270 s: team1 heroes_alive: 6 vs 5
@@ -55,14 +63,13 @@ Every second:
 - 1409 s: team0 heroes_alive: 5 vs 4
 - 1560 s: team0 walkers: 2 vs 1
 - 1592 s: team1 heroes_alive: 6 vs 5
-- 1629-1635 s: team0 mid_boss_claims: 1 vs 2; team0 last_mid_boss_claim_s: 1175 vs 1629
-- 1636 s: team0 mid_boss_claims: 1 vs 2; team0 last_mid_boss_claim_s: 1175 vs 1629; team1 mid_boss_claims: 1 vs 0; team1 last_mid_boss_claim_s: 1629 vs None
+- 1629-1636 s: team0 mid_boss_claims: 1 vs 2; team0 last_mid_boss_claim_s: 1175 vs 1629; team1 mid_boss_claims: 1 vs 0; team1 last_mid_boss_claim_s: 1629 vs None
 - 1727 s: team0 heroes_alive: 4 vs 2
 - 1728-1737 s: team0 heroes_alive: 5 vs 2
 - 1738-1741 s: team0 heroes_alive: 4 vs 1
 - 1742-1744 s: team0 heroes_alive: 3 vs 0
 - 1745-1747 s: team0 heroes_alive: 3 vs 2
-- 1748-1759 s: team0 heroes_alive: 4 vs 3
+- 1748-1758 s: team0 heroes_alive: 4 vs 3
 
 ## 157279879
 
@@ -77,16 +84,12 @@ Stats snapshots:
 Every second:
 - 944 s: team1 heroes_alive: 6 vs 5
 - 964 s: team0 heroes_alive: 2 vs 3
-- 972 s: team0 heroes_alive: 4 vs 5; team1 mid_boss_claims: 0 vs 1; team1 last_mid_boss_claim_s: None vs 972
-- 973-979 s: team1 mid_boss_claims: 0 vs 1; team1 last_mid_boss_claim_s: None vs 972
+- 972 s: team0 heroes_alive: 4 vs 5
 - 999 s: team0 heroes_alive: 4 vs 5
 - 1215 s: team1 heroes_alive: 5 vs 6
 - 1351 s: team1 heroes_alive: 4 vs 3
-- 1447-1449 s: team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 972 vs 1447
-- 1450 s: team0 heroes_alive: 4 vs 3; team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 972 vs 1447
-- 1451 s: team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 972 vs 1447
-- 1452 s: team0 heroes_alive: 3 vs 4; team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 972 vs 1447
-- 1453 s: team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 972 vs 1447
+- 1450 s: team0 heroes_alive: 4 vs 3
+- 1452 s: team0 heroes_alive: 3 vs 4
 - 1463 s: team0 heroes_alive: 3 vs 4
 
 ## 157278939
@@ -103,15 +106,13 @@ Every second:
 - 1029 s: team1 heroes_alive: 5 vs 6
 - 1097 s: team1 heroes_alive: 5 vs 6
 - 1098 s: team0 heroes_alive: 3 vs 2
-- 1127-1133 s: team1 mid_boss_claims: 0 vs 1; team1 last_mid_boss_claim_s: None vs 1127
 - 1218 s: team0 heroes_alive: 4 vs 6
 - 1236 s: team1 heroes_alive: 6 vs 5
 - 1305 s: team0 heroes_alive: 3 vs 4
 - 1328 s: team0 heroes_alive: 5 vs 4
 - 1444 s: team0 heroes_alive: 5 vs 6
 - 1465 s: team1 heroes_alive: 2 vs 1
-- 1576-1582 s: team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 1127 vs 1576
-- 1583-1584 s: team0 mid_boss_claims: 1 vs 0; team0 last_mid_boss_claim_s: 1576 vs None; team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 1127 vs 1576
+- 1576-1584 s: team0 mid_boss_claims: 1 vs 0; team0 last_mid_boss_claim_s: 1576 vs None; team1 mid_boss_claims: 1 vs 2; team1 last_mid_boss_claim_s: 1127 vs 1576
 - 1627 s: team1 heroes_alive: 0 vs 1
 - 1654 s: team0 patrons: 1 vs 0
 - 1661 s: team0 walkers: 3 vs 2
@@ -127,12 +128,13 @@ Every second:
 
 ## Known differences
 
-- Kills: at all 11 compared snapshots, the live team kills equal the other team's deaths in the
-  dump. The dump's per-player kills do not: they give some kills to the wrong team, up to 3 per
-  snapshot. The probability from live and dump state differs by at most 0.007 at these snapshots.
-- Mid Boss claim: the dump dates the claim at the kill, live knows it at the first Rejuvenator
-  pickup, about 7 s later, and moves it if the other team picks up the last one.
-- Late respawns: late in a game several heroes of one team can respawn at the same moment, 4 to
-  20 s before the death duration in the dump says. Live counts them alive from the respawn.
+- Kills: the live team kills are compared with the other team's deaths in the dump, which the dump
+  records per death. The dump's per-player kills do not always add up to those deaths.
+- Mid Boss claim: the dump gives the claim to the killing team, dated at the kill, and to the
+  other team if it picks up the last Rejuvenator. Live does the same, so a steal shows a few
+  seconds after the kill, at the other team's pickup.
+- Late respawns: late in a game the dead heroes of a team can respawn together, earlier than the
+  death duration in the dump says (seen 10 to 18 s after that team's Patron lost its first phase).
+  Live counts them alive from the respawn; training used the dump's duration.
 - One-second differences: the dump keeps whole seconds, so a death, respawn or building that falls
   close to a second boundary can land one second apart.

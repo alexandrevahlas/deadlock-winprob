@@ -1,5 +1,5 @@
 from deadlock_winprob.features import GameState, TeamState
-from deadlock_winprob.live_parity import TIMED_FIELDS, differences, metadata_players, runs
+from deadlock_winprob.live_parity import TIMED_FIELDS, deaths_by_team, differences, metadata_players, runs, with_timed_fields
 
 
 def metadata(**changes) -> dict:
@@ -62,3 +62,17 @@ def test_runs_join_consecutive_seconds_with_the_same_difference():
     mismatches = {10: ["a"], 11: ["a"], 12: ["b"], 20: ["a"]}
 
     assert runs(mismatches) == ["- 10-11 s: a", "- 12 s: b", "- 20 s: a"]
+
+
+def test_deaths_are_counted_by_the_team_that_died_up_to_t():
+    rows = metadata_players(metadata())
+
+    assert deaths_by_team(rows, 299) == {"Team0": 0, "Team1": 0}
+    assert deaths_by_team(rows, 300) == {"Team0": 0, "Team1": 1}
+
+
+def test_with_timed_fields_takes_only_buildings_mid_bosses_and_heroes_alive_from_the_dump():
+    live, official = state(kills=9, walkers=1, heroes_alive=6), state(kills=4, walkers=2, heroes_alive=5)
+    mixed = with_timed_fields(live, official).team0
+
+    assert (mixed.kills, mixed.walkers, mixed.heroes_alive) == (9, 2, 5)

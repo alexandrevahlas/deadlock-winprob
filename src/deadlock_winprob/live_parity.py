@@ -6,7 +6,7 @@ claims, kills and heroes alive must match exactly, and net worth within 1% per t
 The official state comes from the dump, or from /v1/matches/{id}/metadata saved as
 <metadata-dir>/<match_id>.json when the dump does not have the match yet.
 
-Usage: uv run python -m deadlock_winprob.live_parity recordings/157279687.jsonl.gz ... [--metadata-dir DIR] [--out docs/live-parity.md]
+Usage: uv run python -m deadlock_winprob.live_parity recordings/157279687.jsonl.gz ... [--metadata-dir DIR] [--model PATH] [--out docs/live-parity.md]
 """
 
 import argparse
@@ -18,12 +18,14 @@ from typing import Any
 import duckdb
 
 from deadlock_winprob import dump
-from deadlock_winprob.features import GameState, TeamState
+from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.live_events import read_recording
-from deadlock_winprob.live_state import Gap, timeline
+from deadlock_winprob.live_state import End, Gap, timeline
+from deadlock_winprob.model import Model, load
 from deadlock_winprob.training_data import PlayerRow, game_state_at
 
 NET_WORTH_TOLERANCE = 0.01
+P_DIFF_SHOWN = 0.02  # seconds whose probability moves more than this are counted in the report
 # ECitadelTeamObjective ids, named as in the dump's objectives.team_objective.
 OBJECTIVE_NAMES = {
     0: "Core",
@@ -103,31 +105,62 @@ def differences(live: GameState, official: GameState, fields: tuple[str, ...] = 
     return out
 
 
-def compare(recording: Path, players: list[PlayerRow]) -> dict[str, Any]:
+def deaths_by_team(players: list[PlayerRow], t_s: int) -> dict[str, int]:
+    """Deaths at or before t_s, by the team that died."""
+    out = {"Team0": 0, "Team1": 0}
+    for p in players:
+        out[p["team"]] += sum(1 for d in p["death_details.game_time_s"] if d <= t_s)
+    return out
+
+
+def with_timed_fields(live: GameState, official: GameState) -> GameState:
+    """The live state with the dump's buildings, Mid Bosses and heroes alive."""
+    teams = {
+        team: dataclasses.replace(getattr(live, team), **{f: getattr(getattr(official, team), f) for f in TIMED_FIELDS})
+        for team in ("team0", "team1")
+    }
+    return dataclasses.replace(live, **teams)
+
+
+def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str, Any]:
     live: dict[int, GameState] = {}
     gaps: list[Gap] = []
+    end = End()
     for item in timeline(read_recording(recording)):
         if isinstance(item, GameState):
             live[item.t_s] = item
-        else:
+        elif isinstance(item, Gap):
             gaps.append(item)
+        else:
+            end = item
     times = snapshot_times(players)
     covered = [t for t in times if t in live]
-    mismatches = {t: diff for t in covered if (diff := differences(live[t], game_state_at(players, t)))}
+    official = {t: game_state_at(players, t) for t in live}
+    mismatches = {t: diff for t in covered if (diff := differences(live[t], official[t]))}
+
+    def p_diff(a: GameState, b: GameState) -> float:
+        return model.predict(features(a)) - model.predict(features(b))
+
+    kills_equal_deaths = 0
+    for t in covered:
+        deaths = deaths_by_team(players, t)
+        kills_equal_deaths += (live[t].team0.kills, live[t].team1.kills) == (deaths["Team1"], deaths["Team0"])
     seconds = [t for t in sorted(live) if t < players[0]["duration_s"]]
-    timed = {
-        t: diff
-        for t in seconds
-        if (diff := differences(live[t], game_state_at(players, t), TIMED_FIELDS, net_worth=False))
-    }
+    timed = {t: diff for t in seconds if (diff := differences(live[t], official[t], TIMED_FIELDS, net_worth=False))}
+    timed_p = {t: p_diff(live[t], with_timed_fields(live[t], official[t])) for t in timed}
     return {
-        "seconds": len(seconds),
-        "timed_mismatches": timed,
         "live_seconds": (min(live), max(live)) if live else None,
         "snapshots": len(times),
         "covered": len(covered),
-        "gaps": gaps,
         "mismatches": mismatches,
+        "kills_equal_deaths": kills_equal_deaths,
+        "snapshot_p_diff": max((abs(p_diff(live[t], official[t])) for t in covered), default=0.0),
+        "seconds": len(seconds),
+        "timed_mismatches": timed,
+        "timed_p_diff": max((abs(d) for d in timed_p.values()), default=0.0),
+        "timed_p_seconds": sum(abs(d) > P_DIFF_SHOWN for d in timed_p.values()),
+        "gaps": gaps,
+        "winner": (end.winner, {"Team0": 0, "Team1": 1}[players[0]["winning_team"]]),
         "mid_boss": list(zip(players[0]["mid_boss.team_killed"], players[0]["mid_boss.team_claimed"], players[0]["mid_boss.destroyed_time_s"])),
     }
 
@@ -150,13 +183,14 @@ def runs(mismatches: dict[int, list[str]]) -> list[str]:
 KNOWN_DIFFERENCES = """\
 ## Known differences
 
-- Kills: at all 11 compared snapshots, the live team kills equal the other team's deaths in the
-  dump. The dump's per-player kills do not add up to those deaths: they differ by up to 3 per team
-  and snapshot. The probability from live and dump state differs by at most 0.007 at these snapshots.
-- Mid Boss claim: the dump dates the claim at the kill, live knows it at the first Rejuvenator
-  pickup, about 7 s later, and moves it if the other team picks up the last one.
-- Late respawns: late in a game several heroes of one team can respawn at the same moment, 4 to
-  20 s before the death duration in the dump says. Live counts them alive from the respawn.
+- Kills: the live team kills are compared with the other team's deaths in the dump, which the dump
+  records per death. The dump's per-player kills do not always add up to those deaths.
+- Mid Boss claim: the dump gives the claim to the killing team, dated at the kill, and to the
+  other team if it picks up the last Rejuvenator. Live does the same, so a steal shows a few
+  seconds after the kill, at the other team's pickup.
+- Late respawns: late in a game the dead heroes of a team can respawn together, earlier than the
+  death duration in the dump says (seen 10 to 18 s after that team's Patron lost its first phase).
+  Live counts them alive from the respawn; training used the dump's duration.
 - One-second differences: the dump keeps whole seconds, so a death, respawn or building that falls
   close to a second boundary can land one second apart.
 """
@@ -168,20 +202,33 @@ def report(results: dict[int, dict[str, Any]]) -> str:
         "",
         "GameState replayed from each recording, compared with `game_state_at` built from the dump at every",
         "stats snapshot the recording covers. Objective counts, Mid Boss kills and claims, kills and heroes",
-        f"alive must match exactly; net worth within {NET_WORTH_TOLERANCE:.0%} per team.",
+        f"alive must match exactly; net worth within {NET_WORTH_TOLERANCE:.0%} per team. The probability difference",
+        "at a snapshot is between the live and the dump state, with the picked model.",
         "",
-        "Buildings, Mid Bosses and deaths have event times in the dump, so they are also compared at every",
-        "second the recording covers before the end of the match.",
-        "",
-        "| match | live seconds | snapshots covered | snapshots with a mismatch | seconds compared | seconds with a mismatch | gaps |",
-        "|---|---|---|---|---|---|---|",
+        "| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | max probability difference |",
+        "|---|---|---|---|---|---|",
     ]
     for match_id, r in results.items():
         seconds = f"{r['live_seconds'][0]}-{r['live_seconds'][1]}" if r["live_seconds"] else "none"
-        gaps = ", ".join(f"{g.from_s}-{g.to_s}" for g in r["gaps"]) or "none"
         lines.append(
             f"| {match_id} | {seconds} | {r['covered']} of {r['snapshots']} | {len(r['mismatches'])} "
-            f"| {r['seconds']} | {len(r['timed_mismatches'])} | {gaps} |"
+            f"| {r['kills_equal_deaths']} of {r['covered']} | {r['snapshot_p_diff']:.4f} |"
+        )
+    lines += [
+        "",
+        "Buildings, Mid Bosses and heroes alive have event times in the dump, so they are also compared at",
+        "every second the recording covers before the end of the match. The probability difference there",
+        "is between the live state and the same state with the dump's values for these fields.",
+        "",
+        f"| match | seconds compared | with a mismatch | max probability difference | seconds above {P_DIFF_SHOWN} | gaps | winner live / dump |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for match_id, r in results.items():
+        gaps = ", ".join(f"{g.from_s}-{g.to_s}" for g in r["gaps"]) or "none"
+        live_winner, dump_winner = r["winner"]
+        lines.append(
+            f"| {match_id} | {r['seconds']} | {len(r['timed_mismatches'])} | {r['timed_p_diff']:.4f} "
+            f"| {r['timed_p_seconds']} | {gaps} | {'none' if live_winner is None else f'Team{live_winner}'} / Team{dump_winner} |"
         )
     for match_id, r in results.items():
         lines += ["", f"## {match_id}", "", f"Mid Bosses in the dump (killed, claimed, second): {r['mid_boss']}", ""]
@@ -197,11 +244,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Compare replayed recordings with the dump.")
     parser.add_argument("recordings", type=Path, nargs="+", help="recordings/<match_id>.jsonl.gz")
     parser.add_argument("--metadata-dir", type=Path, help="saved metadata responses, used before the dump")
+    parser.add_argument("--model", type=Path, default=Path("models/model.json"))
     parser.add_argument("--out", type=Path, default=Path("docs/live-parity.md"))
     args = parser.parse_args()
-    manifest = dump.fetch_json(dump.MANIFEST_URL)
+    model = load(args.model)
+    manifest: dict[str, Any] | None = None
     con = duckdb.connect()
-    con.execute("INSTALL httpfs; LOAD httpfs;")
     results = {}
     for recording in args.recordings:
         match_id = int(recording.name.split(".")[0])
@@ -209,11 +257,14 @@ def main() -> None:
         if saved and saved.exists():
             players = metadata_players(json.loads(saved.read_text())["match_info"])
         else:
+            if manifest is None:  # only needed for a match without saved metadata
+                manifest = dump.fetch_json(dump.MANIFEST_URL)
+                con.execute("INSTALL httpfs; LOAD httpfs;")
             players = dump_players(con, manifest, match_id)
         if len(players) != 12:
             print(f"{match_id}: {len(players)} player rows in the dump, skipped")
             continue
-        results[match_id] = compare(recording, players)
+        results[match_id] = compare(recording, players, model)
     args.out.write_text(report(results))
     print(args.out.read_text())
 
