@@ -66,9 +66,17 @@ index ce67372..8247d78 100644
          /// Entity index of the player that picked up the soul bag.
          pickup_player: Option<i32>,
 diff --git a/live-events/src/demo_parser/visitor.rs b/live-events/src/demo_parser/visitor.rs
-index d7ca060..d4715fc 100644
+index d7ca060..dd0058a 100644
 --- a/live-events/src/demo_parser/visitor.rs
 +++ b/live-events/src/demo_parser/visitor.rs
+@@ -1,6 +1,6 @@
+ use core::ops::Range;
+ use core::time::Duration;
+-use std::collections::HashSet;
++use std::collections::{HashMap, HashSet};
+ 
+ use axum::response::sse::Event;
+ use haste::demostream::CmdHeader;
 @@ -13,7 +13,7 @@ use tokio::sync::mpsc::Sender;
  use tracing::debug;
  use valveprotos::common::{CMsgPlayerInfo, EDemoCommands};
@@ -78,7 +86,131 @@ index d7ca060..d4715fc 100644
      CCitadelUserMsgHeroKilled, CCitadelUserMsgHeroReleaseVote, CCitadelUserMsgHudGameAnnouncement,
      CCitadelUserMsgItemAcquired, CCitadelUserMsgMusicQueue, CCitadelUserMsgPlayerTyping,
      CCitadelUserMsgSoulBagPickup, CMsgCitadelCombatLogEntry, CitadelMusicMsgType,
-@@ -324,6 +324,17 @@ impl SendingVisitor {
+@@ -28,6 +28,54 @@ use crate::demo_parser::entity_events::{
+ use crate::demo_parser::error::DemoParseError;
+ use crate::demo_parser::hashes::{OWNER_ENTITY_HASH, TEAM_HASH};
+ use crate::demo_parser::types::{Delta, DemoEvent, DemoEventPayload};
++
++/// An event held back by [`SecondBuffer`], with its entity when it is an entity update.
++type HeldEvent = (Option<(EntityType, i32)>, Event);
++
++/// Holds a replay's events a second of game time at a time and keeps only each entity's last
++/// update of the second. A replay sends every entity every tick, and an update carries the
++/// entity's whole state, so the state at the end of each second is unchanged.
++#[derive(Default)]
++pub(crate) struct SecondBuffer {
++    second: Option<i64>,
++    held: Vec<HeldEvent>,
++    tick: Vec<HeldEvent>,
++}
++
++impl SecondBuffer {
++    /// Ends a tick of the given second. Returns the events of the previous second, thinned,
++    /// once a tick of a new second ends.
++    fn end_tick(&mut self, second: i64) -> Vec<Event> {
++        let mut out = Vec::new();
++        if self.second != Some(second) {
++            out = thin(core::mem::take(&mut self.held));
++            self.second = Some(second);
++        }
++        self.held.append(&mut self.tick);
++        out
++    }
++
++    /// Every event still held, thinned.
++    pub(crate) fn finish(&mut self) -> Vec<Event> {
++        self.held.append(&mut self.tick);
++        thin(core::mem::take(&mut self.held))
++    }
++}
++
++fn thin(events: Vec<HeldEvent>) -> Vec<Event> {
++    let mut last: HashMap<(EntityType, i32), usize> = HashMap::new();
++    for (i, (key, _)) in events.iter().enumerate() {
++        if let Some(key) = key {
++            last.insert(*key, i);
++        }
++    }
++    events
++        .into_iter()
++        .enumerate()
++        .filter(|(i, (key, _))| key.is_none_or(|key| last.get(&key) == Some(i)))
++        .map(|(_, (_, event))| event)
++        .collect()
++}
+ use crate::demo_parser::utils::{get_entity_handle_index, handle_to_entity_index};
+ 
+ /// How long the parser waits for a client to make room in its event buffer before giving
+@@ -49,6 +97,8 @@ pub(crate) struct SendingVisitor {
+     broker: BrokerStock,
+     /// Item entities already reported as corrupted.
+     corrupted_items: HashSet<i32>,
++    /// Set for a replay file: events go out a second at a time, see [`SecondBuffer`].
++    second_buffer: Option<SecondBuffer>,
+ }
+ 
+ impl SendingVisitor {
+@@ -68,8 +118,21 @@ impl SendingVisitor {
+             banned_heroes: None,
+             broker: BrokerStock::default(),
+             corrupted_items: HashSet::new(),
++            second_buffer: None,
+         }
+     }
++
++    /// For a replay file: hold events a second at a time and send only each entity's last
++    /// update of a second.
++    pub(crate) fn per_second(mut self) -> Self {
++        self.second_buffer = Some(SecondBuffer::default());
++        self
++    }
++
++    /// Events still held when the replay ends.
++    pub(crate) fn finish(&mut self) -> Vec<Event> {
++        self.second_buffer.as_mut().map(SecondBuffer::finish).unwrap_or_default()
++    }
+ }
+ 
+ impl AsyncVisitor for SendingVisitor {
+@@ -258,12 +321,36 @@ impl SendingVisitor {
+     }
+ 
+     fn send(&mut self, ctx: &Context, event: DemoEventPayload) -> Result<(), DemoParseError> {
++        let key = match &event {
++            DemoEventPayload::EntityUpdate {
++                delta: Delta::Update,
++                entity_index,
++                entity_type,
++                ..
++            } => Some((*entity_type, *entity_index)),
++            _ => None,
++        };
++        let is_tick_end = matches!(event, DemoEventPayload::TickEnd);
+         let demo_event = DemoEvent {
+             tick: ctx.tick(),
+             game_time: self.game_time,
+             event,
+         };
+-        self.outbox.push(demo_event.try_into()?);
++        let event: Event = demo_event.try_into()?;
++        let Some(buffer) = self.second_buffer.as_mut() else {
++            self.outbox.push(event);
++            return Ok(());
++        };
++        buffer.tick.push((key, event));
++        if is_tick_end {
++            // A replay starts at the game start, so its game time is the tick time; the
++            // broadcast formula above subtracts the game start time.
++            let replay_time =
++                f64::from(self.game_time) + f64::from(self.rules.game_start_time.unwrap_or_default());
++            #[expect(clippy::cast_possible_truncation, reason = "game seconds are small")]
++            let second = replay_time.floor() as i64;
++            self.outbox.extend(buffer.end_tick(second));
++        }
+         Ok(())
+     }
+ 
+@@ -324,6 +411,17 @@ impl SendingVisitor {
              let title = msg.title_locstring.as_deref().unwrap_or_default();
              let levels = self.broker.on_announcement(ctx.tick(), title);
              self.emit_broker_stock(ctx, levels)?;
@@ -96,7 +228,7 @@ index d7ca060..d4715fc 100644
          }
  
          if let Some(event) = self.decode_user_message(packet_type, data) {
-@@ -345,6 +356,36 @@ impl SendingVisitor {
+@@ -345,6 +443,36 @@ impl SendingVisitor {
                      killfeed_gold: msg.killfeed_gold,
                  })
              }
@@ -134,7 +266,7 @@ index d7ca060..d4715fc 100644
                  let msg = CCitadelUserMsgItemAcquired::decode(data).ok()?;
                  Some(DemoEventPayload::ItemAcquired {
 diff --git a/live-events/src/events.rs b/live-events/src/events.rs
-index 58293a2..04933da 100644
+index 58293a2..d3317e3 100644
 --- a/live-events/src/events.rs
 +++ b/live-events/src/events.rs
 @@ -10,6 +10,7 @@ use bytes::Bytes;
@@ -156,7 +288,7 @@ index 58293a2..04933da 100644
                  "chat_message",
                  "banned_heroes",
                  "soul_bag_pickup",
-@@ -218,3 +223,90 @@ pub(super) async fn events_by_broadcast_url(
+@@ -218,3 +223,97 @@ pub(super) async fn events_by_broadcast_url(
      utils::wait_for_live_demo(&state.http_client, &query.broadcast_url).await?;
      events_response(state.http_client.clone(), query.broadcast_url, query.query).await
  }
@@ -182,8 +314,9 @@ index 58293a2..04933da 100644
 +}
 +
 +/// Parses a whole replay file and streams its events like a live broadcast, as fast as the
-+/// client reads them. A replay starts at the game start, so its `game_time` is early by the
-+/// game rules' `game_start_time`; the client corrects it.
++/// client reads them, with each entity's updates thinned to its last one in each second (see
++/// `SecondBuffer`). A replay starts at the game start, so its `game_time` is early by the game
++/// rules' `game_start_time`; the client corrects it.
 +async fn replay_event_stream(
 +    data: Vec<u8>,
 +    query: DemoEventsQuery,
@@ -194,13 +327,19 @@ index 58293a2..04933da 100644
 +        sender.clone(),
 +        query.subscribed_chat_messages.unwrap_or_default(),
 +        query.subscribed_entities,
-+    );
++    )
++    .per_second();
 +    let mut parser = AsyncStreamingParser::from_stream_with_visitor(demo_file, visitor)?;
 +    tokio::spawn(async move {
 +        let result = parser.run_to_end().await;
-+        drop(parser);
++        let held = parser.into_visitor().finish();
 +        if sender.is_closed() {
 +            return;
++        }
++        for event in held {
++            if sender.send_timeout(event, FINAL_EVENT_TIMEOUT).await.is_err() {
++                return;
++            }
 +        }
 +        let event = match result {
 +            Ok(()) => Event::default().event("end").data("end"),
