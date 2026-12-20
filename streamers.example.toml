@@ -1,0 +1,7 @@
+# Copy to streamers.toml (not committed) and fill in. `steam` takes an account id, a SteamID64 or a
+# profile URL. Then `winprob find --player <name>` and `winprob watch --player <name>` work by name.
+
+[[streamer]]
+name = "example"
+twitch = "https://www.twitch.tv/example"
+steam = "https://steamcommunity.com/profiles/76561197960287930"

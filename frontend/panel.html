@@ -18,6 +18,25 @@
 </section>
 
 <section>
+    <h2>Test notes</h2>
+    <div class="row">
+        <div class="big" id="feed-clock">0:00</div>
+        <label>stream clock <input type="text" id="stream-clock" placeholder="12:34"></label>
+        <button id="sync">sync</button>
+        <span class="status" id="sync-result"></span>
+    </div>
+    <div class="row" style="margin-top: 8px">
+        <button class="note" data-kind="card right">card right</button>
+        <button class="note" data-kind="card wrong">card wrong</button>
+        <button class="note" data-kind="missed swing">missed swing</button>
+        <button class="note" data-kind="% looks off">% looks off</button>
+        <input type="text" id="note-text" placeholder="note">
+        <button id="save-note">save note</button>
+        <span class="status" id="note-saved"></span>
+    </div>
+</section>
+
+<section>
     <h2>Rejuvenator buff</h2>
     <div id="rejuv" class="status">no Mid Boss yet</div>
 </section>
@@ -161,6 +180,22 @@ function renderTimeline() {
     }
 }
 
+for (const button of document.querySelectorAll("button.note")) {
+    button.onclick = () => send("note", {kind: button.dataset.kind, text: document.getElementById("note-text").value});
+}
+document.getElementById("save-note").onclick = () => {
+    send("note", {kind: "text", text: document.getElementById("note-text").value});
+    document.getElementById("note-text").value = "";
+};
+document.getElementById("sync").onclick = () => send("sync", document.getElementById("stream-clock").value);
+
+function renderSync(message) {
+    const s = Math.round(message.offset_s);
+    document.getElementById("sync-result").textContent = s >= 0
+        ? "feed is " + s + " s behind stream"
+        : "feed is " + (-s) + " s ahead of stream: set the delay to " + Math.round(message.suggested_delay_s) + " s";
+}
+
 function renderSettings() {
     for (const input of document.querySelectorAll("input[name=mode]")) input.checked = input.value === settings.mode;
     for (const input of document.querySelectorAll("input[name=display]")) input.checked = input.value === settings.display;
@@ -193,7 +228,12 @@ function connect() {
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
         if (message.type === "settings") { settings = message; renderSettings(); }
-        else if (message.type === "tick") { ticks.push(message); renderProb(); renderRejuv(); drawCurve(); }
+        else if (message.type === "tick") {
+            ticks.push(message); renderProb(); renderRejuv(); drawCurve();
+            document.getElementById("feed-clock").textContent = clock(message.t_s);
+        }
+        else if (message.type === "sync") renderSync(message);
+        else if (message.type === "note") document.getElementById("note-saved").textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
         else if (message.type === "event") { events.push(message); renderTimeline(); }
         else if (message.type === "swing") { swings.push(message); renderSwings(); drawCurve(); }

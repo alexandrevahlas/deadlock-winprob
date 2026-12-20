@@ -3,7 +3,8 @@
 It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
 - ws://localhost:PORT/panel: every message at once, plus the settings and the cards waiting in
-  manual mode; the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv);
+  manual mode; the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
+  note, sync);
 - ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay.
 """
 
@@ -14,7 +15,7 @@ import math
 import threading
 import urllib.error
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -34,11 +35,29 @@ PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.c
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 RELEASE_EVERY_S = 0.1
 MAX_DELAY_S = 600
+NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
+
+
+def sync_offset(stream_clock_s: float, feed_clock_s: float) -> dict[str, float]:
+    """How far our feed is behind the stream, from the game clock read on stream and ours at the same
+    moment. A feed ahead of the stream (negative offset) needs that much overlay delay."""
+    offset = stream_clock_s - feed_clock_s
+    return {"offset_s": offset, "suggested_delay_s": max(0.0, -offset)}
+
+
+def parse_clock(text: str) -> float:
+    """A game clock as typed: "12:34" or seconds."""
+    minutes, _, seconds = str(text).strip().rpartition(":")
+    return (int(minutes) * 60 if minutes else 0) + float(seconds)
 
 
 class StreamServer:
-    def __init__(self, settings: StreamSettings) -> None:
+    def __init__(self, settings: StreamSettings, notes: Path | None = None, wall_clock: Callable[[], float] = time.time) -> None:
         self.settings = settings
+        self.notes = notes
+        self.wall_clock = wall_clock
+        self.last_tick: dict[str, Any] | None = None
+        self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
         self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
@@ -52,6 +71,10 @@ class StreamServer:
     def publish(self, message: dict[str, Any]) -> None:
         """A new message from the pipeline: to the panels now, to the overlays through the gate and the delay."""
         self.history.append(message)
+        if message["type"] == "tick":
+            self.last_tick = message
+        elif message["type"] == "swing":
+            self.last_card = message
         broadcast(self.panels, encode(message))
         for passed in self.gate.offer(message):
             self.delay.push(passed, time.monotonic())
@@ -101,6 +124,31 @@ class StreamServer:
         elif cmd == "overlay_rejuv":
             self.settings.overlay_rejuv = bool(value)
             self.send_settings()
+        elif cmd == "note" and isinstance(value, dict) and value.get("kind") in NOTE_KINDS:
+            self.save_note(value["kind"], str(value.get("text", ""))[:500])
+        elif cmd == "sync" and self.last_tick is not None:
+            result = sync_offset(parse_clock(value), self.last_tick["t_s"])
+            broadcast(self.panels, encode({"type": "sync", **result}))
+            self.save_note("sync", f"feed {result['offset_s']:+.0f} s behind stream", **result)
+
+    def save_note(self, kind: str, text: str, **extra: float) -> None:
+        """Append a note with game time, wall time, the current % and the last card; flushed at once."""
+        if self.notes is None:
+            return
+        tick, card = self.last_tick or {}, self.last_card or {}
+        note = {
+            "kind": kind,
+            "text": text,
+            "game_s": tick.get("t_s"),
+            "wall_time": round(self.wall_clock(), 3),
+            "p_team0": tick.get("p_team0"),
+            "last_card": {"id": card["id"], "lines": card["card"]["lines"]} if card else None,
+            **extra,
+        }
+        self.notes.parent.mkdir(parents=True, exist_ok=True)
+        with self.notes.open("a") as f:
+            f.write(encode(note) + "\n")
+        broadcast(self.panels, encode({"type": "note", **note}))
 
     async def release_loop(self) -> None:
         while True:
@@ -149,14 +197,19 @@ def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable
     """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
     fails, the panel and overlay get an end message with the error instead of a frozen number."""
     try:
-        for message in pipeline(events, model, config, server.names):
-            loop.call_soon_threadsafe(server.publish, message)
-    except (GaveUp, urllib.error.URLError, OSError) as error:
-        loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
+        try:
+            for message in pipeline(events, model, config, server.names):
+                loop.call_soon_threadsafe(server.publish, message)
+        except (GaveUp, urllib.error.URLError, OSError) as error:
+            loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
+    except RuntimeError:
+        return  # the event loop closed: the server is stopping
 
 
-async def serve_match(events: Iterable[RawEvent], model: Model, config: SwingConfig, settings: StreamSettings, port: int) -> None:
-    server = StreamServer(settings)
+async def serve_match(
+    events: Iterable[RawEvent], model: Model, config: SwingConfig, settings: StreamSettings, port: int, notes: Path | None = None
+) -> None:
+    server = StreamServer(settings, notes)
     loop = asyncio.get_running_loop()
     async with serve(server.handler, "localhost", port, process_request=static_page):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
