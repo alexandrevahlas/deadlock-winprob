@@ -47,6 +47,13 @@ def sync_offset(stream_clock_s: float, feed_clock_s: float) -> dict[str, float]:
     return {"offset_s": offset, "suggested_delay_s": max(0.0, -offset)}
 
 
+def describe_offset(offset_s: float) -> str:
+    """The sync result in words: offset_s is the stream clock minus our feed's clock."""
+    if offset_s >= 0:
+        return f"feed {offset_s:.0f} s behind the stream"
+    return f"feed {-offset_s:.0f} s ahead of the stream: overlay delay {-offset_s:.0f} s"
+
+
 def parse_clock(text: str) -> float:
     """A game clock as typed: "12:34" or seconds."""
     minutes, _, seconds = str(text).strip().rpartition(":")
@@ -131,7 +138,7 @@ class StreamServer:
         elif cmd == "sync" and self.last_tick is not None:
             result = sync_offset(parse_clock(value), self.last_tick["t_s"])
             broadcast(self.panels, encode({"type": "sync", **result}))
-            self.save_note("sync", f"feed {result['offset_s']:+.0f} s behind stream", **result)
+            self.save_note("sync", describe_offset(result["offset_s"]), **result)
 
     def save_note(self, kind: str, text: str, **extra: float) -> None:
         """Append a note with game time, wall time, the current % and the last card; flushed at once."""

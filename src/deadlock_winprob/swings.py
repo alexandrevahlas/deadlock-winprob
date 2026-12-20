@@ -15,7 +15,7 @@ A slow drift with no fight is never a swing.
 """
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -67,7 +67,7 @@ class Swing:
     before: float  # P(Team0 wins) at the baseline
     after: float  # P(Team0 wins) at end_s
     on_air: bool
-    held: str | None = None  # why it stays off the overlay: "early" or "cooldown"
+    held: str | None = None  # why it stays off the overlay: "early", "cooldown" or "in Rejuv push"
     trigger: str | None = None  # the building kind or "Mid Boss" that fired it; None at a fight's end
     team: int | None = None  # the team that took the trigger
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
@@ -139,6 +139,8 @@ class SwingDetector:
         if self.fight is not None:
             out += self.fight_swings(previous, row)
         if swing := self.push_swing(row):
+            # The recap covers the fight that just ended: that fight's card stays on the panel.
+            out = [replace(s, on_air=False, held="in Rejuv push") if s.trigger is None and s.on_air else s for s in out]
             out.append(swing)
         if swing := self.lanes_swing(row):
             out.append(swing)

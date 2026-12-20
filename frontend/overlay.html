@@ -90,12 +90,28 @@ function buildCard(message) {
     card.replaceChildren(...parts);
 }
 
+// Cards that arrive together are shown one after the other, each for card_s seconds.
+const queue = [];
+
 function showCard(message) {
     if (settings.display !== "cards") return;
+    queue.push(message);
+    if (hideTimer === null) showNext();
+}
+
+function showNext() {
+    const message = queue.shift();
+    if (message === undefined || settings.display !== "cards") {
+        hideTimer = null;
+        queue.length = 0;
+        return;
+    }
     buildCard(message);
     card.className = "card shown";
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { card.className = "card"; }, settings.card_s * 1000);
+    hideTimer = setTimeout(() => {
+        card.className = "card";
+        hideTimer = setTimeout(showNext, 400);  // let the fade out finish
+    }, settings.card_s * 1000);
 }
 
 function clock(seconds) {

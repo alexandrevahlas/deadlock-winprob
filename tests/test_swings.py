@@ -311,3 +311,16 @@ def test_a_stream_joined_after_the_lanes_ended_has_no_end_of_lanes_card():
     swings = detect_swings(rows(steps((0, 0.55)), changes={700: {"guardians_0": 3}}, start=700, stop=830), CONFIG)
 
     assert lanes(swings) == []
+
+
+def test_the_fight_that_ends_a_rejuv_push_stays_off_air_and_the_recap_goes_out():
+    p = steps((0, 0.50), (200, 0.62), (380, 0.75))
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(p, events=(378, 380), changes=changes, mid_bosses=info, stop=450), CONFIG)
+
+    assert [(s.end_s, s.trigger, s.on_air, s.held) for s in swings if s.end_s == 400] == [
+        (400, None, False, "in Rejuv push"),
+        (400, "Rejuv push", True, None),
+    ]

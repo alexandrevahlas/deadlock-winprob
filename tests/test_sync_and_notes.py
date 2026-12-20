@@ -5,7 +5,7 @@ import json
 import pytest
 
 from deadlock_winprob.delivery import StreamSettings
-from deadlock_winprob.stream_server import StreamServer, parse_clock, sync_offset
+from deadlock_winprob.stream_server import StreamServer, describe_offset, parse_clock, sync_offset
 
 
 def test_a_feed_behind_the_stream_gives_a_positive_offset_and_no_delay():
@@ -60,3 +60,8 @@ def test_notes_survive_a_restart_and_a_sync_is_noted(tmp_path):
     saved = read(notes)
     assert [n["kind"] for n in saved] == ["card right", "sync"]
     assert saved[1]["offset_s"] == 54 and saved[1]["wall_time"] == 2000.0
+
+
+def test_the_offset_is_told_in_words_with_its_sign():
+    assert describe_offset(54) == "feed 54 s behind the stream"
+    assert describe_offset(-17) == "feed 17 s ahead of the stream: overlay delay 17 s"

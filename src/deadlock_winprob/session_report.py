@@ -13,6 +13,7 @@ from deadlock_winprob.find_match import fetch
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import metadata_players
 from deadlock_winprob.model import Model
+from deadlock_winprob.stream_server import describe_offset
 from deadlock_winprob.swings import SwingConfig
 from deadlock_winprob.swings_report import cause_matches, clock, fight_facts
 
@@ -47,7 +48,7 @@ def report(match_id: int, recording: Path, notes: Path, model: Model, config: Sw
         lines.append(f"Official winner: {DEFAULT_NAMES[info['winning_team']]}, duration {clock(info['duration_s'])}.")
     else:
         lines.append("Official result: not out yet; run the report again later.")
-    lines.append(f"Stream offset: feed {syncs[-1]['offset_s']:+.0f} s behind the stream (last sync)." if syncs else "Stream offset: not measured.")
+    lines.append(f"Stream offset (last sync): {describe_offset(syncs[-1]['offset_s'])}." if syncs else "Stream offset: not measured.")
     lines += ["", "## Cards", "", "| at | card | on air | causes | matches the match data |", "|---|---|---|---|---|"]
     for s in swings:
         card = s["card"]
