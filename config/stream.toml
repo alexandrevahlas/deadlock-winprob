@@ -27,5 +27,6 @@ team_names = ["Amber", "Sapphire"]
 team_logos = ["", ""]
 
 # An icon for a card header, as a file name in frontend/assets/, for example
-# "Walker down" = "walker.png". A header without one shows no icon.
+# "Walker Down" = "walker.png" ("Mid Boss Down", "Shrine Down", "End of Lanes", "Rejuvenator Buff",
+# ...). A header without one shows no icon.
 [icons]

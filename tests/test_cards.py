@@ -170,7 +170,7 @@ def test_a_walker_card_has_its_header_and_what_each_team_did_since_the_fight_beg
 
     card = make_card(MODEL, before, after, start_s=1301, names=NAMES, trigger="Walker")
 
-    assert card["header"] == "Walker down"
+    assert card["header"] == "Walker Down"
     assert card["stats"] == [
         {"label": "Kills", "values": [0, 4], "text": ["0", "4"]},
         {"label": "Souls gained", "values": [7500, 13500], "text": ["+7.5k", "+13.5k"]},
@@ -183,7 +183,7 @@ def test_the_end_of_lanes_card_shows_totals():
 
     card = make_card(MODEL, before, after, start_s=186, names=NAMES, trigger="End of lanes")
 
-    assert card["header"] == "End of lanes"
+    assert card["header"] == "End of Lanes"
     assert card["stats"] == [
         {"label": "Souls", "values": [57_653, 50_255], "text": ["57.7k", "50.3k"]},
         {"label": "Kills", "values": [10, 7], "text": ["10", "7"]},
@@ -195,9 +195,9 @@ def test_a_rejuv_push_counts_the_buildings_each_team_took():
     before = with_totals(row(even_state(2143)), [258_000, 257_600], [37, 43])
     after = with_totals(row(with_change(even_state(2324), barrack_bosses_1=1, shrines_1=2)), [273_500, 297_400], [37, 45])
 
-    card = make_card(MODEL, before, after, start_s=2144, names=NAMES, trigger="Rejuv push")
+    card = make_card(MODEL, before, after, start_s=2144, names=NAMES, trigger="Rejuv push", owner=1)
 
-    assert card["header"] == "Rejuv push"
+    assert (card["header"], card["header_team"]) == ("Rejuvenator Buff", 1)
     assert card["stats"][-1] == {"label": "Buildings", "values": [0, 3], "text": ["0", "3"]}
 
 
@@ -206,7 +206,7 @@ def test_a_mid_boss_card_has_the_rejuv_split_as_a_stat_not_in_its_header():
 
     card = make_card(MODEL, before, after, start_s=1191, names=NAMES, trigger="Mid Boss")
 
-    assert card["header"] == "Mid Boss stolen"
+    assert card["header"] == "Mid Boss Stolen"
     assert card["stats"][-1] == {"label": "Rejuvs", "values": [1, 2], "text": ["1", "2"]}
 
 

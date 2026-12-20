@@ -41,6 +41,10 @@ body.overlay {
 .card .head { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; padding: 8px 12px; border-bottom: 2px solid var(--rim); }
 .card .icon { width: 34px; height: 34px; object-fit: contain; }
 .card .title { text-align: center; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+.card .title { white-space: nowrap; }
+.card .title.long { font-size: 18px; letter-spacing: 1.5px; }
+.card .title .t0 { color: var(--team0); }
+.card .title .t1 { color: var(--team1); }
 .card .clock { text-align: right; color: var(--card-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
 .card .teams { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 16px 6px; }
 .card .side { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; }

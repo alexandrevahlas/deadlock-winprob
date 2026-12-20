@@ -97,7 +97,7 @@ def pipeline(
             yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
         last_mid_boss = mid_boss
         for swing in detector.feed(row):
-            card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows)
+            card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
             yield {
                 "type": "swing",
                 "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
