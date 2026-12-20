@@ -9,7 +9,7 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   1 health, or show some health at the base, before the respawn. A pawn first seen at health 0
   died before the stream was joined; its death time is unknown, so its respawn wait counts as 0.
 - Each player's hero and net worth come from its player_controller, and a dead hero's death time
-  from hero_killed (the second of the event), matched to the player by hero id.
+  from hero_killed (the second of the event), matched to the player through the pawn's controller.
 - A building is destroyed at its first health 0 (health 1 for the Patron, whose first phase ends
   there) or when its entity is deleted. One that is missing from the stream counts as destroyed,
   which covers a stream joined late.
@@ -233,9 +233,24 @@ class Tracker:
         self.mid_boss_claims[team] += 1
         self.last_claim_s[team] = max(boss.killed_s, self.last_claim_s.get(team, boss.killed_s))
 
+    def _controller_of(self, pawn: int, controllers: dict[int, dict[str, Any]]) -> int | None:
+        """The controller of a pawn: the pawn's controller field, else the only controller with its hero.
+
+        The pawn's controller field is the reliable link; a controller's pawn field can point
+        elsewhere (157312094). Private lobbies can have the same hero twice on a team.
+        """
+        controller = self.entities[pawn].get("controller")
+        if controller in controllers:
+            return controller
+        same_hero = [i for i, e in controllers.items() if e.get("hero_id") == self.entities[pawn].get("hero_id")]
+        return same_hero[0] if len(same_hero) == 1 else None
+
     def team_state(self, team: int) -> TeamState:
         other = TEAM1 if team == TEAM0 else TEAM0
-        players = [e for i, e in self.entities.items() if self.entity_types[i] == "player_controller" and e.get("team") == team]
+        controllers = {
+            i: e for i, e in self.entities.items() if self.entity_types[i] == "player_controller" and e.get("team") == team
+        }
+        players = list(controllers.values())
         pawns = [i for i, e in self.entities.items() if self.entity_types[i] == "player_pawn" and e.get("team") == team]
         buildings: dict[str, int] = {}
         for entity_type, (feature, count, _) in BUILDINGS.items():
@@ -250,11 +265,12 @@ class Tracker:
             for (owner, _), kills in self.base_guardian_kills.items()
             if owner == other and kills >= BASE_GUARDIANS_PER_LANE
         )
-        # A controller's pawn field does not always hold its pawn's entity index (157312094), so
-        # deaths are matched to players by hero: each hero is played once per match.
-        died_s = {
-            self.entities[i].get("hero_id"): self.died_s[i] for i in pawns if i in self.dead and i in self.died_s
-        }
+        died_s = {}  # controller index -> second of its hero's current death
+        for i in pawns:
+            if i in self.dead and i in self.died_s:
+                controller = self._controller_of(i, controllers)
+                if controller is not None:
+                    died_s[controller] = self.died_s[i]
         return TeamState(
             net_worth=sum(p.get("net_worth", 0) for p in players),
             kills=sum(p.get("kills", 0) for p in players),
@@ -264,8 +280,8 @@ class Tracker:
             last_mid_boss_claim_s=self.last_claim_s.get(team),
             mid_boss_kills=self.mid_boss_kills[team],
             players=tuple(
-                PlayerState(hero_id=p.get("hero_id", NO_HERO), net_worth=p.get("net_worth", 0), died_s=died_s.get(p.get("hero_id")))
-                for p in players
+                PlayerState(hero_id=p.get("hero_id", NO_HERO), net_worth=p.get("net_worth", 0), died_s=died_s.get(i))
+                for i, p in controllers.items()
             ),
             **buildings,
         )

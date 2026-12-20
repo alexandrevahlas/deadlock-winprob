@@ -161,3 +161,21 @@ def test_live_fills_heroes_and_the_death_time_of_dead_heroes():
     # Died in second 30, before 5 min: expected back at 38, as training would say for a death at 30.
     assert at_32["respawn_wait_s_0"] == expected_respawn_s(30) - 32 == 6
     assert features(states[36])["respawn_wait_s_0"] == 0  # back early: no wait once alive
+
+
+def test_live_charges_a_death_to_one_player_when_a_hero_is_played_twice():
+    # Private lobbies can field the same hero twice. Controllers 1 and 2 both play hero 5; only
+    # pawn 101 (controller 1) dies, so only one wait counts.
+    def owned_pawn(game_time: float, index: int, health: int) -> object:
+        return entity("player_pawn", "update", game_time, index, team=2, hero_id=5, health=health, max_health=800, controller=index - 100)
+
+    changes = {
+        0.25: [
+            entity("player_controller", "update", 0.25, i, team=2, hero_id=5, kills=0, net_worth=1000) for i in (1, 2)
+        ]
+        + [owned_pawn(0.25, 101, 800), owned_pawn(0.25, 102, 800)],
+        30.5: [owned_pawn(30.5, 101, 0), hero_killed(30.5, victim=101, attacker=107, victim_team=2)],
+    }
+    states = {s.t_s: s for s in timeline(stream(changes)) if isinstance(s, GameState)}
+
+    assert features(states[32])["respawn_wait_s_0"] == expected_respawn_s(30) - 32
