@@ -23,7 +23,7 @@ def test_written_parquet_keeps_every_feature_with_fixed_types(tmp_path: Path):
     assert schema["net_worth_diff"] == "BIGINT" and schema["kill_diff"] == "BIGINT"
     assert schema["net_worth_ratio"] == "DOUBLE"
     assert schema["walkers_0"] == "INTEGER" and schema["since_mid_boss_claim_s_1"] == "INTEGER"
-    first = con.execute(f"SELECT net_worth_diff, kill_diff, patch, team0_hero_ids FROM '{path}' WHERE t_s = 540").fetchone()
+    first = con.execute(f"SELECT net_worth_diff, kill_diff, patch, team0_hero_ids FROM '{path}' WHERE t_s = 542").fetchone()
     assert first == (1800, 10, datetime(2026, 9, 29).date(), [11, 12, 13, 14, 15, 16])
 
 

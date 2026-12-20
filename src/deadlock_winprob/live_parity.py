@@ -22,10 +22,9 @@ from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_state import End, Gap, timeline
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.training_data import PlayerRow, game_state_at
+from deadlock_winprob.training_data import STATS_DELAY_S, PlayerRow, game_state_at
 
 NET_WORTH_TOLERANCE = 0.01
-STATS_DELAY_S = 2  # the dump's stats snapshot at T holds net worth as live has it at second T + 2
 P_DIFF_SHOWN = 0.02  # seconds whose probability moves more than this are counted in the report
 # ECitadelTeamObjective ids, named as in the dump's objectives.team_objective.
 OBJECTIVE_NAMES = {
@@ -89,9 +88,9 @@ def metadata_players(info: dict[str, Any]) -> list[PlayerRow]:
 
 
 def snapshot_times(players: list[PlayerRow]) -> list[int]:
-    """Stats snapshot times strictly before the end, as in training."""
+    """The seconds the stats snapshots describe, strictly before the end: the training row times."""
     end = players[0]["duration_s"]
-    return sorted({t for p in players for t in p["stats.time_stamp_s"] if t < end})
+    return sorted({t + STATS_DELAY_S for p in players for t in p["stats.time_stamp_s"] if t + STATS_DELAY_S < end})
 
 
 def differences(live: GameState, official: GameState, fields: tuple[str, ...] = EXACT_FIELDS, net_worth: bool = True) -> list[str]:
@@ -154,12 +153,9 @@ def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str
     for t in covered:
         deaths = deaths_by_team(players, t)
         kills_equal_deaths += (live[t].team0.kills, live[t].team1.kills) == (deaths["Team1"], deaths["Team0"])
-    later = [t + STATS_DELAY_S for t in covered if t + STATS_DELAY_S in live]
-    net_worth_later = sum(
-        (live[t + STATS_DELAY_S].team0.net_worth, live[t + STATS_DELAY_S].team1.net_worth)
-        == (official[t].team0.net_worth, official[t].team1.net_worth)
+    net_worth_equal = sum(
+        (live[t].team0.net_worth, live[t].team1.net_worth) == (official[t].team0.net_worth, official[t].team1.net_worth)
         for t in covered
-        if t + STATS_DELAY_S in live
     )
     seconds = [t for t in sorted(live) if t < players[0]["duration_s"]]
     timed = {t: diff for t in seconds if (diff := differences(live[t], official[t], TIMED_FIELDS, net_worth=False))}
@@ -170,7 +166,7 @@ def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str
         "covered": len(covered),
         "mismatches": mismatches,
         "kills_equal_deaths": kills_equal_deaths,
-        "net_worth_later": (net_worth_later, len(later)),
+        "net_worth_equal": net_worth_equal,
         "snapshot_p_diff": max((abs(p_diff(live[t], official[t])) for t in covered), default=0.0),
         "seconds": len(seconds),
         "timed_mismatches": timed,
@@ -202,15 +198,15 @@ KNOWN_DIFFERENCES = """\
 
 - Kills: the live team kills are compared with the other team's deaths to an enemy hero in the
   dump, which the dump records per death. The dump's per-player kills do not always add up to them.
-- Net worth: the dump's stats snapshot at T holds the net worth live has at second T + 2, so a
-  training row at T carries net worth and kills from about 2 s after T. The differences within 1%
-  at T are this delay.
+- Stats delay: a stats snapshot stamped S in the dump holds net worth and kills as live has them at
+  second S + 2, so its training row, and this comparison, are at S + 2. A net worth update that
+  lands within that second can still differ.
 - Mid Boss claim: the dump gives the claim to the killing team, dated at the kill, and to the
   other team if it picks up the last Rejuvenator. Live does the same, so a steal shows a few
   seconds after the kill, at the other team's pickup.
-- Late respawns: late in a game the dead heroes of a team can respawn together, earlier than the
-  death duration in the dump says (seen 10 to 18 s after that team's Patron lost its first phase).
-  Live counts them alive from the respawn; training used the dump's duration.
+- Last Stand: when a Patron loses its first phase, the remaining respawn time of its team's dead
+  heroes is cut. The dump's death duration leaves the cut out; training applies it, and the result
+  matches the live respawns to the second (one hero 1 s off, in 157245594).
 - One-second differences: the dump keeps whole seconds, so a death, respawn or building that falls
   close to a second boundary can land one second apart.
 """
@@ -225,14 +221,14 @@ def report(results: dict[int, dict[str, Any]]) -> str:
         f"alive must match exactly; net worth within {NET_WORTH_TOLERANCE:.0%} per team. The probability difference",
         "at a snapshot is between the live and the dump state, with the picked model.",
         "",
-        f"| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | dump net worth equals live {STATS_DELAY_S} s later | max probability difference |",
+        "| match | live seconds | snapshots covered | with a mismatch | live kills equal dump deaths | net worth equal | max probability difference |",
         "|---|---|---|---|---|---|---|",
     ]
     for match_id, r in results.items():
         seconds = f"{r['live_seconds'][0]}-{r['live_seconds'][1]}" if r["live_seconds"] else "none"
         lines.append(
             f"| {match_id} | {seconds} | {r['covered']} of {r['snapshots']} | {len(r['mismatches'])} "
-            f"| {r['kills_equal_deaths']} of {r['covered']} | {r['net_worth_later'][0]} of {r['net_worth_later'][1]} "
+            f"| {r['kills_equal_deaths']} of {r['covered']} | {r['net_worth_equal']} of {r['covered']} "
             f"| {r['snapshot_p_diff']:.4f} |"
         )
     lines += [

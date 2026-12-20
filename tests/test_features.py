@@ -57,7 +57,7 @@ def test_rows_up_to_t_keep_their_features_when_the_future_changes():
     rows = {r["t_s"]: r for r in match_rows(make_match())}
     changed_rows = {r["t_s"]: r for r in match_rows(change_everything_after(make_match(), T))}
 
-    for t_s in (180, 360, 540):
+    for t_s in (182, 362):
         assert changed_rows[t_s]["features"] == rows[t_s]["features"]
 
 
@@ -69,7 +69,7 @@ def test_net_worth_diff_and_ratio_match_hand_computed_sums():
     team0 = 3000 + 3010 + 3020 + 3030 + 3040 + 3050  # 18150
     team1 = 2700 + 2710 + 2720 + 2730 + 2740 + 2750  # 16350
 
-    f = features(game_state_at(make_match(), T))
+    f = features(game_state_at(make_match(), T + 2))
 
     assert f["net_worth_diff"] == team0 - team1 == 1800
     assert math.isclose(f["net_worth_ratio"], 18150 / 16350)
@@ -206,7 +206,7 @@ def test_swapping_teams_in_a_match_flips_features_and_label():
 def test_one_row_per_snapshot_before_the_end_of_the_match():
     rows = match_rows(make_match(match_id=42))
 
-    assert [r["t_s"] for r in rows] == [180, 360, 540, 720, 900, 1200]
+    assert [r["t_s"] for r in rows] == [182, 362, 542, 722, 902, 1202]
     assert all(r["match_id"] == 42 for r in rows)
 
 

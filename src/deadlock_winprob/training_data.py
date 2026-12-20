@@ -13,6 +13,12 @@ from deadlock_winprob.features import GameState, TeamState, features
 PlayerRow = dict[str, Any]
 
 TEAMS = ("Team0", "Team1")
+# A stats snapshot stamped S holds the game as it was at S + 2 (checked against live recordings).
+STATS_DELAY_S = 2
+# Last Stand: when a team's Patron loses its first phase, the remaining respawn time of its dead
+# heroes is cut once: by 20 s from 30 s up, to 10 s between 10 and 30 s, unchanged at 10 s or less.
+LAST_STAND_CUT_S = 20
+LAST_STAND_FLOOR_S = 10
 OTHER_TEAM = {"Team0": "Team1", "Team1": "Team0"}
 
 # Columns game_state_at and match_rows read.
@@ -54,14 +60,35 @@ def objective_tier(team_objective: str) -> str | None:
 
 
 def _snapshot_value(player: PlayerRow, column: str, t_s: int) -> int:
-    """Value of a stats array at the newest snapshot at or before t_s, 0 before the first one."""
-    i = bisect_right(player["stats.time_stamp_s"], t_s)
+    """Value of a stats array at the newest snapshot that describes t_s or earlier, 0 before the first one."""
+    i = bisect_right(player["stats.time_stamp_s"], t_s - STATS_DELAY_S)
     return player[column][i - 1] if i > 0 else 0
 
 
-def _is_alive(player: PlayerRow, t_s: int) -> bool:
+def respawn_s(died_s: int, duration_s: int, patron_fell_s: int | None) -> int:
+    """When a death ends. The dump's duration leaves out the Last Stand cut."""
+    respawn = died_s + duration_s
+    if patron_fell_s is None or not died_s < patron_fell_s < respawn:
+        return respawn
+    remaining = respawn - patron_fell_s
+    if remaining >= LAST_STAND_FLOOR_S + LAST_STAND_CUT_S:
+        return respawn - LAST_STAND_CUT_S
+    return min(respawn, patron_fell_s + LAST_STAND_FLOOR_S)
+
+
+def _patron_fell_s(match: PlayerRow, team: str) -> int | None:
+    """When the Patron of team lost its first phase, None if it did not."""
+    for kind, owner, destroyed_s in zip(
+        match["objectives.team_objective"], match["objectives.team"], match["objectives.destroyed_time_s"]
+    ):
+        if kind == "Titan" and owner == team and destroyed_s > 0:
+            return destroyed_s
+    return None
+
+
+def _is_alive(player: PlayerRow, t_s: int, patron_fell_s: int | None) -> bool:
     deaths = zip(player["death_details.game_time_s"], player["death_details.death_duration_s"])
-    return not any(died <= t_s < died + duration for died, duration in deaths)
+    return not any(died <= t_s < respawn_s(died, duration, patron_fell_s) for died, duration in deaths)
 
 
 def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
@@ -96,10 +123,11 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
 
     def team_state(team: str) -> TeamState:
         members = [p for p in players if p["team"] == team]
+        patron_fell_s = _patron_fell_s(match, team)
         return TeamState(
             net_worth=sum(_snapshot_value(p, "stats.net_worth", t_s) for p in members),
             kills=sum(_snapshot_value(p, "stats.kills", t_s) for p in members),
-            heroes_alive=sum(_is_alive(p, t_s) for p in members),
+            heroes_alive=sum(_is_alive(p, t_s, patron_fell_s) for p in members),
             mid_boss_claims=claims[team],
             last_mid_boss_claim_s=last_claim[team],
             mid_boss_kills=kills[team],
@@ -110,12 +138,15 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
 
 
 def match_rows(players: list[PlayerRow]) -> list[dict[str, Any]]:
-    """One row per stats snapshot of the match, strictly before its end.
+    """One row per stats snapshot of the match, at the second the snapshot describes, strictly
+    before the end of the match.
 
     The dump has a last snapshot at duration_s, the moment the Core dies; it is left out.
     """
     match = players[0]
-    snapshots = sorted({t for p in players for t in p["stats.time_stamp_s"] if t < match["duration_s"]})
+    snapshots = sorted(
+        {t + STATS_DELAY_S for p in players for t in p["stats.time_stamp_s"] if t + STATS_DELAY_S < match["duration_s"]}
+    )
     hero_ids = {
         team: [p["hero_id"] for p in sorted(players, key=lambda p: p["player_slot"]) if p["team"] == team]
         for team in TEAMS

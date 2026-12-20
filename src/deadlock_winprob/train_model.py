@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from deadlock_winprob.features import PER_TEAM_COUNTS  # noqa: E402
+from deadlock_winprob.training_data import STATS_DELAY_S  # noqa: E402
 from deadlock_winprob.metrics import (  # noqa: E402
     TIME_BUCKETS,
     auc,
@@ -47,7 +48,7 @@ METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
     "favourite wins": favourite_wins,
 }
 BOOTSTRAP_RESAMPLES = 1000
-WORTH_TIMES_S = (540, 1200, 1800)
+WORTH_TIMES_S = (540, 1200, 1800)  # stats snapshots stamped closest to 10, 20 and 30 minutes
 MAX_PER_TEAM = {"guardians": 3, "walkers": 3, "barrack_bosses": 3, "shrines": 2}  # lanes 1, 3, 4; two shrines
 RARE_SHARE = 0.01  # an event seen in fewer games than this at a time is "not seen"
 ECE_LIMIT_OVERALL = 0.03
@@ -116,11 +117,16 @@ def typical_net_worth(rows: list[TrainingRow]) -> float:
     return statistics.median(values)
 
 
+def rows_of_snapshot(rows: list[TrainingRow], stamp_s: int) -> list[TrainingRow]:
+    """The rows built from the stats snapshot stamped stamp_s, which sit up to STATS_DELAY_S later."""
+    return [r for r in rows if stamp_s <= r["t_s"] <= stamp_s + STATS_DELAY_S]
+
+
 def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
     """Change in P(Team0 wins) from one event for Team0, starting from a typical even state."""
     table = []
     for t_s in WORTH_TIMES_S:
-        at_t = [r for r in rows if r["t_s"] == t_s]
+        at_t = rows_of_snapshot(rows, t_s)
         games = len(at_t)
         typical = {
             name: round(statistics.median([r[f"{name}_0"] for r in at_t] + [r[f"{name}_1"] for r in at_t]))
@@ -128,7 +134,7 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
         }
         team_net_worth = typical_net_worth(at_t)
         even: dict[str, Any] = {
-            "t_s": t_s,
+            "t_s": at_t[0]["t_s"] if at_t else t_s,
             "net_worth_diff": 0,
             "net_worth_ratio": 1.0,
             "kill_diff": 0,
