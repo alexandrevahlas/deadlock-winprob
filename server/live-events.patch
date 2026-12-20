@@ -1,3 +1,16 @@
+diff --git a/live-events/Cargo.toml b/live-events/Cargo.toml
+index 2fb4ef5..e201de7 100644
+--- a/live-events/Cargo.toml
++++ b/live-events/Cargo.toml
+@@ -9,7 +9,7 @@ license = "MIT"
+ [dependencies]
+ telemetry = { workspace = true }
+ reqwest = { version = "0.13.5", features = ["json", "http2", "gzip"] }
+-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
++tokio = { version = "1.54.2", features = ["fs", "macros", "rt-multi-thread", "signal", "sync", "time"] }
+ axum = "0.8.9"
+ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = "1.0.157"
 diff --git a/live-events/src/demo_parser/types.rs b/live-events/src/demo_parser/types.rs
 index ce67372..8247d78 100644
 --- a/live-events/src/demo_parser/types.rs
@@ -121,10 +134,18 @@ index d7ca060..d4715fc 100644
                  let msg = CCitadelUserMsgItemAcquired::decode(data).ok()?;
                  Some(DemoEventPayload::ItemAcquired {
 diff --git a/live-events/src/events.rs b/live-events/src/events.rs
-index 58293a2..00c5d8c 100644
+index 58293a2..04933da 100644
 --- a/live-events/src/events.rs
 +++ b/live-events/src/events.rs
-@@ -47,6 +47,10 @@ fn all_sse_events() -> Vec<String> {
+@@ -10,6 +10,7 @@ use bytes::Bytes;
+ use futures::{Stream, TryStreamExt as _};
+ use haste::broadcast::BroadcastHttp;
+ use haste::packet_channel_broadcast_stream::PacketChannelBroadcastStream;
++use haste::async_demofile::AsyncDemoFile;
+ use haste::parser::AsyncStreamingParser;
+ use serde::{Deserialize, Serialize};
+ use serde_json::json;
+@@ -47,6 +48,10 @@ fn all_sse_events() -> Vec<String> {
              [
                  "tick_end",
                  "hero_killed",
@@ -135,3 +156,106 @@ index 58293a2..00c5d8c 100644
                  "chat_message",
                  "banned_heroes",
                  "soul_bag_pickup",
+@@ -218,3 +223,90 @@ pub(super) async fn events_by_broadcast_url(
+     utils::wait_for_live_demo(&state.http_client, &query.broadcast_url).await?;
+     events_response(state.http_client.clone(), query.broadcast_url, query.query).await
+ }
++
++/// Folder the replay route reads replay files from (mounted into the container).
++const REPLAY_DIR: &str = "/replays";
++
++#[derive(Deserialize)]
++pub(super) struct ReplayEventsQuery {
++    /// Name of an uncompressed `.dem` file in [`REPLAY_DIR`].
++    file: String,
++    #[serde(flatten)]
++    query: DemoEventsQuery,
++}
++
++/// Whether `name` is a plain file name: letters, digits, `_` and `.`, not starting with `.`.
++fn is_plain_file_name(name: &str) -> bool {
++    !name.is_empty()
++        && !name.starts_with('.')
++        && name
++            .chars()
++            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
++}
++
++/// Parses a whole replay file and streams its events like a live broadcast, as fast as the
++/// client reads them. A replay starts at the game start, so its `game_time` is early by the
++/// game rules' `game_start_time`; the client corrects it.
++async fn replay_event_stream(
++    data: Vec<u8>,
++    query: DemoEventsQuery,
++) -> Result<impl Stream<Item = Result<Event, DemoParseError>>, DemoParseError> {
++    let demo_file = AsyncDemoFile::start_reading(std::io::Cursor::new(data)).await?;
++    let (sender, mut receiver) = tokio::sync::mpsc::channel(CLIENT_EVENT_BUFFER);
++    let visitor = SendingVisitor::new(
++        sender.clone(),
++        query.subscribed_chat_messages.unwrap_or_default(),
++        query.subscribed_entities,
++    );
++    let mut parser = AsyncStreamingParser::from_stream_with_visitor(demo_file, visitor)?;
++    tokio::spawn(async move {
++        let result = parser.run_to_end().await;
++        drop(parser);
++        if sender.is_closed() {
++            return;
++        }
++        let event = match result {
++            Ok(()) => Event::default().event("end").data("end"),
++            Err(e) => {
++                error!("Replay parse failed: {e}");
++                Event::default().event("error").data(e.to_string())
++            }
++        };
++        if let Err(e) = sender.send_timeout(event, FINAL_EVENT_TIMEOUT).await {
++            warn!("Failed to send final event: {e}");
++        }
++    });
++    Ok(try_stream! {
++        yield send_info_event()?;
++        while let Some(event) = receiver.recv().await {
++            yield event;
++        }
++    })
++}
++
++/// Events of a replay file in [`REPLAY_DIR`], in the same SSE format as a live broadcast.
++pub(super) async fn events_by_replay_file(
++    Query(query): Query<ReplayEventsQuery>,
++) -> APIResult<impl IntoResponse> {
++    if !is_plain_file_name(&query.file) {
++        return Err(APIError::StatusMsg {
++            status: axum::http::StatusCode::BAD_REQUEST,
++            message: "file must be a plain file name".to_owned(),
++        });
++    }
++    let path = std::path::Path::new(REPLAY_DIR).join(&query.file);
++    info!("Parsing replay file {}", path.display());
++    let data = tokio::fs::read(&path).await.map_err(|e| APIError::StatusMsg {
++        status: axum::http::StatusCode::NOT_FOUND,
++        message: e.to_string(),
++    })?;
++    let stream = replay_event_stream(data, query.query)
++        .await
++        .map_err(|e| APIError::internal(e.to_string()))?
++        .inspect_err(|e| error!("Error in replay event stream: {e}"));
++    let headers = HeaderMap::from_iter([(
++        header::CONTENT_TYPE,
++        HeaderValue::from_static("text/event-stream"),
++    )]);
++    Ok((headers, Sse::new(stream)))
++}
+diff --git a/live-events/src/lib.rs b/live-events/src/lib.rs
+index 959af7b..a6280eb 100644
+--- a/live-events/src/lib.rs
++++ b/live-events/src/lib.rs
+@@ -49,6 +49,7 @@ pub fn router() -> Result<NormalizePath<Router>, StartupError> {
+         .route("/v1/matches/{match_id}/live/demo", get(demo::demo))
+         .route("/v1/live/demo/events", get(events::events_by_broadcast_url))
+         .route("/v1/live/demo", get(demo::demo_by_broadcast_url))
++        .route("/v1/replay/events", get(events::events_by_replay_file))
+         .layer(CorsLayer::permissive())
+         .with_state(state);
+     Ok(NormalizePathLayer::trim_trailing_slash().layer(router))
