@@ -386,19 +386,34 @@ def validation_gain(y: np.ndarray, before: np.ndarray, after: np.ndarray, match_
 def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = VALIDATION_FRACTION) -> tuple[Model, dict[str, Any]]:
     """Split train by match into fit and validation, fit every kind, pick and calibrate. Never sees test.
 
-    The logistic with heroes and respawn wait is kept over the game state logistic only if the whole
-    95% match-bootstrap interval of its validation log loss gain is above 0. LightGBM is kept only if
-    it beats the kept logistic by at least MIN_GAIN and the whole interval is in its favour.
+    Respawn wait and heroes are each kept only if the whole 95% match-bootstrap interval of their own
+    validation log loss gain over the game state logistic is above 0; the logistic holds the groups
+    kept. LightGBM is kept only if it beats that logistic by at least MIN_GAIN and the whole interval
+    is in its favour.
     """
     fit_rows, valid_rows = split_by_match(train_rows, validation_fraction)
     models = {kind: train(fit_rows, kind, validation=valid_rows) for kind in KINDS}
     y = _labels(valid_rows)
+    match_ids = [r["match_id"] for r in valid_rows]
+    base = models["game_state_logistic"].raw_rows(valid_rows)
+
+    heroes = seen_heroes(fit_rows)
+    group_models = {
+        "respawn wait": train_logistic(fit_rows, DIFF_INPUTS),
+        "heroes": train_logistic(fit_rows, GAME_STATE_INPUTS, heroes),
+        "heroes and respawn wait": models["logistic"],
+    }
+    group_gains = {name: validation_gain(y, base, m.raw_rows(valid_rows), match_ids) for name, m in group_models.items()}
+    kept = tuple(name for name in ("respawn wait", "heroes") if group_gains[name][1] > 0)
+    if kept:
+        inputs = DIFF_INPUTS if "respawn wait" in kept else GAME_STATE_INPUTS
+        models["logistic"] = train_logistic(fit_rows, inputs, heroes if "heroes" in kept else ())
+        logistic = "logistic"
+    else:
+        logistic = "game_state_logistic"
+
     raw = {kind: model.raw_rows(valid_rows) for kind, model in models.items()}
     validation_log_loss = {kind: log_loss(y, p) for kind, p in raw.items()}
-
-    match_ids = [r["match_id"] for r in valid_rows]
-    hero_gain = validation_gain(y, raw["game_state_logistic"], raw["logistic"], match_ids)
-    logistic = "logistic" if hero_gain[1] > 0 else "game_state_logistic"
     gain, gain_low, gain_high = validation_gain(y, raw[logistic], raw["lightgbm"], match_ids)
     kind = "lightgbm" if gain >= MIN_GAIN and gain_low > 0 else logistic
 
@@ -410,7 +425,8 @@ def fit_and_select(train_rows: list[TrainingRow], validation_fraction: float = V
         "fit_matches": len({r["match_id"] for r in fit_rows}),
         "validation_matches": len(set(match_ids)),
         "validation_log_loss": validation_log_loss,
-        "hero_gain": hero_gain,
+        "group_gains": group_gains,
+        "kept_groups": list(kept),
         "lightgbm_gain": (gain, gain_low, gain_high),
         "picked": kind,
         "calibration": method,

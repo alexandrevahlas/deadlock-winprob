@@ -32,8 +32,6 @@ from deadlock_winprob.metrics import (  # noqa: E402
 )
 from deadlock_winprob.attribution import input_weights  # noqa: E402
 from deadlock_winprob.model import (  # noqa: E402
-    DIFF_INPUTS,
-    GAME_STATE_INPUTS,
     KINDS,
     VALIDATION_FRACTION,
     Model,
@@ -42,11 +40,8 @@ from deadlock_winprob.model import (  # noqa: E402
     fit_and_select,
     read_rows,
     save,
-    seen_heroes,
     split_by_match,
     train,
-    train_logistic,
-    validation_gain,
 )
 
 METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
@@ -248,22 +243,6 @@ def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picke
     return table
 
 
-def group_gains(train_rows: list[TrainingRow]) -> dict[str, Interval]:
-    """Validation log loss gain of each new input group over the game state logistic, fitted on the
-    same fit rows."""
-    fit_rows, valid_rows = split_by_match(train_rows, VALIDATION_FRACTION)
-    heroes = seen_heroes(fit_rows)
-    y = np.array([r["team0_won"] for r in valid_rows], dtype=float)
-    match_ids = [r["match_id"] for r in valid_rows]
-    base = train_logistic(fit_rows, GAME_STATE_INPUTS).raw_rows(valid_rows)
-    groups = {
-        "respawn wait": train_logistic(fit_rows, DIFF_INPUTS),
-        "heroes": train_logistic(fit_rows, GAME_STATE_INPUTS, heroes),
-        "heroes and respawn wait": train_logistic(fit_rows, DIFF_INPUTS, heroes),
-    }
-    return {name: validation_gain(y, base, model.raw_rows(valid_rows), match_ids) for name, model in groups.items()}
-
-
 def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[float]]]:
     """Each hero's effect on P(Team0 wins) in points at HERO_TIMES_S, when Team0 has it and Team1
     does not, around an even game. By name."""
@@ -372,8 +351,10 @@ def write_report(
         "|---|---|",
         *(f"| {kind} | {loss:.4f} |" for kind, loss in v["validation_log_loss"].items()),
         "",
-        f"Heroes and respawn wait, gain over the game state logistic: {fmt(v['hero_gain'])} (95% match bootstrap). "
-        "They are kept only if the whole interval is above 0.",
+        "Respawn wait and heroes are each kept only if the whole 95% match-bootstrap interval of their own "
+        "validation gain over the game state logistic is above 0 (see Heroes and respawn wait). Kept: "
+        + (", ".join(v["kept_groups"]) or "none")
+        + ".",
         "",
         f"LightGBM gain over the kept logistic: {gain:.4f} [{low:.4f}, {high:.4f}] (95% match bootstrap). "
         f"It is kept only if the gain is at least 0.005 and the whole interval is above 0. Picked: **{v['picked']}**.",
@@ -451,6 +432,10 @@ def write_report(
             "| group | validation gain |",
             "|---|---|",
             *(f"| {name} | {fmt(interval)} |" for name, interval in groups.items()),
+            "",
+            "Two more groups were tried on the same split before this report and dropped: the spread of souls "
+            "within a team (largest share, spread across players), which gained about 0, and souls by hero, which "
+            "gained 0.0003 on top of heroes and respawn wait.",
             "",
         ]
     if heroes:
@@ -555,7 +540,7 @@ def main() -> None:
 
     sizes = {"train": size(train_rows), "test": size(test_rows), "private lobby": size(lobby_rows), "DLNS": size(dlns_rows)}
     updates = by_update(train_rows, test_rows, picked)
-    groups = group_gains(train_rows)
+    groups = report["validation"]["group_gains"]
     names = {int(k): v for k, v in json.loads(args.heroes.read_text()).items()} if args.heroes.exists() else {}
     heroes = hero_curves(picked, names) if picked.kind == "logistic" else None
     write_report(

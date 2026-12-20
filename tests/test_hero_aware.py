@@ -17,7 +17,7 @@ from deadlock_winprob.features import (
     features,
 )
 from deadlock_winprob.live_state import timeline
-from deadlock_winprob.model import hero_signs, model_inputs, swap_features, train
+from deadlock_winprob.model import fit_and_select, hero_signs, model_inputs, swap_features, train
 from deadlock_winprob.training_data import game_state_at
 from live_fixtures import entity, hero_killed, pawn, stream
 from match_fixtures import make_match
@@ -179,3 +179,25 @@ def test_live_charges_a_death_to_one_player_when_a_hero_is_played_twice():
     states = {s.t_s: s for s in timeline(stream(changes)) if isinstance(s, GameState)}
 
     assert features(states[32])["respawn_wait_s_0"] == expected_respawn_s(30) - 32
+
+
+def test_each_group_is_kept_on_its_own_validation_gain():
+    # Hero 1 plays for the winner in 80% of matches; respawn wait is noise. Together they beat the game
+    # state logistic, but respawn wait alone does not, so it is left out of the kept logistic.
+    rng = np.random.default_rng(3)
+    rows = rows_with_heroes(600, seed=1)
+    hero_1_team = {}
+    for r in rows:
+        if r["match_id"] not in hero_1_team:
+            winner = 0 if r["team0_won"] else 1
+            hero_1_team[r["match_id"]] = winner if rng.random() < 0.8 else 1 - winner
+        lineups = ([1, 21, 22, 23, 24, 25], [41, 42, 43, 44, 45, 46])
+        team0, team1 = lineups if hero_1_team[r["match_id"]] == 0 else lineups[::-1]
+        for k in range(6):
+            r[f"hero{k + 1}_0"], r[f"hero{k + 1}_1"] = team0[k], team1[k]
+
+    _, info = fit_and_select(rows)
+
+    assert "respawn_wait_diff_100s" not in info["models"]["logistic"].fitted["inputs"]
+    assert info["kept_groups"] == ["heroes"]
+    assert 1 in info["models"]["logistic"].fitted["heroes"]
