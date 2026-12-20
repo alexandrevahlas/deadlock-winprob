@@ -59,7 +59,7 @@ def fight_facts(players: list[PlayerRow], start_s: int, end_s: int) -> dict[str,
 
 
 def cause_matches(card: dict[str, Any], facts: dict[str, Any]) -> bool | None:
-    team, cause = card["team"], card["top_causes"][0][0]
+    team, cause = card["team"], card["cause"]
     kills_won = facts["kills"][team] > facts["kills"][1 - team]
     claimed = [m for m in facts["mid_bosses"] if m["claimed_by"] == team]
     if cause == "Mid Boss":

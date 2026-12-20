@@ -105,3 +105,43 @@ def test_the_rejuv_split_is_shown_but_never_changes_the_features_or_the_probabil
     assert split[-1]["mid_bosses"][0]["pickups"] == [1, 2] and split[-1]["mid_bosses"][0]["claimed_by"] == 1
     assert sweep[-1]["mid_bosses"][0]["pickups"] == [0, 3]
     assert split[-1]["mid_bosses"][0]["killed_by"] == 0
+
+
+# The card names what happened, not the biggest model cause.
+
+
+def test_a_fight_that_took_buildings_names_the_building_worth_the_most_even_when_soul_lead_is_bigger():
+    before = row(even_state(1600))
+    after_features = with_change(even_state(1640), patrons_1=1, shrines_1=2, barrack_bosses_1=1, kill_diff=-6, net_worth_diff=-9000)
+    after_features["net_worth_ratio"] = (27_000 - 4500) / (27_000 + 4500)
+    after = row(after_features)
+
+    card = make_card(MODEL, before, after, start_s=1605, names=NAMES)
+
+    assert card["top_causes"][0][0] == "Soul lead"
+    assert card["team"] == 1 and card["cause"] == "Shrine"
+    assert card["lines"][1] == "2 Shrines down"
+
+
+def test_a_mid_boss_claim_with_a_respawn_and_no_kills_is_named_mid_boss_not_team_fight():
+    before = row(with_change(even_state(2140), heroes_alive_1=-1))
+    after_features = with_change(even_state(2164), mid_boss_kills_1=1, mid_boss_claims_1=1)
+    after_features["since_mid_boss_claim_s_1"] = 20
+    mid_boss = {"killed_s": 2144, "killed_by": 1, "pickups": [0, 3], "claimed_by": 1, "revives_used": 0, "window_end_s": 2324}
+    after = row(after_features, [mid_boss])
+
+    card = make_card(MODEL, before, after, start_s=2144, names=NAMES)
+
+    assert card["team"] == 1
+    assert card["lines"][1] == "Mid Boss · Rejuvs 3-0"
+
+
+def test_a_fight_with_only_kills_is_a_team_fight():
+    before = row(even_state(900))
+    after_features = with_change(even_state(930), kill_diff=4, net_worth_diff=5000, heroes_alive_1=-4)
+    after_features["net_worth_ratio"] = (20_250 + 2500) / (20_250 - 2500)
+    after = row(after_features)
+
+    card = make_card(MODEL, before, after, start_s=905, names=NAMES)
+
+    assert card["team"] == 0 and card["lines"][1] == "Team fight"

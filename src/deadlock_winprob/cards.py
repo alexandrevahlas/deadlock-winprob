@@ -1,4 +1,11 @@
-"""The text of a swing card. Every word viewers can see is in the TEXT table below."""
+"""The text of a swing card. Every word viewers can see is in the TEXT table below.
+
+The card names what happened in the fight, not the biggest model cause: kills and objectives pay
+souls, so the model gives most swings to the soul lead they create (29 of 37 cards on the recorded
+matches). The named cause is the building kind or the Mid Boss the gaining team took with the most
+points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the exact
+top 3 causes with their points.
+"""
 
 from typing import Any
 
@@ -64,6 +71,20 @@ def cause_line(cause: str, team: int, before: dict[str, Any], after: dict[str, A
     return TEXT[cause]
 
 
+def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], after: dict[str, Any]) -> str:
+    """The cause the card names, from the points each cause gave the gaining team."""
+    taken = [cause for cause, feature in BUILDING_FEATURE.items() if after[f"{feature}_{team}"] > before[f"{feature}_{team}"]]
+    if after[f"mid_boss_claims_{team}"] > before[f"mid_boss_claims_{team}"]:
+        taken.append("Mid Boss")
+    taken = [cause for cause in taken if gained[cause] > 0]
+    if taken:
+        return max(taken, key=lambda cause: (gained[cause], cause))
+    kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
+    if kills_won:
+        return "Team fight"
+    return max(gained, key=lambda cause: (gained[cause], cause))
+
+
 def make_card(
     model: Model, before: dict[str, Any], after: dict[str, Any], start_s: int, names: tuple[str, str] = DEFAULT_NAMES
 ) -> dict[str, Any]:
@@ -74,16 +95,18 @@ def make_card(
     gained = {cause: sign * pts for cause, pts in cause_points(model, before["features"], after["features"]).items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
     top = [[cause, round(pts, 1)] for cause, pts in ranked if pts > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
+    cause = named_cause(gained, team, before["features"], after["features"])
     mid_boss = fight_mid_boss(after, start_s)
     p_before = before["p_team0"] if team == 0 else 1 - before["p_team0"]
     p_after = after["p_team0"] if team == 0 else 1 - after["p_team0"]
-    mid_boss_card = top[0][0] == "Mid Boss" and mid_boss is not None
+    mid_boss_card = cause == "Mid Boss" and mid_boss is not None
     return {
         "team": team,
         "lines": [
             TEXT["change"].format(team=names[team], before=percent(p_before), after=percent(p_after)),
-            cause_line(top[0][0], team, before, after, mid_boss),
+            cause_line(cause, team, before, after, mid_boss),
         ],
+        "cause": cause,
         "top_causes": top,
         "stolen": mid_boss_card and is_stolen(mid_boss),
         "rejuvs": [mid_boss["pickups"][team], mid_boss["pickups"][1 - team]] if mid_boss_card else None,
