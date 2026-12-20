@@ -139,24 +139,25 @@ def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
 # 4. Live gives the same heroes and respawn wait as training for the same deaths.
 
 
-def controller_of(game_time: float, index: int, team: int, hero_id: int) -> object:
+def controller_of(game_time: float, index: int, team: int, pawn_field: int) -> object:
+    """A controller whose pawn field is not its pawn's index, as in recorded match 157312094."""
     return entity(
-        "player_controller", "update", game_time, index, team=team, hero_id=hero_id, kills=0, net_worth=1000, pawn=100 + index
+        "player_controller", "update", game_time, index, team=team, hero_id=index, kills=0, net_worth=1000, pawn=pawn_field
     )
 
 
 def test_live_fills_heroes_and_the_death_time_of_dead_heroes():
-    heroes = {index: 40 + index for index in range(1, 13)}
+    # Controller i plays hero i and pawn 100 + i plays hero i; the pawn fields point elsewhere.
     changes = {
-        0.25: [controller_of(0.25, i, 2 if i <= 6 else 3, h) for i, h in heroes.items()],
+        0.25: [controller_of(0.25, i, 2 if i <= 6 else 3, pawn_field=3600 + i) for i in range(1, 13)],
         30.5: [pawn(30.5, 101, 2, health=0), hero_killed(30.5, victim=101, attacker=107, victim_team=2)],
         36.0: [pawn(36.0, 101, 2, health=800)],
     }
     states = {s.t_s: s for s in timeline(stream(changes)) if isinstance(s, GameState)}
 
     at_32 = features(states[32])
-    assert [at_32[f"hero{k}_0"] for k in range(1, 7)] == [41, 42, 43, 44, 45, 46]
-    assert [at_32[f"hero{k}_1"] for k in range(1, 7)] == [47, 48, 49, 50, 51, 52]
+    assert [at_32[f"hero{k}_0"] for k in range(1, 7)] == [1, 2, 3, 4, 5, 6]
+    assert [at_32[f"hero{k}_1"] for k in range(1, 7)] == [7, 8, 9, 10, 11, 12]
     # Died in second 30, before 5 min: expected back at 38, as training would say for a death at 30.
     assert at_32["respawn_wait_s_0"] == expected_respawn_s(30) - 32 == 6
     assert features(states[36])["respawn_wait_s_0"] == 0  # back early: no wait once alive
