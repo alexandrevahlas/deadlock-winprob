@@ -38,6 +38,7 @@ from deadlock_winprob.model import (  # noqa: E402
     VALIDATION_FRACTION,
     Model,
     TrainingRow,
+    calibrated,
     fit_and_select,
     read_rows,
     save,
@@ -269,7 +270,8 @@ def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[flo
     weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
     curves = []
     for hero_id in model.fitted["heroes"]:
-        points = [100 * (1 / (1 + np.exp(-w[f"hero_{hero_id}"])) - 0.5) for w in weights]
+        raw = np.array([1 / (1 + np.exp(-w[f"hero_{hero_id}"])) for w in weights])
+        points = [float(p) for p in 100 * (calibrated(model.calibrator, raw) - 0.5)]
         curves.append((names.get(hero_id, str(hero_id)), points))
     return sorted(curves)
 
@@ -457,7 +459,8 @@ def write_report(
             "",
             "Change in Team0's win probability, in points, when Team0 has the hero and Team1 does not, around an "
             "even game, from the picked model's hero weights. It is measured at equal souls, objectives and time, "
-            "so it is what the hero adds beyond the game state, not its raw win rate.",
+            "so it is what the hero adds beyond the game state, not its raw win rate. Fewer than 10% of games "
+            "reach 40 minutes, so that column is the least certain.",
             "",
             "| hero | " + " | ".join(f"{t // 60} min" for t in HERO_TIMES_S) + " |",
             "|---" * (len(HERO_TIMES_S) + 1) + "|",
