@@ -18,7 +18,7 @@ from typing import Any
 import duckdb
 
 from deadlock_winprob import dump
-from deadlock_winprob.features import GameState, TeamState, features
+from deadlock_winprob.features import GameState, TeamState, features, respawn_wait_s
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_state import End, Gap, timeline
 from deadlock_winprob.model import Model, load
@@ -36,7 +36,7 @@ OBJECTIVE_NAMES = {
     11: "TitanShieldGenerator2",
     **{11 + lane: f"BarrackBossLane{lane}" for lane in range(1, 5)},
 }
-EXACT_FIELDS = tuple(f.name for f in dataclasses.fields(TeamState) if f.name != "net_worth")
+EXACT_FIELDS = tuple(f.name for f in dataclasses.fields(TeamState) if f.name not in ("net_worth", "players"))
 # Fields the dump records with event times, so they can be compared at every second, not only at
 # the stats snapshots: buildings, Mid Bosses and deaths.
 TIMED_FIELDS = tuple(name for name in EXACT_FIELDS if name != "kills")
@@ -93,6 +93,12 @@ def snapshot_times(players: list[PlayerRow]) -> list[int]:
     return sorted({t + STATS_DELAY_S for p in players for t in p["stats.time_stamp_s"] if t + STATS_DELAY_S < end})
 
 
+def player_fields(state: GameState, team: str) -> dict[str, Any]:
+    """What the model reads from a team's players: its heroes and its respawn wait."""
+    side = getattr(state, team)
+    return {"heroes": sorted(p.hero_id for p in side.players), "respawn_wait_s": respawn_wait_s(side, state.t_s)}
+
+
 def differences(live: GameState, official: GameState, fields: tuple[str, ...] = EXACT_FIELDS, net_worth: bool = True) -> list[str]:
     """Each field that does not match, as 'team field: live vs dump'."""
     out = []
@@ -101,6 +107,10 @@ def differences(live: GameState, official: GameState, fields: tuple[str, ...] = 
         for name in fields:
             if getattr(a, name) != getattr(b, name):
                 out.append(f"{team} {name}: {getattr(a, name)} vs {getattr(b, name)}")
+        pa, pb = player_fields(live, team), player_fields(official, team)
+        for name in pa:
+            if pa[name] != pb[name]:
+                out.append(f"{team} {name}: {pa[name]} vs {pb[name]}")
         if net_worth and abs(a.net_worth - b.net_worth) > NET_WORTH_TOLERANCE * max(b.net_worth, 1):
             out.append(f"{team} net_worth: {a.net_worth} vs {b.net_worth}")
     return out
@@ -122,9 +132,11 @@ def deaths_by_team(players: list[PlayerRow], t_s: int) -> dict[str, int]:
 
 
 def with_timed_fields(live: GameState, official: GameState) -> GameState:
-    """The live state with the dump's buildings, Mid Bosses and heroes alive."""
+    """The live state with the dump's buildings, Mid Bosses, heroes alive and players (heroes and deaths)."""
     teams = {
-        team: dataclasses.replace(getattr(live, team), **{f: getattr(getattr(official, team), f) for f in TIMED_FIELDS})
+        team: dataclasses.replace(
+            getattr(live, team), **{f: getattr(getattr(official, team), f) for f in (*TIMED_FIELDS, "players")}
+        )
         for team in ("team0", "team1")
     }
     return dataclasses.replace(live, **teams)
@@ -209,6 +221,9 @@ KNOWN_DIFFERENCES = """\
   matches the live respawns to the second (one hero 1 s off, in 157245594).
 - One-second differences: the dump keeps whole seconds, so a death, respawn or building that falls
   close to a second boundary can land one second apart.
+- Respawn wait: both sides use the same respawn table from the time of death, so they differ only
+  when a death time is a second apart, or when a hero was already dead when the stream was joined
+  (live does not know when it died and counts a wait of 0).
 """
 
 
