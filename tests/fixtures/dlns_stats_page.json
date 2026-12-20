@@ -1,0 +1,144 @@
+{
+ "matches": [
+  {
+   "created_at": "2026-12-16T14:34:29.317958+00:00",
+   "duration_s": 2037,
+   "event_game": "Game 2",
+   "event_team_a": "Auskr",
+   "event_team_a_ingame_side": 0,
+   "event_team_b": "Team Focus",
+   "event_title": "Night Shift APAC",
+   "event_week": 6,
+   "game_mode": 1,
+   "game_version": 6909,
+   "match_id": 152343093,
+   "match_mode": 2,
+   "match_outcome": 0,
+   "start_time": "2026-12-11T11:45:38+00:00",
+   "winning_team": 1,
+   "players": [
+    {
+     "account_id": 101,
+     "hero_id": 1,
+     "match_id": 152343093,
+     "persona_name": "player101",
+     "team": 0
+    },
+    {
+     "account_id": 102,
+     "hero_id": 2,
+     "match_id": 152343093,
+     "persona_name": "player102",
+     "team": 0
+    },
+    {
+     "account_id": 103,
+     "hero_id": 3,
+     "match_id": 152343093,
+     "persona_name": "player103",
+     "team": 0
+    },
+    {
+     "account_id": 104,
+     "hero_id": 4,
+     "match_id": 152343093,
+     "persona_name": "player104",
+     "team": 0
+    },
+    {
+     "account_id": 105,
+     "hero_id": 6,
+     "match_id": 152343093,
+     "persona_name": "player105",
+     "team": 0
+    },
+    {
+     "account_id": 106,
+     "hero_id": 7,
+     "match_id": 152343093,
+     "persona_name": "player106",
+     "team": 0
+    },
+    {
+     "account_id": 201,
+     "hero_id": 8,
+     "match_id": 152343093,
+     "persona_name": "player201",
+     "team": 1
+    },
+    {
+     "account_id": 202,
+     "hero_id": 10,
+     "match_id": 152343093,
+     "persona_name": "player202",
+     "team": 1
+    },
+    {
+     "account_id": 203,
+     "hero_id": 11,
+     "match_id": 152343093,
+     "persona_name": "player203",
+     "team": 1
+    },
+    {
+     "account_id": 204,
+     "hero_id": 12,
+     "match_id": 152343093,
+     "persona_name": "player204",
+     "team": 1
+    },
+    {
+     "account_id": 205,
+     "hero_id": 13,
+     "match_id": 152343093,
+     "persona_name": "player205",
+     "team": 1
+    },
+    {
+     "account_id": 206,
+     "hero_id": 14,
+     "match_id": 152343093,
+     "persona_name": "player206",
+     "team": 1
+    }
+   ]
+  },
+  {
+   "created_at": "2026-12-16T14:34:29.317958+00:00",
+   "duration_s": 2037,
+   "event_game": "Game 2",
+   "event_team_a": "Auskr",
+   "event_team_a_ingame_side": 0,
+   "event_team_b": "Team Focus",
+   "event_title": "Night Shift APAC",
+   "event_week": 6,
+   "game_mode": 1,
+   "game_version": 6909,
+   "match_id": 132221892,
+   "match_mode": 2,
+   "match_outcome": 0,
+   "start_time": "2026-12-11T11:45:38+00:00",
+   "winning_team": 1,
+   "players": [
+    {
+     "account_id": 101,
+     "hero_id": 1,
+     "match_id": 152343093,
+     "persona_name": "player101",
+     "team": 0
+    },
+    {
+     "account_id": 201,
+     "hero_id": 8,
+     "match_id": 152343093,
+     "persona_name": "player201",
+     "team": 1
+    }
+   ]
+  }
+ ],
+ "page": 1,
+ "per_page": 20,
+ "total": 2,
+ "total_pages": 1
+}
