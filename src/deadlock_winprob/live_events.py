@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_SERVER = "http://localhost:3000"
+# Spectating is limited to 6 matches an hour per IP, so the client spectates once and connects
+# through the broadcast URL it gets.
+SPECTATE_URL = "https://api.deadlock-api.com/v1/matches/{match_id}/live/url"
 # Entity types the state tracker reads. Everything else is left out of the stream.
 SUBSCRIBED_ENTITIES = (
     "game_rules_proxy",
@@ -24,8 +27,7 @@ SUBSCRIBED_ENTITIES = (
 )
 RECONNECT_WAIT_S = 5.0
 MAX_RECONNECTS = 20
-# Before the first event, each attempt makes the server spectate the match, which is rate limited
-# (6 an hour), so a match that does not stream is given up on quickly.
+# A broadcast that has not produced an event after this many attempts is given up on.
 MAX_START_ATTEMPTS = 3
 START_RETRY_WAIT_S = 60.0
 
@@ -64,14 +66,18 @@ def parse_sse(lines: Iterable[str], clock: Callable[[], float] = time.time) -> I
                 data.append(value)
 
 
-def events_url(match_id: int, server: str = DEFAULT_SERVER) -> str:
-    entities = ",".join(SUBSCRIBED_ENTITIES)
-    return f"{server}/v1/matches/{match_id}/live/demo/events?subscribed_entities={entities}"
+def spectate(match_id: int) -> str:
+    """The broadcast URL of a live match. Each call spectates the match, which is rate limited."""
+    url = SPECTATE_URL.format(match_id=match_id)
+    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)["broadcast_url"]
 
 
-def broadcast_url(url: str, server: str = DEFAULT_SERVER) -> str:
-    """Events URL for a broadcast URL instead of a match id."""
-    query = urllib.parse.urlencode({"broadcast_url": url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
+def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> str:
+    """The server's events URL for a broadcast. Unlike the server's match id route, connecting to it
+    does not spectate again, so reconnects cost nothing."""
+    query = urllib.parse.urlencode({"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
     return f"{server}/v1/live/demo/events?{query}"
 
 

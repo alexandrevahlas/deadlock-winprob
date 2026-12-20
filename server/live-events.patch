@@ -73,3 +73,16 @@ index d7ca060..3caa90b 100644
              CitadelUserMessageIds::KEUserMsgItemAcquired => {
                  let msg = CCitadelUserMsgItemAcquired::decode(data).ok()?;
                  Some(DemoEventPayload::ItemAcquired {
+diff --git a/live-events/src/events.rs b/live-events/src/events.rs
+index 58293a2..1c53666 100644
+--- a/live-events/src/events.rs
++++ b/live-events/src/events.rs
+@@ -47,6 +47,8 @@ fn all_sse_events() -> Vec<String> {
+             [
+                 "tick_end",
+                 "hero_killed",
++                "boss_killed",
++                "rejuv_status",
+                 "chat_message",
+                 "banned_heroes",
+                 "soul_bag_pickup",

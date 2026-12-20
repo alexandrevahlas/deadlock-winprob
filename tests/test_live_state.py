@@ -2,7 +2,7 @@ import json
 
 from deadlock_winprob.features import GameState
 from deadlock_winprob.live_events import RawEvent
-from deadlock_winprob.live_state import Gap, timeline
+from deadlock_winprob.live_state import End, Gap, timeline
 from live_fixtures import (
     BASE_GUARDIAN_OBJECTIVES,
     BASE_POSITION,
@@ -202,12 +202,20 @@ def test_a_steal_gives_the_claim_to_the_team_that_picks_up_the_rejuvenators():
     }
     result = states(stream(changes, until=130.0))
 
-    # The claim is known once a team holds two of the three Rejuvenators; like the dump, it is
-    # dated at the Mid Boss death.
+    # The killing team holds the claim from the kill, like the dump; the first pickup by the
+    # other team moves it, dated at the Mid Boss death.
     assert (result[106].team0.mid_boss_claims, result[106].team0.last_mid_boss_claim_s) == (0, None)
     assert (result[107].team0.mid_boss_claims, result[107].team0.last_mid_boss_claim_s) == (1, 100)
     assert (result[130].team0.mid_boss_claims, result[130].team0.mid_boss_kills) == (1, 0)
     assert (result[130].team1.mid_boss_claims, result[130].team1.mid_boss_kills) == (0, 1)
+
+
+def test_the_claim_goes_to_the_killing_team_at_the_kill_like_the_dump():
+    result = states(stream({100.5: [boss_killed(100.5, MID_BOSS_TEAM, None, killer=101)]}, until=130.0))
+
+    assert (result[99].team0.mid_boss_claims, result[99].team0.last_mid_boss_claim_s) == (0, None)
+    assert (result[100].team0.mid_boss_claims, result[100].team0.last_mid_boss_claim_s) == (1, 100)
+    assert result[130].team1.mid_boss_claims == 0
 
 
 def test_a_split_pickup_gives_the_claim_to_the_team_of_the_last_rejuvenator_like_the_dump():
@@ -351,6 +359,77 @@ def test_a_gap_is_reported_and_its_seconds_are_not_filled_in():
 
     assert Gap(from_s=20, to_s=31) in items
     assert seconds == list(range(0, 21)) + list(range(31, 41))
+
+
+def test_a_tick_end_arriving_late_does_not_report_a_gap():
+    events = snapshot(0.0) + ticks(0.25, 10.0) + [tick_end(5.0)] + ticks(10.25, 20.0) + [end()]
+
+    assert not any(isinstance(item, Gap) for item in timeline(events))
+
+
+def test_a_hero_killed_arriving_after_the_respawn_is_ignored():
+    # Possible across a reconnect: the kill message of a death that is already over.
+    changes = {
+        10.0: [pawn(10.0, 101, 2, health=0)],
+        15.0: [pawn(15.0, 101, 2, health=800)],
+        16.0: [hero_killed(10.0, victim=101, attacker=107, victim_team=2)],  # tick of 10 s
+    }
+    result = states(stream(changes, until=30.0))
+
+    assert [result[t].team0.heroes_alive for t in (10, 15, 16, 30)] == [6, 6, 6, 6]
+
+
+def test_events_with_unexpected_types_are_skipped():
+    bad = [
+        event("player_pawn_entity_update", tick=None, entity_index=101, entity_type="player_pawn", delta="update"),
+        event("player_pawn_entity_update", tick=tick_of(5.0), entity_index=101, entity_type="player_pawn", delta="update", health="x"),
+        event("hero_killed", tick=tick_of(5.0), entindex_victim=[101]),
+        event("tick_end", tick=tick_of(5.0), game_time="5.0"),
+    ]
+
+    assert sorted(states(stream({5.0: bad}))) == list(range(0, 61))
+
+
+def test_a_reconnect_rebuilds_the_state_from_the_new_snapshot():
+    # The server resends a full snapshot on a new connection: what it leaves out is gone, and a
+    # hero at health 0 in it died during the disconnect.
+    _, guardian, _ = guardian_of(3)
+    events = snapshot(0.0) + ticks(0.25, 20.0)
+    rejoin = snapshot(30.0, missing=(guardian,))
+    rejoin = [pawn(30.0, 101, 2, health=0, delta="create") if is_create_of(e, 101) else e for e in rejoin]
+    events += rejoin + ticks(30.25, 40.0) + [end()]
+    items = list(timeline(events))
+    result = states(events)
+
+    assert Gap(from_s=20, to_s=30) in items
+    assert sorted(result) == list(range(0, 21)) + list(range(30, 41))
+    assert (result[20].team0.guardians, result[20].team0.heroes_alive) == (0, 6)
+    assert (result[35].team0.guardians, result[35].team0.heroes_alive) == (1, 5)
+
+
+def test_the_match_ends_when_a_core_falls_and_the_other_team_wins():
+    patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    changes = {
+        40.0: [building("boss_tier3", 40.0, patron[1], 3, None, 1)],  # first phase
+        45.0: [building("boss_tier3", 45.0, patron[1], 3, None, 4000)],
+        50.25: [building("boss_tier3", 50.25, patron[1], 3, None, 0)],  # the Core
+    }
+    items = list(timeline(stream(changes, until=90.0)))
+
+    assert max(s.t_s for s in items if isinstance(s, GameState)) == 49
+    assert items[-1] == End(winner=0)
+
+
+def test_a_finished_stream_ends_without_an_error():
+    assert list(timeline(stream(until=10.0)))[-1] == End()
+
+
+def test_a_stream_that_stops_before_end_says_why():
+    cut = stream(until=10.0)[:-1]
+    failed = cut + [RawEvent("error", "relay unreachable", 0.0)]
+
+    assert list(timeline(cut))[-1] == End(error="the stream stopped before end")
+    assert list(timeline(failed))[-1] == End(error="relay unreachable")
 
 
 def test_nothing_after_end_is_used():

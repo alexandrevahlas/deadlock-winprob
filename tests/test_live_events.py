@@ -1,6 +1,8 @@
 import io
+import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from itertools import count
 from pathlib import Path
@@ -9,11 +11,14 @@ import pytest
 
 from deadlock_winprob.live_events import (
     MAX_START_ATTEMPTS,
+    SUBSCRIBED_ENTITIES,
     GaveUp,
     RawEvent,
+    broadcast_events_url,
     live_events,
     parse_sse,
     read_recording,
+    spectate,
     write_recording,
 )
 from live_fixtures import stream
@@ -125,3 +130,26 @@ def test_a_match_that_never_streams_leaves_no_recording(tmp_path: Path):
         write_recording(never_streams(), path)
 
     assert not path.exists()
+
+
+def test_spectating_asks_the_api_once_for_the_broadcast_url(monkeypatch: pytest.MonkeyPatch):
+    asked = []
+
+    def urlopen(request: urllib.request.Request, timeout: float):
+        asked.append(request.full_url)
+        return io.BytesIO(json.dumps({"broadcast_url": "https://dist1-ord1.steamcontent.com/tv/18895867"}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+
+    assert spectate(157337251) == "https://dist1-ord1.steamcontent.com/tv/18895867"
+    assert asked == ["https://api.deadlock-api.com/v1/matches/157337251/live/url"]
+
+
+def test_the_events_url_reads_a_broadcast_and_so_never_spectates():
+    url = broadcast_events_url("https://dist1-ord1.steamcontent.com/tv/18895867", "http://localhost:3000")
+    parts = urllib.parse.urlsplit(url)
+    query = urllib.parse.parse_qs(parts.query)
+
+    assert (parts.netloc, parts.path) == ("localhost:3000", "/v1/live/demo/events")
+    assert query["broadcast_url"] == ["https://dist1-ord1.steamcontent.com/tv/18895867"]
+    assert query["subscribed_entities"] == [",".join(SUBSCRIBED_ENTITIES)]

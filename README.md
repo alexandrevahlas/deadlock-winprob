@@ -30,10 +30,12 @@ Then, from this repository:
 uv run python -m deadlock_winprob.live_runner live <match_id>              # one JSON line per second
 uv run python -m deadlock_winprob.live_runner record <match_id>            # recordings/<match_id>.jsonl.gz
 uv run python -m deadlock_winprob.live_runner replay <recording> --fast    # same output from a recording
-uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz   # docs/live-parity.md
+uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz --metadata-dir <dir>   # docs/live-parity.md
 ```
 
-Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anonymous spectating is limited to 6 matches per hour per IP.
+Each row holds `t_s`, `joined_at_s` (Mid Boss and Base Guardian kills before it are unknown), the features and `p_team0`. Missing ticks give a `gap_from_s` / `gap_to_s` row, and the last row is `{"end": true}` with the `winner` once a Core falls, or the `error` if the stream stopped early.
+
+Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anonymous spectating is limited to 6 matches per hour per IP, so the client spectates a match once and connects and reconnects through its broadcast URL; `--broadcast-url` skips spectating. The parity check reads official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
 
 ## Data sources
 

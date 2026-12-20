@@ -1,38 +1,60 @@
 """Live win probability from a match, or from a recording of one: a JSON line per second of game time.
 
 Usage:
-  uv run python -m deadlock_winprob.live_runner record <match_id> [--server URL]
-  uv run python -m deadlock_winprob.live_runner live <match_id> [--model PATH] [--out FILE]
+  uv run python -m deadlock_winprob.live_runner record <match_id> [--broadcast-url URL] [--server URL]
+  uv run python -m deadlock_winprob.live_runner live <match_id> [--broadcast-url URL] [--model PATH] [--out FILE]
   uv run python -m deadlock_winprob.live_runner replay <recording> [--model PATH] [--out FILE] [--speed N | --fast]
 
 The server is the deadlock-live-events image built with server/live-events.patch (see the README).
+The match is spectated once for its broadcast URL, unless --broadcast-url gives it; the stream and
+every reconnect then go through that URL.
 """
 
 import argparse
 import json
 import sys
 import time
+import urllib.error
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
 from deadlock_winprob.features import GameState, features
-from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, events_url, live_events, read_recording, write_recording
-from deadlock_winprob.live_state import Gap, timeline
+from deadlock_winprob.live_events import (
+    DEFAULT_SERVER,
+    GaveUp,
+    RawEvent,
+    broadcast_events_url,
+    live_events,
+    read_recording,
+    spectate,
+    write_recording,
+)
+from deadlock_winprob.live_state import End, Gap, timeline
 from deadlock_winprob.model import Model, load
 
 DEFAULT_MODEL = Path("models/model.json")
 
 
 def run(events: Iterable[RawEvent], model: Model) -> Iterator[dict[str, Any]]:
-    """Rows for every second: its features and P(Team0 wins); a row per gap; a last row {"end": true}."""
+    """Rows for every second: its features, P(Team0 wins) and the second the stream was joined at
+    (Mid Boss and Base Guardian kills before it are unknown); a row per gap; a last row
+    {"end": true} with the winner once a Core falls, or the error if the stream stopped early."""
+    joined_at_s = None
     for item in timeline(events):
         if isinstance(item, GameState):
+            joined_at_s = item.t_s if joined_at_s is None else joined_at_s
             row = features(item)
-            yield {"t_s": item.t_s, "features": row, "p_team0": round(model.predict(row), 6)}
+            yield {"t_s": item.t_s, "joined_at_s": joined_at_s, "features": row, "p_team0": round(model.predict(row), 6)}
         elif isinstance(item, Gap):
             yield {"gap_from_s": item.from_s, "gap_to_s": item.to_s}
-    yield {"end": True}
+        elif isinstance(item, End):
+            last: dict[str, Any] = {"end": True}
+            if item.winner is not None:
+                last["winner"] = item.winner
+            if item.error is not None:
+                last["error"] = item.error
+            yield last
 
 
 def paced(events: Iterable[RawEvent], speed: float) -> Iterator[RawEvent]:
@@ -73,13 +95,13 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Live win probability from deadlock-live-events.")
     commands = parser.add_subparsers(dest="command", required=True)
     record = commands.add_parser("record", help="save every raw event of a live match")
-    record.add_argument("match_id", type=int)
-    record.add_argument("--server", default=DEFAULT_SERVER)
     record.add_argument("--out", type=Path, help="default: recordings/<match_id>.jsonl.gz")
     live = commands.add_parser("live", help="probabilities for a live match")
-    live.add_argument("match_id", type=int)
-    live.add_argument("--server", default=DEFAULT_SERVER)
     live.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    for command in (record, live):
+        command.add_argument("match_id", type=int)
+        command.add_argument("--broadcast-url", help="the match's broadcast URL; skips spectating")
+        command.add_argument("--server", default=DEFAULT_SERVER)
     live.add_argument("--out", type=Path)
     play = commands.add_parser("replay", help="probabilities from a recording")
     play.add_argument("recording", type=Path)
@@ -93,16 +115,18 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    try:
-        if args.command == "record":
-            out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
-            write_recording(live_events(events_url(args.match_id, args.server)), out)
-        elif args.command == "live":
-            _write(run(live_events(events_url(args.match_id, args.server)), load(args.model)), args.out)
-    except GaveUp as error:
-        raise SystemExit(f"match {args.match_id}: {error}") from error
     if args.command == "replay":
         replay(args.recording, args.model, args.out, args.speed, args.fast)
+        return
+    try:
+        url = broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server)
+        if args.command == "record":
+            out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
+            write_recording(live_events(url), out)
+        else:
+            _write(run(live_events(url), load(args.model)), args.out)
+    except (GaveUp, urllib.error.URLError) as error:
+        raise SystemExit(f"match {args.match_id}: {error}") from error
 
 
 if __name__ == "__main__":

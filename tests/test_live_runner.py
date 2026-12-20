@@ -9,7 +9,7 @@ from deadlock_winprob.features import GameState
 from deadlock_winprob.live_events import write_recording
 from deadlock_winprob.live_state import timeline
 from deadlock_winprob.model import save, train
-from live_fixtures import building, buildings, controller, hero_killed, pawn, snapshot, stream, ticks
+from live_fixtures import building, buildings, controller, end, hero_killed, pawn, snapshot, stream, ticks
 from model_fixtures import synthetic_rows
 
 
@@ -88,3 +88,21 @@ def test_a_gap_and_the_end_are_written_as_rows(model):
     assert {"gap_from_s": 20, "gap_to_s": 31} in rows
     assert rows[-1] == {"end": True}
     assert all(json.loads(json.dumps(r)) == r for r in rows)
+
+
+def test_every_second_row_says_when_the_stream_was_joined(model):
+    events = snapshot(12.0) + ticks(12.25, 20.0) + [end()]
+    rows = [r for r in live_runner.run(events, model) if "p_team0" in r]
+
+    assert rows[0]["t_s"] == 12
+    assert {r["joined_at_s"] for r in rows} == {12}
+
+
+def test_the_last_row_gives_the_winner_or_the_stream_error(model):
+    patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    phases = [building("boss_tier3", t, patron[1], 3, None, h) for t, h in ((40.0, 1), (50.25, 0))]
+    won = stream({40.0: phases[:1], 50.25: phases[1:]}, until=60.0)
+    cut = stream(until=10.0)[:-1]
+
+    assert list(live_runner.run(won, model))[-1] == {"end": True, "winner": 0}
+    assert list(live_runner.run(cut, model))[-1] == {"end": True, "error": "the stream stopped before end"}
