@@ -6,7 +6,7 @@ A calibrated model reads the game state every second from Valve's spectator feed
 
 <img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes and the two Patrons, each with both teams' win probability before and after">
 
-The cards come from two recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The two Patron cards are made up. The Deadlock icons belong to Valve and the team logos to their teams; neither ships with the code.
+The cards come from two recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The numbers on the two Patron cards are made up, because neither match produced one. The Deadlock icons belong to Valve and the team logos to their teams; neither ships with the code.
 
 The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
 
