@@ -17,7 +17,7 @@ from deadlock_winprob.build_training_data import write_parquet
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.model import train
 from deadlock_winprob.replay_parity import best_shifts, compare, drop_reason, dropped_matches, match_rows, newest, paired_rows, remove, report
-from deadlock_winprob.replays import ReplayStates
+from deadlock_winprob.replays import ZSTD_MAGIC, ReplayStates
 from live_fixtures import as_replay, building, buildings, stream
 from model_fixtures import even_state, synthetic_rows
 
@@ -154,6 +154,20 @@ def test_a_match_is_read_once_and_one_cut_short_is_tried_again(tmp_path: Path, r
 
     replay_parity.add_matches([row(3)], 1, tmp_path, server)
     assert len(asked) == 2
+
+
+def test_a_corrupt_replay_does_not_stop_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    corrupt = ZSTD_MAGIC + b"\xff" * 100
+    monkeypatch.setattr(replay_parity, "download", lambda url: corrupt)
+    monkeypatch.setattr(replay_parity.dump, "fetch_manifest", dict)
+    monkeypatch.setattr(replay_parity.dump, "load_extensions", lambda con: None)
+    monkeypatch.setattr(replay_parity, "salt_urls", lambda manifest: [])
+    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: {m: (390, 7) for m in ids})
+
+    replay_parity.add_matches([row(3), row(3, match_id=6)], 2, tmp_path, "")
+
+    assert (tmp_path / "matches.jsonl").read_text() == ""
+    assert list((tmp_path / "files").iterdir()) == []
 
 
 def test_a_dropped_match_is_not_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

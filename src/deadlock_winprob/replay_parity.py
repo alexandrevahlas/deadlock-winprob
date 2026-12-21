@@ -23,6 +23,7 @@ from typing import Any
 
 import duckdb
 import numpy as np
+from zstandard import ZstdError
 
 from deadlock_winprob import dump
 from deadlock_winprob.build_training_data import write_parquet
@@ -138,7 +139,7 @@ def add_matches(dump_rows: list[Row], count: int, replay_dir: Path, server: str)
         for match_id in newest({m: rows_by_match[m] for m in salts}, count):
             try:
                 reason = read_match(match_id, replay_url(match_id, *salts[match_id]), rows_by_match[match_id], replay_dir, server)
-            except (OSError, HTTPException) as error:  # a dropped connection: not logged, so the next run tries again
+            except (OSError, HTTPException, ZstdError) as error:  # a bad download: not logged, so the next run tries again
                 print(f"{match_id}: {error!r}", flush=True)
                 continue
             log.write(json.dumps({"match_id": match_id, "dropped": reason}) + "\n")

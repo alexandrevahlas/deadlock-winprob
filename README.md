@@ -178,7 +178,7 @@ Then, from this repository:
 
 ```
 mkdir -p data/replay/files
-docker run -d --name live-events-replay -p 3100:3000 -v "$PWD/data/replay/files:/replays:ro" live-events-replay:local
+docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/replay/files:/replays:ro" live-events-replay:local
 ```
 
 ## Repository layout
