@@ -109,6 +109,22 @@ def test_the_patron_counts_when_its_first_phase_ends_at_health_1():
     assert result[50].team0.patrons == 1
 
 
+def test_the_patron_counts_at_its_boss_killed_when_its_health_never_shows_1():
+    """151529740: the health stopped at 5 when the first phase ended, then the Core fell at 0."""
+    kind, index, lane = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    changes = {
+        40.0: [building(kind, 40.0, index, 3, lane, 5), boss_killed(40.0, 3, 9, killer=101)],
+        45.0: [entity_with_max_health(kind, 45.0, index, 3, lane, health=13800, max_health=13800)],
+        50.25: [building(kind, 50.25, index, 3, lane, 0)],
+    }
+    items = list(timeline(stream(changes, until=90.0)))
+    result = {s.t_s: s for s in items if isinstance(s, GameState)}
+
+    assert [result[t].team0.patrons for t in (39, 40, 49)] == [0, 1, 1]
+    assert result[49].team1.patrons == 0
+    assert items[-1] == End(winner=0)
+
+
 def test_each_building_type_maps_to_its_feature():
     destroyed = [building(kind, 15.0, index, 2, lane, 0) for kind, index, lane in buildings(2)]  # Patron at 0 too
     for objective in BASE_GUARDIAN_OBJECTIVES:
