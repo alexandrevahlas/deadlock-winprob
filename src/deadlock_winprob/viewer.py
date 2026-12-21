@@ -34,14 +34,23 @@ from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNRE
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
-from deadlock_winprob.viewer_session import Publish, Roster, Session, load_session, run_feed, saved_sessions
+from deadlock_winprob.viewer_session import (
+    MAX_DELAY_S,
+    Publish,
+    Roster,
+    Session,
+    load_session,
+    load_settings,
+    run_feed,
+    save_settings,
+    saved_sessions,
+)
 from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, ensure_container, spectates_left
 
 PORT = 8780
 PAGES = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/chart.js": "chart.js"}
 SAMPLES = FRONTEND.parent / "samples"
 RELEASE_EVERY_S = 0.25
-MAX_DELAY_S = 600
 TRAIN = "`uv run python -m deadlock_winprob.train_model`"
 
 
@@ -87,10 +96,9 @@ class Viewer:
         self.portraits = Portraits(self.files.portraits, get)
         self.clients: set[ServerConnection] = set()
         self.session: Session | None = None
-        self.closed: dict[Path, float] = {}  # when each match followed before was closed
         self.opening: set[asyncio.Task] = set()
         self.spectating = threading.Lock()  # one at a time, so the count of the hour is right
-        self.delay_s = 0.0
+        self.delay_s, self.closed = load_settings(self.files.sessions)  # closed: when each saved match ended
 
     def teams(self) -> dict[str, str]:
         """The caster panel's team list, read each time: a team added there shows on the next refresh."""
@@ -172,6 +180,9 @@ class Viewer:
             return
         session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
         self.replace(session)
+        if session.path in self.closed:  # the time of a match whose file was deleted
+            del self.closed[session.path]
+            save_settings(self.files.sessions, self.delay_s, self.closed)
         task = asyncio.create_task(self.start(session, pregame, confirmed, recording, speed))
         self.opening.add(task)
         task.add_done_callback(self.opening.discard)
@@ -179,8 +190,7 @@ class Viewer:
     def replace(self, session: Session) -> None:
         """Show another match, and stop the one followed so far."""
         self.stop()
-        if self.session is not None and self.session.path is not None and self.session.closed_at is not None:
-            self.closed[self.session.path] = self.session.closed_at
+        self.keep_closing_time()
         self.session = session
         self.send_session()
 
@@ -210,24 +220,38 @@ class Viewer:
 
         threading.Thread(target=run, args=(publish,), daemon=True).start()
 
+    def keep_closing_time(self) -> None:
+        """Save when the followed match ended: a restart must not show its result early."""
+        session = self.session
+        if session is None or session.closed_at is None or session.path is None:
+            return
+        if self.closed.get(session.path) != session.closed_at and session.path.exists():
+            self.closed[session.path] = session.closed_at
+            save_settings(self.files.sessions, self.delay_s, self.closed)
+
     def held(self, path: Path) -> bool:
         """Is this saved match still followed, or its end still behind the spoiler delay? Its file
-        already holds what the page may not show yet."""
-        closed_at = self.closed.get(path)
-        if self.session is not None and self.session.path == path:
-            if not self.session.stop.is_set():
-                return True
-            closed_at = self.session.closed_at or closed_at
-        return closed_at is not None and closed_at + self.delay_s > time.monotonic()
+        already holds what the page may not show yet. A match cut by a crash has no closing time, only
+        the last write to its file."""
+        if self.session is not None and self.session.path == path and not self.session.stop.is_set():
+            return True
+        closed_at = self.closed[path] if path in self.closed else path.stat().st_mtime
+        return abs(time.time() - closed_at) < self.delay_s  # abs: a clock set back must not hide it for ever
 
     def open_saved(self, name: str) -> None:
         """Open a match watched before, or a sample. Teams picked on a sample are not written to it."""
         if "/" in name or "\\" in name or not name.endswith(".jsonl"):
             return
         saved = self.files.sessions / name
-        path = saved if saved.is_file() else self.files.samples / name
-        if path.is_file() and not self.held(path):
-            self.replace(load_session(path, keep_teams=path == saved))
+        if saved.is_file():
+            if self.held(saved):
+                return
+            if saved not in self.closed:  # before the teams picked on it change its last write
+                self.closed[saved] = saved.stat().st_mtime
+                save_settings(self.files.sessions, self.delay_s, self.closed)
+            self.replace(load_session(saved))
+        elif (self.files.samples / name).is_file():
+            self.replace(load_session(self.files.samples / name, keep_teams=False))
 
     def stop(self) -> None:
         if self.session is None or (self.session.stop.is_set() and not self.ended_unseen()):
@@ -253,6 +277,7 @@ class Viewer:
         delay = float(value)
         if math.isfinite(delay) and 0 <= delay <= MAX_DELAY_S:
             self.delay_s = delay
+            save_settings(self.files.sessions, self.delay_s, self.closed)
             if self.session is not None:
                 self.session.delay.set_delay(delay)
             broadcast(self.clients, json.dumps({"type": "delay", "delay_s": delay}))
@@ -269,6 +294,7 @@ class Viewer:
 
     async def release_loop(self) -> None:
         while True:
+            self.keep_closing_time()
             if self.session is not None and (messages := self.session.release(time.monotonic())):
                 broadcast(self.clients, json.dumps({"type": "messages", "messages": messages}))
                 if messages[-1]["type"] == "end":
@@ -315,6 +341,7 @@ class Viewer:
             try:
                 await self.release_loop()
             finally:
+                self.keep_closing_time()
                 if self.session is not None:
                     self.session.stop.set()  # a match still opening must not take a spectate now
 

@@ -2,6 +2,7 @@
 spoiler delay."""
 
 import json
+import os
 import sys
 import threading
 import time
@@ -18,6 +19,8 @@ from deadlock_winprob.swings import SwingConfig
 
 STREAM_TEAMS = {2: 0, 3: 1}
 PLAYERS = 12
+MAX_DELAY_S = 600
+SETTINGS = "viewer.json"  # in the folder of the saved matches
 Publish = Callable[[dict[str, Any]], None]
 
 
@@ -89,7 +92,7 @@ class Session:
         self.path: Path | None = None
         self.saving = True
         self.file = None
-        self.closed_at: float | None = None  # monotonic, to know when its spoiler delay is over
+        self.closed_at: float | None = None  # unix time, to know when its spoiler delay is over
         if folder is not None:
             self.path = folder / f"{header['match_id']}.jsonl"
             if self.path.exists():
@@ -142,7 +145,7 @@ class Session:
                 self.delay.push({"type": "unsaved"}, now)
         self.delay.push(message, now)
         if message["type"] == "end":
-            self.close(now)
+            self.close()
 
     def release(self, now: float) -> list[dict[str, Any]]:
         """Messages whose delay is over."""
@@ -150,10 +153,37 @@ class Session:
         self.shown.extend(out)
         return out
 
-    def close(self, now: float | None = None) -> None:
+    def close(self) -> None:
         self.stop.set()
-        self.closed_at = time.monotonic() if now is None else now
+        self.closed_at = time.time()
         self.close_file()
+
+
+def load_settings(folder: Path) -> tuple[float, dict[Path, float]]:
+    """The spoiler delay and when each saved match ended (unix time), kept over a restart."""
+    try:
+        data = json.loads((folder / SETTINGS).read_bytes())
+        delay_s = float(data["delay_s"])
+        if not 0 <= delay_s <= MAX_DELAY_S:
+            raise ValueError(delay_s)
+        return delay_s, {folder / name: float(at) for name, at in data["closed"].items()}
+    except FileNotFoundError:
+        return 0.0, {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as error:
+        print(f"the saved spoiler delay cannot be read, so it is 0: {error!r}", file=sys.stderr)
+        return 0.0, {}
+
+
+def save_settings(folder: Path, delay_s: float, closed: dict[Path, float]) -> None:
+    """Write the settings in one step, without the matches whose file was deleted."""
+    kept = {path.name: at for path, at in closed.items() if path.exists()}
+    part = folder / f"{SETTINGS}.part"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        part.write_text(json.dumps({"delay_s": delay_s, "closed": kept}, ensure_ascii=False), encoding="utf-8")
+        os.replace(part, folder / SETTINGS)
+    except OSError as error:
+        print(f"the spoiler delay is not saved: {error}", file=sys.stderr)
 
 
 def read_lines(path: Path) -> list[dict[str, Any]]:

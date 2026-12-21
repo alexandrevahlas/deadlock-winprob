@@ -36,6 +36,16 @@ def test_every_kind_of_event_is_named_in_words():
 
 
 @needs_node
+def test_a_delay_with_nothing_to_show_says_so_without_telling_if_the_match_is_on():
+    text = "Nothing to show yet: the spoiler delay is 600 seconds, or the broadcast has not started."
+    assert call(("delayedText", 600)) == [text]
+    script = (PAGE / "app.js").read_text()
+    waiting = script[script.index("function waitingText") : script.index("function drawMatch")]
+    assert waiting.index('delay > 0 && ["connecting", "live"].includes(state)') < waiting.index("Waiting for the broadcast")
+    assert 'delay > 0 ? "" : "Connecting"' in script
+
+
+@needs_node
 @pytest.mark.parametrize("script", ["app.js", "chart.js"])
 def test_the_scripts_parse(script):
     subprocess.run([NODE, "--check", PAGE / script], check=True, capture_output=True)

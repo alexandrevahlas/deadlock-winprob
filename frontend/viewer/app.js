@@ -1,4 +1,4 @@
-import { Chart, clock, eventAction, percents } from "/chart.js";
+import { Chart, clock, delayedText, eventAction, percents } from "/chart.js";
 
 const SIDES = ["Amber", "Sapphire"];
 const $ = (id) => document.getElementById(id);
@@ -8,6 +8,7 @@ let socket;
 let match = null; // {header, ticks, events, swings, gaps, players, end, ...}
 let teams = {}; // the teams that can be picked for a side: name -> logo file, "" without one
 let drawing = false;
+let delay = 0; // the spoiler delay in use, in seconds
 
 const teamName = (side) => match.header.teams?.[side] || SIDES[side];
 
@@ -50,6 +51,8 @@ function receive(message) {
 }
 
 function showDelay(seconds) {
+  delay = seconds;
+  scheduleDraw();
   if (document.activeElement !== $("delay")) $("delay").value = seconds;
 }
 
@@ -99,8 +102,14 @@ function stateText({ header, ticks, end }) {
   if (end?.winner != null) return `${teamName(end.winner)} won${last ? ` at ${clock(last.t)}` : ""}`;
   if (end) return last ? `Stopped at ${clock(last.t)}` : "Stopped";
   if (header.stopping) return last ? `Stopping, ${clock(last.t)}` : "Stopping"; // the held back part still comes
-  if (!last) return header.state === "saved" ? "Nothing was saved" : "Connecting";
+  if (!last) return header.state === "saved" ? "Nothing was saved" : delay > 0 ? "" : "Connecting";
   return header.state === "saved" ? `Saved up to ${clock(last.t)}` : `Live, ${clock(last.t)}`;
+}
+
+function waitingText({ state, stopping }) {
+  if (stopping) return null;
+  if (delay > 0 && ["connecting", "live"].includes(state)) return delayedText(delay);
+  return state === "live" ? "Waiting for the broadcast. A match that was just spectated can take a few minutes to start." : null;
 }
 
 function drawMatch() {
@@ -110,9 +119,10 @@ function drawMatch() {
   const { header, ticks, end } = match;
   const last = ticks[ticks.length - 1];
   $("state").textContent = stateText(match);
+  $("state").hidden = !$("state").textContent;
   $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
-  const problem = header.error ?? end?.error ?? (!last && header.state === "live" ? "Waiting for the broadcast. A match that was just spectated can take a few minutes to start." : null);
+  const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem ?? "";
   $("confirm").hidden = header.state !== "confirm";

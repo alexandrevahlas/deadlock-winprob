@@ -126,7 +126,7 @@ The picture shows the sample match under example team names; Leviathan and Cloud
 - **Sample match.** The page lists a recorded ranked match, without player names, that opens with no Docker, no spectate and no network.
 - **Following a match.** Type its id for the odds, the curve with every kill, objective and swing, and the causes of each swing. Point at a mark to read what happened. This needs the live-events server above; the viewer starts its container if needed and never stops it.
 - **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. A match listed as Street Brawl or another mode the model does not know is refused.
-- **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened.
+- **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened, and is kept after a restart.
 - **Night Shift ratings.** Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
 - **Teams.** Picked for each side from the caster panel's list.
 
