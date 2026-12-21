@@ -50,7 +50,8 @@ from deadlock_winprob.live_events import RawEvent
 
 TEAM0, TEAM1 = 2, 3
 MID_BOSS_TEAM = 4
-MAX_TICK_STEP = 64  # one second of ticks
+TICKS_PER_S = 64
+MAX_TICK_STEP = TICKS_PER_S
 # Building entity type -> (TeamState field, buildings each team starts with, health that ends it).
 BUILDINGS = {
     "trooper_boss": ("guardians", 3, 0),
@@ -240,6 +241,17 @@ class Tracker:
 
     def paused(self) -> bool:
         return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
+
+    def pause_began(self) -> int | None:
+        """The second the current pause began, None if the rules do not say. The ticks of earlier
+        pauses are not game time; those of the current one are added to the total when it ends."""
+        for i, rules in self.entities.items():
+            if self.entity_types[i] == "game_rules_proxy" and rules.get("game_paused"):
+                fields = [rules.get(name) for name in ("pause_start_tick", "total_paused_ticks", "game_start_time")]
+                if all(isinstance(value, (int, float)) for value in fields) and fields[0]:  # tick 0: not set
+                    pause_start, earlier_pauses, game_start_s = fields
+                    return int(((pause_start - earlier_pauses) / TICKS_PER_S - game_start_s) // 1)
+        return None
 
     def team_of(self, index: int | None) -> int | None:
         if index is None or self.entity_types.get(index) != "player_pawn":
@@ -459,6 +471,8 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             return
         if not tracker.clock_started:
             continue
+        if not clock_was_running and tracker.paused() and (began := tracker.pause_began()) is not None:
+            second = began  # joined during a pause: game_time is already past it, and will jump back
         if not clock_was_running and rejoined and current is not None:
             yield Gap(from_s=current, to_s=second)
             rejoined = False

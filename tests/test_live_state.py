@@ -9,6 +9,8 @@ from live_fixtures import (
     BASE_GUARDIAN_OBJECTIVES,
     BASE_POSITION,
     MID_BOSS_TEAM,
+    START_TICK,
+    TICKS_PER_S,
     at,
     boss_killed,
     building,
@@ -321,6 +323,79 @@ def test_a_pause_does_not_advance_game_time_when_the_server_clock_runs_on_and_ju
 
     assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(0, 61))
     assert [result[t].team0.heroes_alive for t in (50, 54, 55, 60)] == [6, 6, 5, 5]
+
+
+PAUSE_AT, PAUSE_S = 50, 300  # game second and length of the pause in paused_match
+
+
+def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = False, **changed_rules) -> list[RawEvent]:
+    """Ticks of a match paused for PAUSE_S at PAUSE_AT, from `start` to `stop` in seconds since 0:00
+    with that pause counted, and earlier_s of pauses before. joined: it opens with a full snapshot."""
+    events = []
+    for i in range(round(start * 4), round(stop * 4) + 1):
+        now = i / 4
+        paused = PAUSE_AT <= now < PAUSE_AT + PAUSE_S
+        resumed = now >= PAUSE_AT + PAUSE_S
+        game_time = now - PAUSE_S if resumed else now  # the server's clock runs on, then jumps back
+        tick = START_TICK + round((now + earlier_s) * TICKS_PER_S)
+        state = {
+            "game_start_time": START_TICK / TICKS_PER_S,
+            "game_paused": paused,
+            "pause_start_tick": START_TICK + (PAUSE_AT + earlier_s) * TICKS_PER_S if paused else 0,
+            "total_paused_ticks": (earlier_s + (PAUSE_S if resumed else 0)) * TICKS_PER_S,
+        } | changed_rules
+        opening = snapshot(game_time)[:-1] if joined and now == start else []
+        for e in [*opening, rules(game_time), tick_end(game_time)]:
+            data = json.loads(e.data)
+            if "game_time" in data:
+                data["tick"] = tick
+            if data.get("entity_type") == "game_rules_proxy":
+                data |= state
+            events.append(RawEvent(e.name, json.dumps(data), 0.0))
+    return events
+
+
+def seconds_and_gaps(events: list[RawEvent]) -> tuple[list[int], list[Gap]]:
+    items = list(timeline([*events, end()]))
+    return [i.t_s for i in items if isinstance(i, GameState)], [i for i in items if isinstance(i, Gap)]
+
+
+@pytest.mark.parametrize("earlier_s", [0, 40])
+def test_a_match_joined_during_a_pause_starts_at_the_second_the_pause_began(earlier_s):
+    seconds, gaps = seconds_and_gaps(paused_match(200, 360, earlier_s, joined=True))
+
+    assert seconds == list(range(50, 61))
+    assert gaps == []
+
+
+@pytest.mark.parametrize("earlier_s", [0, 40])
+def test_a_reconnect_during_a_pause_goes_on_from_the_second_the_pause_began(earlier_s):
+    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True))
+
+    assert seconds == list(range(0, 61))
+    assert gaps == [Gap(from_s=50, to_s=50)]
+
+
+def test_a_feed_cut_before_a_pause_and_back_during_it_misses_only_the_seconds_played():
+    seconds, gaps = seconds_and_gaps(paused_match(0, 40, joined=True) + paused_match(200, 360, joined=True))
+
+    assert seconds == [*range(0, 41), *range(50, 61)]
+    assert gaps == [Gap(from_s=40, to_s=50)]
+
+
+@pytest.mark.parametrize("earlier_s", [0, 40])
+def test_a_pause_that_ends_while_disconnected_leaves_a_gap_of_the_seconds_played(earlier_s):
+    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True))
+
+    assert seconds == [*range(0, 51), *range(55, 61)]
+    assert gaps == [Gap(from_s=50, to_s=55)]
+
+
+@pytest.mark.parametrize("unusable", [{"pause_start_tick": None}, {"total_paused_ticks": None}, {"pause_start_tick": 0}])
+def test_without_the_fields_of_a_pause_the_servers_clock_is_used(unusable):
+    seconds, _ = seconds_and_gaps(paused_match(200, 360, joined=True, **unusable))
+
+    assert seconds == [200]
 
 
 def test_the_clock_starts_after_the_game_rules_arrive():
