@@ -12,7 +12,8 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   from hero_killed (the second of the event), matched to the player through the pawn's controller.
 - A building is destroyed at its first health 0 (health 1 for the Patron, whose first phase ends
   there) or when its entity is deleted. One that is missing from the stream counts as destroyed,
-  which covers a stream joined late.
+  which covers a stream joined late. A Patron's first phase also ends at its boss_killed: in about 5% of
+  full match replays its health never showed 1 (it stopped at 5 in 151529740 and at 7 in 151481271).
 - Base Guardians are not sent as entities. Each lane has two; boss_killed names them by objective
   id, and the dump's objective time is the second one.
 - The Mid Boss kill goes to the team of the hero with the final hit (boss_killed). The claim goes to
@@ -57,6 +58,7 @@ BUILDINGS = {
 }
 BASE_GUARDIAN_OBJECTIVES = range(12, 16)  # ECitadelTeamObjective BarrackBoss_Lane1 to Lane4
 BASE_GUARDIANS_PER_LANE = 2
+PATRON_OBJECTIVE = 9  # ECitadelTeamObjective Titan, killed when a Patron's first phase ends
 # A respawned hero is near full health; a dead one can show some health at the base before that
 # (233 of 1895 in a recorded match), and a respawn has been seen at 1665 of 2149.
 RESPAWN_HEALTH_SHARE = 0.5
@@ -242,6 +244,10 @@ class Tracker:
         owner, objective = data.get("objective_team"), data.get("objective_id")
         if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
             self.base_guardian_kills[(owner, objective)] += 1
+        elif owner in (TEAM0, TEAM1) and objective == PATRON_OBJECTIVE:
+            self.destroyed.update(
+                i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner
+            )
         elif owner == MID_BOSS_TEAM:
             killer = self.team_of(data.get("killer"))
             self.mid_bosses.append(MidBoss(killed_s=second, killed_by=killer if killer in (TEAM0, TEAM1) else None))
