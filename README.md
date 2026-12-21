@@ -186,6 +186,7 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 
 - The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
 - On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
+- The % is calibrated on ranked games. On organised games it looks too cautious before 30 minutes, and there are too few Night Shift games so far to correct it.
 - Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
 - Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays is in progress.
 - Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.
