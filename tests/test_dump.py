@@ -84,14 +84,24 @@ def write_vortex(con: duckdb.DuckDBPyConnection, path: Path, rows: list[dict], c
 @pytest.fixture
 def manifest(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> dict:
     """A base file, and a delta file with its columns in another order, a newer version of
-    player 11 and a player of the next partition."""
-    write_vortex(con, tmp_path / "base.vortex", [PLAYER, PLAYER | {"account_id": 12, "player_slot": 2}], list(COLUMN_TYPES))
+    player 11, matches of other modes and the first match of the next partition."""
+    base = [
+        PLAYER | {"account_id": 12, "player_slot": 2},
+        PLAYER,
+        PLAYER | {"match_id": 152000000, "match_mode": "PrivateLobby"},
+    ]
+    write_vortex(con, tmp_path / "base.vortex", base, list(COLUMN_TYPES))
     newer = PLAYER | {"created_at": "2026-12-12 02:00:00+00", "hero_id": 8, "stats.kills": [1, 3]}
-    late = [newer, PLAYER | {"match_id": 153000001}, PLAYER | {"match_id": 152000002, "match_mode": "Unranked"}]
+    late = [
+        newer,
+        PLAYER | {"match_id": 152000002, "match_mode": "Unranked"},
+        PLAYER | {"match_id": 152000003, "game_mode": "StreetBrawl"},
+        PLAYER | {"match_id": 153000000},
+    ]
     write_vortex(con, tmp_path / "delta.vortex", late, list(reversed(COLUMN_TYPES)))
     files = [
         {"kind": "base", "partition": 152, "key": "base.vortex"},
-        {"kind": "delta", "rows_by_partition": {"152": 2, "153": 1}, "key": "delta.vortex"},
+        {"kind": "delta", "rows_by_partition": {"152": 3, "153": 1}, "key": "delta.vortex"},
     ]
     return {"public_url": str(tmp_path), "tables": {"match_player": {"files": files}}}
 
@@ -109,17 +119,30 @@ def test_vortex_files_are_cached_with_the_columns_types_and_values_of_the_dump(c
         schema = con.execute(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM '{path}')").fetchall()
         assert schema == [(c, COLUMN_TYPES[c].replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")) for c in columns]
     newer = {"hero_id": 8, "stats.kills": [1, 3]}
-    players = con.execute(f"SELECT * FROM '{tmp_path / 'raw' / 'players_152.parquet'}' ORDER BY player_slot").fetchall()
+    players = con.execute(f"SELECT * FROM '{tmp_path / 'raw' / 'players_152.parquet'}' ORDER BY match_id, player_slot").fetchall()
     assert players == [
+        expected(dump.PLAYER_COLUMNS, match_id=152000000, match_mode="PrivateLobby"),
         expected(dump.PLAYER_COLUMNS, **newer),
         expected(dump.PLAYER_COLUMNS, account_id=12, player_slot=2),
     ]
     filters = con.execute(f"SELECT * FROM '{tmp_path / 'raw' / 'filters_152.parquet'}' ORDER BY match_id, player_slot").fetchall()
     assert filters == [
+        expected(dump.FILTER_COLUMNS, match_id=152000000, match_mode="PrivateLobby"),
         expected(dump.FILTER_COLUMNS),
         expected(dump.FILTER_COLUMNS, player_slot=2),
         expected(dump.FILTER_COLUMNS, match_id=152000002, match_mode="Unranked"),
+        expected(dump.FILTER_COLUMNS, match_id=152000003, game_mode="StreetBrawl"),
     ]
+
+
+def test_columns_are_matched_by_name_when_files_order_them_differently(con, tmp_path):
+    first, second = tmp_path / "first.vortex", tmp_path / "second.vortex"
+    con.execute(f"COPY (SELECT 1::UINTEGER AS a, 'x' AS b, 5::UINTEGER AS c) TO '{first}' (FORMAT vortex)")
+    con.execute(f"COPY (SELECT 6::UINTEGER AS c, 'y' AS b, 2::UINTEGER AS a) TO '{second}' (FORMAT vortex)")
+
+    rows = con.execute(dump.select_rows([str(first), str(second)], ("a", "b", "c"), "TRUE")).fetchall()
+
+    assert sorted(rows) == [(1, "x", 5), (2, "y", 6)]
 
 
 def test_live_parity_reads_the_newest_player_rows_of_a_match(con, manifest):
