@@ -11,7 +11,7 @@ from deadlock_winprob.find_match import HEROES_CACHE
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.watch import IMAGE, SPECTATE_LOG, Run, container_state, run_command, spectates_left
 
-PATCH = Path("server/live-events.patch")
+PATCH = Path(__file__).resolve().parents[2] / "server" / "live-events.patch"
 PATCH_LABEL = "winprob.patch"
 MIN_FREE_GB = 5
 

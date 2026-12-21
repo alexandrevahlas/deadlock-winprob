@@ -109,6 +109,28 @@ To rehearse on a recording:
 uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 4
 ```
 
+## Match viewer
+
+An optional page for a caster to follow one match by its id, with nothing on stream. It runs beside `watch`.
+
+```
+uv run winprob viewer                       # http://localhost:8780
+uv run winprob viewer --recording <recording> --speed 4
+```
+
+<img src="docs/images/viewer.png" width="720" alt="The match viewer on the sample match: both teams' odds and heroes, the win probability curve with a mark for every kill, building and Mid Boss, and the list of swings with their causes">
+
+The picture shows the sample match under example team names; Leviathan and Cloud9 did not play it.
+
+- **Sample match.** The page lists a recorded ranked match, without player names, that opens with no Docker, no spectate and no network.
+- **Following a match.** Type its id for the odds, the curve with every kill, objective and swing, and the causes of each swing. Point at a mark to read what happened. This needs the live-events server above; the viewer starts its container if needed and never stops it.
+- **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. A match listed as Street Brawl or another mode the model does not know is refused.
+- **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened.
+- **Night Shift ratings.** Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
+- **Teams.** Picked for each side from the caster panel's list.
+
+Matches are saved in `recordings/viewer/` and can be opened again from the page. Hero portraits are fetched once each from the deadlock-api assets; without a connection the page shows initials.
+
 ## Pre-game ratings
 
 ```
@@ -120,6 +142,8 @@ uv run python -m deadlock_winprob.pregame_report    # docs/pregame-report.md
 Fetch before a broadcast, never during a game. A player new to Night Shift rates 0.
 
 ## Reproducing the model
+
+The trained model comes with the repository (`models/model.json`), so none of this is needed to run a broadcast or the viewer.
 
 ```
 uv run python -m deadlock_winprob.build_training_data   # data/ from the deadlock-api dump
@@ -151,6 +175,7 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 | `live_events.py`, `live_state.py`, `live_runner.py`, `live_parity.py` | live feed client, game state from events, recording and replay, parity check |
 | `swings.py`, `attribution.py`, `cards.py` | swing detection, exact cause split, card text |
 | `delivery.py`, `stream_server.py`, `frontend/` | messages, stream delay and manual gate, overlay and caster panel |
+| `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
 | `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
 | `server/live-events.patch` | the live-events server patch |
@@ -175,6 +200,7 @@ The full list is kept with each report.
 - Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Objective icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
+- Hero portraits in the viewer: Valve's, fetched from the deadlock-api assets when a match is shown.
 - Team logos: each team's own, from its page on [edl.gg](https://edl.gg).
 - Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).
 

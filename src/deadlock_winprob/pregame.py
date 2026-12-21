@@ -38,8 +38,12 @@ FADE_S = 600  # the rating edge falls linearly from full at 0:00 to nothing at 1
 CUTOFF = "2026-10-01"  # games before it choose RATING_K and HALF_LIFE_DAYS; games after score them
 
 DLNS_STATS_PAGE = "https://dlns-stats.co.uk/db/matches/latest/paged?page={page}&per_page=20&include_players=1"
-DEFAULT_HISTORY = Path("data/pregame/dlns_games.json")
-DEFAULT_RATINGS = Path("data/pregame/ratings.json")
+PREGAME = Path(__file__).resolve().parents[2] / "data" / "pregame"
+DEFAULT_HISTORY = PREGAME / "dlns_games.json"
+DEFAULT_RATINGS = PREGAME / "ratings.json"
+# On 2026-12-21, 91 public matches had at most 4 rated players of 12, and 148 of the last 150 Night
+# Shift games had at least 7.
+MIN_RATED = 6
 DAY_S = 86400
 
 
@@ -220,6 +224,32 @@ def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY, rati
     """ratings_for_match for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz."""
     match = re.match(r"\d+", recording.name)
     return ratings_for_match(int(match.group()), history, ratings) if match else load_ratings(ratings)
+
+
+class NightShiftRatings(Ratings):
+    """Ratings whose edge is 0 until MIN_RATED players of the match are known from Night Shift. The
+    feed does not say what kind of match it is, and the ratings must never touch a public one."""
+
+    applied = False
+
+    def edge(self, team0: Iterable[int], team1: Iterable[int], at: int) -> float:
+        team0, team1 = list(team0), list(team1)
+        self.applied = sum(a in self.players for a in team0 + team1) >= MIN_RATED
+        return super().edge(team0, team1, at) if self.applied else 0.0
+
+
+def night_shift_ratings(
+    match_id: int, mode: str | None, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS
+) -> tuple[NightShiftRatings | None, str]:
+    """Ratings for a match, or None and why not. mode is its mode in the public list, None if unlisted."""
+    if mode not in (None, "PrivateLobby"):
+        return None, f"This match is in the public list ({mode}), so player ratings stay off."
+    loaded = ratings_for_match(match_id, history, ratings)
+    if loaded is None:
+        return None, "Player ratings stay off: no ratings file yet (README, Pre-game ratings)."
+    out = NightShiftRatings(loaded.k, loaded.half_life_days)
+    out.players = loaded.players
+    return out, ""
 
 
 def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:
