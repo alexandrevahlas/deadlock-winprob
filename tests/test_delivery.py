@@ -1,12 +1,24 @@
 """Delay buffer, manual mode and replay determinism (brief tests 5, 6 and 7)."""
 
-from deadlock_winprob.delivery import DelayBuffer, Gate, encode, pipeline
+import json
+
+from deadlock_winprob.delivery import DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
 from deadlock_winprob.swings import SwingConfig
-from live_fixtures import boss_killed, controller, hero_killed, pawn, rejuv, stream, team_msg
+from live_fixtures import boss_killed, building, buildings, controller, hero_killed, pawn, rejuv, stream, team_msg
 from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
-LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, first_card_s=120, mid_boss_settle_s=20)
+LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+
+KILL = [
+    pawn(130.0, 107, 3, health=0),
+    hero_killed(130.0, victim=107, attacker=101, victim_team=3),
+    controller(130.0, 1, 2, kills=1, net_worth=4000),
+]
+
+
+def test_a_card_stays_on_screen_for_eight_seconds():
+    assert load_stream_settings().card_s == StreamSettings().card_s == 8
 
 
 # 5. Delay buffer
@@ -98,6 +110,27 @@ def fight_stream() -> list:
         },
         until=260.0,
     )
+
+
+def test_the_fight_a_game_ends_in_reaches_the_panel_before_the_end_message():
+    patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    changes = {
+        130.0: KILL,
+        134.0: [building("boss_tier3", 134.0, patron[1], 3, None, 1)],
+        138.25: [building("boss_tier3", 138.25, patron[1], 3, None, 0)],  # the Core: Team0 wins
+    }
+
+    messages = [m for m in pipeline(stream(changes, until=150.0), MODEL, LOOSE) if m["type"] in ("swing", "end")]
+
+    assert [(m["type"], m.get("on_air"), m.get("held")) for m in messages] == [("swing", False, "game over"), ("end", None, None)]
+
+
+def test_a_fight_cut_by_a_gap_makes_no_card():
+    events = stream({130.0: KILL}, until=200.0)
+    cut = [e for e in events if e.name == "end" or not 135.0 < json.loads(e.data).get("game_time", 0) < 145.0]
+
+    assert [m["type"] for m in pipeline(events, MODEL, LOOSE) if m["type"] in ("swing", "gap")] == ["swing"]
+    assert [m["type"] for m in pipeline(cut, MODEL, LOOSE) if m["type"] in ("swing", "gap")] == ["gap"]
 
 
 def test_replaying_a_recording_twice_gives_byte_identical_messages():

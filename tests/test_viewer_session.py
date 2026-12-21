@@ -8,6 +8,8 @@ import pytest
 from deadlock_winprob.model import Model
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.viewer_session import Roster, Session, load_session, run_feed, saved_sessions
+from live_fixtures import building, buildings, stream
+from test_delivery import KILL, LOOSE, MODEL
 from viewer_feed import match_feed
 
 HEADER = {"type": "match", "match_id": 5, "opened_at": 1.0, "state": "live", "teams": ["", ""]}
@@ -124,3 +126,18 @@ def test_a_full_disk_stops_the_saving_and_not_the_match(tmp_path, capsys):
     assert session.release(now=0) == [tick(1), {"type": "unsaved"}, tick(2), tick(3), {"type": "end", "winner": 0}]
     assert session.stop.is_set()
     assert "no longer saved" in capsys.readouterr().err
+
+
+def test_a_match_shows_the_fight_it_ends_in_and_no_swing_for_a_fight_cut_by_a_gap():
+    patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    core = {134.0: [building("boss_tier3", 134.0, patron[1], 3, None, 1)], 138.25: [building("boss_tier3", 138.25, patron[1], 3, None, 0)]}
+    won = stream({130.0: KILL, **core}, until=150.0)
+    cut = [e for e in stream({130.0: KILL}, until=200.0) if e.name == "end" or not 135 < json.loads(e.data).get("game_time", 0) < 145]
+
+    def seen(events):
+        messages = []
+        run_feed(events, MODEL, LOOSE, None, Roster({}), threading.Event(), messages.append)
+        return [m["type"] for m in messages if m["type"] in ("swing", "gap", "end")]
+
+    assert seen(won) == ["swing", "end"]
+    assert seen(cut) == ["gap", "end"]

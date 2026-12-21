@@ -14,7 +14,7 @@ mode = "auto"
 display = "cards"
 
 # Seconds a swing card stays on the overlay.
-card_s = 6
+card_s = 8
 
 # Show the Rejuvenator buff countdown on the overlay too (it is always on the panel).
 overlay_rejuv = false
@@ -31,6 +31,7 @@ team_logos = ["", ""]
 [icons]
 "Walker Down" = "walker.svg"
 "Base Guardian Down" = "guardian.svg"
+"Guardian Down" = "guardian.svg"
 "Shrine Down" = "shrine.png"
 "Hidden King Down" = "hidden_king.png"  # a "Patron Down" card shows the Patron that fell
 "Archmother Down" = "archmother.png"
