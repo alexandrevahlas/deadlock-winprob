@@ -1,8 +1,8 @@
 """The text of a swing card. Every word viewers can see is in the TEXT table below.
 
-A building or Mid Boss card names that objective. A card at the end of a fight names what happened
-in it, not the biggest model cause: the building kind or the Mid Boss the gaining team took with the
-most points, else "Team fight" if it won the kills, else the biggest cause. The panel shows the top
+A card at the end of a fight names what happened in it, not the biggest model cause: the building
+kind or the Mid Boss the gaining team took with the most points, else "Team fight" if it won the
+kills, else the biggest cause. Lane Guardians are named only when they are the biggest cause. The panel shows the top
 3 causes with their points, with each second's souls credited to that second's kills and buildings.
 """
 
@@ -66,7 +66,7 @@ BUILDING_FEATURE = {
     "Patron": "patrons",
 }
 TOP_CAUSES = 3
-NOT_NAMED = {"Guardian"}  # lane Guardians barely move a game: a fight with one is a team fight
+NOT_NAMED = {"Guardian"}  # lane Guardians barely move a game: named only as the biggest cause
 BUILDINGS = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons")
 
 
@@ -111,7 +111,8 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
             if rift["secured_s"] is not None and before["t_s"] < rift["secured_s"] <= after["t_s"]:
                 rift_souls = [rift_souls[team] + rift["souls"][team] for team in (0, 1)]
         out.append(stat("rift souls", rift_souls, [thousands(v, sign=True) for v in rift_souls]))
-    if cause == "Rejuv push" or (cause == "Rift" and sum(taken) > 0):
+    fight = cause not in ("Rejuv push", "Rift", "Mid Boss")
+    if cause == "Rejuv push" or (cause == "Rift" and sum(taken) > 0) or (fight and sum(taken) >= 2):
         out.append(stat("buildings", taken, [str(t) for t in taken]))
     if cause == "Mid Boss" and mid_boss is not None and sum(mid_boss["pickups"]):
         out.append(stat("rejuvenators", mid_boss["pickups"], [str(n) for n in mid_boss["pickups"]]))
@@ -176,6 +177,8 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     taken = [cause for cause in taken if gained[cause] > 0]
     if taken:
         return max(taken, key=lambda cause: (gained[cause], cause))
+    if after[f"guardians_{team}"] > before[f"guardians_{team}"] and gained["Guardian"] == max(gained.values()):
+        return "Guardian"
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
     if kills_won:
         return "Team fight"
@@ -212,7 +215,7 @@ def make_card(
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
     the team that gained: two lines for the overlay, and the top causes with points for the panel.
-    trigger is the building kind or "Mid Boss" that fired the card; rows are every second from
+    trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second from
     before to after, to credit souls to their events; owner is the team the trigger belongs to (the
     team with the Rejuvenator buff, or that took the rift), named in the header."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1

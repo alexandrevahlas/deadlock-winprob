@@ -22,7 +22,7 @@ from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings
-from deadlock_winprob.swings import BUILDING_CAUSES, SwingConfig, SwingDetector, gained, points
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, gained, points
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -34,7 +34,7 @@ class StreamSettings:
     delay_s: float = 0
     mode: str = "auto"
     display: str = "cards"
-    card_s: float = 6
+    card_s: float = 8
     overlay_rejuv: bool = False
     team_names: list[str] = field(default_factory=lambda: list(DEFAULT_NAMES))
     # Images made for the stream, as file names in frontend/assets/; empty shows text only.
@@ -102,51 +102,54 @@ def pipeline(
     last_urn = None
     previous = None
     for row in run(events, model, ratings):
-        if "end" in row:
-            yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
-            continue
-        if "t_s" not in row:
+        team_names = names()
+        if "t_s" in row:
+            tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+            yield {**tick, "pregame": True} if ratings is not None else tick
+            if previous is not None and (happened := second_events(previous["features"], row["features"])):
+                yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
+            previous = row
+            mid_boss = row["mid_bosses"][-1] if row["mid_bosses"] else None
+            if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
+                yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
+            last_mid_boss = mid_boss
+            urn = (row.get("urns") or [None])[-1]
+            if urn is not None and urn != last_urn:
+                yield {"type": "urn", "t_s": row["t_s"], **urn}
+            last_urn = urn
+        elif "end" not in row:
             yield {"type": "gap", "from_s": row["gap_from_s"], "to_s": row["gap_to_s"]}
             previous = None
-            continue
-        team_names = names()
-        tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
-        yield {**tick, "pregame": True} if ratings is not None else tick
-        if previous is not None and (happened := second_events(previous["features"], row["features"])):
-            yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
-        previous = row
-        mid_boss = row["mid_bosses"][-1] if row["mid_bosses"] else None
-        if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
-            yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
-        last_mid_boss = mid_boss
-        urn = (row.get("urns") or [None])[-1]
-        if urn is not None and urn != last_urn:
-            yield {"type": "urn", "t_s": row["t_s"], **urn}
-        last_urn = urn
-        game_row = {**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row
-        for swing in detector.feed(game_row):
-            card = make_card(model, swing.before_row, swing.after_row, swing.start_s, team_names, swing.trigger, swing.rows, swing.team)
-            on_air, held = swing.on_air, swing.held
-            if on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts):
-                on_air, held = False, "pre-game edge"
-                sign = 1 if card["team"] == 0 else -1
-                edge_pts = sign * 100 * (
-                    (swing.after_row["p_shown"] - swing.before_row["p_shown"]) - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
-                )
-                card = {**card, "top_causes": [*card["top_causes"], [PREGAME_CAUSE, round(edge_pts, 1)]]}
-            yield {
-                "type": "swing",
-                "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
-                "start_s": swing.start_s,
-                "t_s": swing.end_s,
-                "before": swing.before_row.get("p_shown", swing.before),
-                "after": swing.after_row.get("p_shown", swing.after),
-                "on_air": on_air,
-                "held": held,
-                "flat": is_flat(swing.before_row, swing.after_row, config.threshold_pts),
-                "trigger": swing.trigger,
-                "card": card,
-            }
+        # Gaps and the end are fed too: a gap drops what was under way, the end closes it.
+        for swing in detector.feed({**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row):
+            yield swing_message(swing, model, config, team_names)
+        if "end" in row:
+            yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
+
+
+def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
+    card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team)
+    on_air, held = swing.on_air, swing.held
+    if on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts):
+        on_air, held = False, "pre-game edge"
+        sign = 1 if card["team"] == 0 else -1
+        edge_pts = sign * 100 * (
+            (swing.after_row["p_shown"] - swing.before_row["p_shown"]) - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
+        )
+        card = {**card, "top_causes": [*card["top_causes"], [PREGAME_CAUSE, round(edge_pts, 1)]]}
+    return {
+        "type": "swing",
+        "id": f"swing-{swing.end_s}-{swing.trigger or 'fight'}",
+        "start_s": swing.start_s,
+        "t_s": swing.end_s,
+        "before": swing.before_row.get("p_shown", swing.before),
+        "after": swing.after_row.get("p_shown", swing.after),
+        "on_air": on_air,
+        "held": held,
+        "flat": is_flat(swing.before_row, swing.after_row, config.threshold_pts),
+        "trigger": swing.trigger,
+        "card": card,
+    }
 
 
 class DelayBuffer:
@@ -172,8 +175,8 @@ class DelayBuffer:
 
 
 class Gate:
-    """Decides which messages go towards the overlay. Swings held by the detector (early, cooldown)
-    never do. In manual mode an on-air swing waits until send(id), and drop(id) discards it."""
+    """Decides which messages go towards the overlay. Swings held by the detector
+    (cooldown, a recap that covers them) never do. In manual mode an on-air swing waits until send(id), and drop(id) discards it."""
 
     def __init__(self, mode: str = "auto") -> None:
         self.set_mode(mode)

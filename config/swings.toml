@@ -9,21 +9,22 @@ threshold_pts = 10
 hold_s = 5
 
 # A fight is every kill, hero death, building, Mid Boss kill or claim until this many seconds pass
-# with none. A fight that made no objective card goes out as one card at that moment.
+# with none. It then goes out as one card, for everything that happened in it.
 quiet_s = 20
 
-# Seconds after a card on air before a fight-end card may go on air; one inside it is shown on the
-# caster panel only. Building and Mid Boss cards go out at their moment regardless.
-cooldown_s = 30
+# A fight that lasts this many seconds no longer waits for the quiet: its card goes out as soon as
+# the change meets the two rules above.
+max_fight_s = 120
 
-# Fights that start before this game second never go on air (the first two minutes).
-first_card_s = 120
+# Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster
+# panel only.
+cooldown_s = 60
 
 # A Mid Boss card waits until all three Rejuvenators are picked up, or this many seconds after the
 # kill, so that a steal (the other team's pickup moves the claim) is never credited to the killer.
 mid_boss_settle_s = 20
 
-# The end-of-lanes card: once this many of the six lane Guardians are down (the Deadlock wiki's
+# The end-of-lanes card, the first one on air: once this many of the six lane Guardians are down (the Deadlock wiki's
 # "half the towers"), never before lanes_end_floor_s (Statlocker's 9:00 laning cutoff) and at
 # lanes_end_cap_s at the latest, and only once no fight is going on.
 lanes_end_guardians = 3

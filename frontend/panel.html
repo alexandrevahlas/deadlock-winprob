@@ -220,7 +220,7 @@ function renderSwings() {
         li.append(head, causes);
         const status = document.createElement("div");
         status.className = "held";
-        if (swing.held === "early") status.textContent = "held: first two minutes";
+        if (swing.held === "laning") status.textContent = "held: before the end of lanes";
         else if (swing.held === "cooldown") status.textContent = "held: cooldown";
         else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it
         else if (pending.has(swing.id)) {
