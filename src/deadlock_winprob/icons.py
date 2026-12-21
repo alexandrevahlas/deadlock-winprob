@@ -1,4 +1,4 @@
-"""Valve's objective icons for the swing cards, as copied by the deadlock-api project and the Deadlock wiki.
+"""Valve's icons for the swing cards, as copied by the deadlock-api project and the Deadlock wiki.
 
 They belong to Valve and ship with the repo in frontend/assets/, under the file names
 config/stream.toml uses. `winprob fetch-icons` downloads the ones that are missing."""
@@ -13,6 +13,8 @@ ICONS = {
     "mid_boss.png": f"{GAME_ICONS}/minimap/boss_marker_neutral_psd.png",
     "rejuvenator.svg": f"{GAME_ICONS}/hud/icons/rejuvenator.svg",
     "rift.svg": f"{GAME_ICONS}/minimap/minimap_icon_koth.svg",
+    "team_fight.svg": f"{GAME_ICONS}/icons/properties/melee.svg",
+    "souls.svg": f"{GAME_ICONS}/hud/icons/icon_souls.svg",
     "hidden_king.png": "https://cdn.deadlock.wiki/Hidden_King.png",
     "archmother.png": "https://cdn.deadlock.wiki/Archmother.png",
 }

@@ -200,7 +200,7 @@ The full list is kept with each report.
 - Live feed: [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events), MIT licensed, with the patch in `server/`.
 - Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
-- Objective icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
+- Card icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
 - Hero portraits in the viewer: Valve's, fetched from the deadlock-api assets when a match is shown.
 - Team logos: each team's own, from its page on [edl.gg](https://edl.gg).
 - Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).
