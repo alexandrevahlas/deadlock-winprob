@@ -65,6 +65,7 @@ function apply(m) {
   else if (m.type === "roster") match.players = m.players;
   else if (m.type === "ratings") match.ratings = m.applied;
   else if (m.type === "rejuv") match.rejuv = m;
+  else if (m.type === "unsaved") match.unsaved = true;
   else if (m.type === "end") match.end = m;
 }
 
@@ -257,6 +258,7 @@ function drawNotes(ticks) {
   const now = ticks[ticks.length - 1]?.t;
   if (rejuv?.window_end_s > now) notes.push(`Rejuvenators picked up: ${teamName(0)} ${rejuv.pickups[0]}, ${teamName(1)} ${rejuv.pickups[1]}. The buff lasts until ${clock(rejuv.window_end_s)}.`);
   if (header.mode !== "Ranked") notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
+  if (match.unsaved) notes.push("This match is no longer saved: its file could not be written.");
   if (header.ratings_note) notes.push(header.ratings_note);
   else if (header.ratings) notes.push(ratings ? "Night Shift player ratings are on. They fade out by 10:00." : "Night Shift player ratings are waiting: fewer than 6 of the players seen so far have a rating.");
   if (ticks.length && ticks[0].t > 5) notes.push(`Joined at ${clock(ticks[0].t)}. Mid Boss and Base Guardian kills before that are not known.`);
@@ -269,14 +271,17 @@ $("open-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const id = $("open-id").value.match(/\d{6,}/); // also finds the id in a pasted link
   if (!id) return $("open-id").select();
+  if (!$("delay").reportValidity()) return;
+  sendDelay(); // also when it was typed without pressing Set
   send("open", { match_id: Number(id[0]), pregame: $("open-ratings").checked });
 });
+const sendDelay = () => send("delay", { value: Number($("delay").value) });
 $("confirm").addEventListener("click", () => {
   send("open", { match_id: match.header.match_id, pregame: match.header.asked_ratings, confirmed: true });
 });
 $("delay-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  send("delay", { value: Number($("delay").value) });
+  sendDelay();
   $("delay").blur();
 });
 for (const side of [0, 1]) {

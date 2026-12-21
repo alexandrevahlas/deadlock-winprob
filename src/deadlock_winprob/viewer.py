@@ -168,7 +168,7 @@ class Viewer:
         """Follow a match in place of the current one. Opening takes a while (container, spectate), so
         it runs on its own: a stop or another match must get through meanwhile."""
         current = self.session
-        if current is not None and current.header["match_id"] == match_id and not current.stop.is_set():
+        if current is not None and current.header["match_id"] == match_id and (not current.stop.is_set() or self.ended_unseen()):
             return
         session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
         self.replace(session)
@@ -218,7 +218,7 @@ class Viewer:
             if not self.session.stop.is_set():
                 return True
             closed_at = self.session.closed_at or closed_at
-        return closed_at is not None and time.monotonic() - closed_at < self.delay_s
+        return closed_at is not None and closed_at + self.delay_s > time.monotonic()
 
     def open_saved(self, name: str) -> None:
         """Open a match watched before, or a sample. Teams picked on a sample are not written to it."""
@@ -230,10 +230,17 @@ class Viewer:
             self.replace(load_session(path, keep_teams=path == saved))
 
     def stop(self) -> None:
-        if self.session is not None and not self.session.stop.is_set():
+        if self.session is None or (self.session.stop.is_set() and not self.ended_unseen()):
+            return
+        if not self.session.stop.is_set():
             self.session.publish({"type": "end", "error": "Stopped here."}, time.monotonic())
-            self.session.header["stopping"] = True
-            broadcast(self.clients, json.dumps({"type": "stopping"}))
+        self.session.header["stopping"] = True
+        broadcast(self.clients, json.dumps({"type": "stopping"}))
+
+    def ended_unseen(self) -> bool:
+        """The match is over, but only behind the spoiler delay. The page must behave as if it were live."""
+        session = self.session
+        return session is not None and session.stop.is_set() and bool(session.delay.waiting) and not session.header.get("stopping")
 
     def session_message(self) -> dict[str, Any]:
         session = self.session
@@ -264,6 +271,8 @@ class Viewer:
         while True:
             if self.session is not None and (messages := self.session.release(time.monotonic())):
                 broadcast(self.clients, json.dumps({"type": "messages", "messages": messages}))
+                if messages[-1]["type"] == "end":
+                    self.send_home()  # it can be opened again from now on
             await asyncio.sleep(RELEASE_EVERY_S)
 
     # Connections

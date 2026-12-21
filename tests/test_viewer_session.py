@@ -121,6 +121,6 @@ def test_a_full_disk_stops_the_saving_and_not_the_match(tmp_path, capsys):
     session.publish(tick(2), now=0)
     session.publish(tick(3), now=0)
     session.publish({"type": "end", "winner": 0}, now=0)
-    assert session.release(now=0) == [tick(1), tick(2), tick(3), {"type": "end", "winner": 0}]
+    assert session.release(now=0) == [tick(1), {"type": "unsaved"}, tick(2), tick(3), {"type": "end", "winner": 0}]
     assert session.stop.is_set()
     assert "no longer saved" in capsys.readouterr().err

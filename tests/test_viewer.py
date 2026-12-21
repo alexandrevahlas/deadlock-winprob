@@ -377,7 +377,8 @@ def endless(url):
 
 
 def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):
-    viewer = viewer_for(files, Api())
+    api = Api()
+    viewer = viewer_for(files, api)
     own_file = files.sessions / "158000001.jsonl"
 
     async def play(page, second):
@@ -390,16 +391,50 @@ def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):
         await page.read(0.6)
         assert page.shown == second.shown == viewer.session_message()["messages"] == []  # the last is what a reloaded page gets
         assert page.last("home")["saved"] == []
+        await page.send("open", match_id=158000001)  # ignored, as if the match were still live
+        await page.read(0.3)
+        assert api.spectated == 1
         for bad in (float("nan"), -1, 1e9, None, ""):
             await page.send("delay", value=bad)
         await page.read(0.6)
         assert page.shown == [] and viewer.delay_s == 600
         await page.send("delay", value=0)
         await page.until(lambda: any(m["type"] == "end" for m in page.shown))
-        await page.send("home")
-        await page.until(lambda: page.last("home")["saved"])
+        await page.until(lambda: page.last("home")["saved"])  # sent without being asked for
 
     with_pages(viewer, play, pages=2)
+
+
+def test_stop_answers_the_same_when_the_match_ended_behind_the_delay(files):
+    viewer = viewer_for(files, Api())
+
+    async def play(page):
+        await page.send("delay", value=600)
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: viewer.session and viewer.session.stop.is_set())
+        await page.send("stop")
+        await page.until(lambda: any(m["type"] == "stopping" for m in page.told))
+        assert page.shown == []
+
+    with_pages(viewer, play)
+
+
+def test_a_match_whose_file_broke_off_stays_behind_its_delay_too(files):
+    viewer = viewer_for(files, Api(), endless)
+    own_file = files.sessions / "158000001.jsonl"
+
+    async def play(page):
+        await page.send("delay", value=600)
+        await page.send("open", match_id=158000001)
+        await page.until(own_file.exists)
+        viewer.session.stop_saving(OSError(28, "No space left on device"))
+        await page.send("home")
+        await page.send("open_saved", name=own_file.name)
+        await page.read(0.4)
+        assert page.last("home")["saved"] == [] and page.shown == []
+        assert page.header["state"] == "live"
+
+    with_pages(viewer, play)
 
 
 def test_a_match_replaced_by_another_stays_closed_until_its_delay_is_over(files):

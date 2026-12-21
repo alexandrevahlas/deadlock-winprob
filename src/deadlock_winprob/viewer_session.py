@@ -87,6 +87,7 @@ class Session:
         self.shown: list[dict[str, Any]] = []
         self.delay = DelayBuffer(delay_s)
         self.path: Path | None = None
+        self.saving = True
         self.file = None
         self.closed_at: float | None = None  # monotonic, to know when its spoiler delay is over
         if folder is not None:
@@ -96,7 +97,7 @@ class Session:
 
     def save(self, message: dict[str, Any]) -> None:
         """Append to the match's file, created at the first message so a match that never streams leaves none."""
-        if self.path is None:
+        if self.path is None or not self.saving:
             return
         try:
             if self.file is None:
@@ -112,7 +113,7 @@ class Session:
     def stop_saving(self, error: OSError) -> None:
         print(f"match {self.header['match_id']} is no longer saved: {error}", file=sys.stderr)
         self.close_file()
-        self.path = self.file = None
+        self.saving = False
 
     def close_file(self) -> None:
         if self.file is not None:
@@ -122,7 +123,7 @@ class Session:
     def set_teams(self, names: list[str]) -> None:
         """Name the two sides. It is kept with a saved match, also when picked after the match."""
         self.header["teams"] = names
-        if self.path is not None and self.path.exists():
+        if self.saving and self.path is not None and self.path.exists():
             line = json.dumps({"type": "teams", "names": names}, ensure_ascii=False).encode() + b"\n"
             try:
                 cut = not self.path.read_bytes().endswith(b"\n")  # a crash left half a line
@@ -135,10 +136,13 @@ class Session:
         if self.stop.is_set():
             return
         if message["type"] != "end" or self.file is not None:
+            saving = self.saving
             self.save(message)
+            if saving and not self.saving:
+                self.delay.push({"type": "unsaved"}, now)
         self.delay.push(message, now)
         if message["type"] == "end":
-            self.close()
+            self.close(now)
 
     def release(self, now: float) -> list[dict[str, Any]]:
         """Messages whose delay is over."""
@@ -146,9 +150,9 @@ class Session:
         self.shown.extend(out)
         return out
 
-    def close(self) -> None:
+    def close(self, now: float | None = None) -> None:
         self.stop.set()
-        self.closed_at = time.monotonic()
+        self.closed_at = time.monotonic() if now is None else now
         self.close_file()
 
 

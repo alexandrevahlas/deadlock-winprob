@@ -50,3 +50,9 @@ def test_an_empty_spoiler_delay_cannot_be_sent_as_zero():
     # Number("") is 0, which would show everything held back.
     field = re.search(r'<input id="delay"[^>]*>', (PAGE / "index.html").read_text()).group()
     assert " required" in field and 'min="0"' in field
+
+
+def test_a_delay_typed_without_pressing_set_is_sent_before_the_match_is_opened():
+    script = (PAGE / "app.js").read_text()
+    follow = script[script.index('$("open-form").addEventListener') : script.index("const sendDelay")]
+    assert follow.index("reportValidity()") < follow.index("sendDelay();") < follow.index('send("open"')
