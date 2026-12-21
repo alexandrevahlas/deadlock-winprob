@@ -54,22 +54,24 @@ body.overlay {
 .card.shown { opacity: 1; transform: none; }
 .card .plate { position: relative; padding: 14px 16px 18px; background: var(--card); }
 
-/* The frame: one gold line 6px in, and a stepped bracket inside each corner. */
+/* The frame: one gold line 6px in, and a stepped bracket inside each corner, low enough to stay
+   clear of the clock and the last row's figures. */
 .card .plate::before,
 .card .plate::after { content: ""; position: absolute; pointer-events: none; }
 .card .plate::before { inset: 6px; border: 1px solid var(--rim); }
 .card .plate::after {
     inset: 10px;
     --c: 26px;
+    --v: 10px;
     background:
         linear-gradient(var(--rim), var(--rim)) left top / var(--c) 1px,
-        linear-gradient(var(--rim), var(--rim)) left top / 1px var(--c),
+        linear-gradient(var(--rim), var(--rim)) left top / 1px var(--v),
         linear-gradient(var(--rim), var(--rim)) right top / var(--c) 1px,
-        linear-gradient(var(--rim), var(--rim)) right top / 1px var(--c),
+        linear-gradient(var(--rim), var(--rim)) right top / 1px var(--v),
         linear-gradient(var(--rim), var(--rim)) left bottom / var(--c) 1px,
-        linear-gradient(var(--rim), var(--rim)) left bottom / 1px var(--c),
+        linear-gradient(var(--rim), var(--rim)) left bottom / 1px var(--v),
         linear-gradient(var(--rim), var(--rim)) right bottom / var(--c) 1px,
-        linear-gradient(var(--rim), var(--rim)) right bottom / 1px var(--c);
+        linear-gradient(var(--rim), var(--rim)) right bottom / 1px var(--v);
     background-repeat: no-repeat;
 }
 .card::after {
@@ -88,7 +90,7 @@ body.overlay {
 .card .head {
     position: relative;
     display: grid;
-    grid-template-columns: 56px 1fr 56px;
+    grid-template-columns: 56px minmax(0, 1fr) 56px;
     align-items: center;
     padding: 6px 4px 12px;
     margin-bottom: 12px;
@@ -107,9 +109,10 @@ body.overlay {
     line-height: 12px;
 }
 .card .icon { width: 30px; height: 30px; object-fit: contain; }
+.card .title,
+.card .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card .title {
     text-align: center;
-    white-space: nowrap;
     font-family: var(--text);
     font-size: 26px;
     font-weight: 700;
@@ -122,18 +125,18 @@ body.overlay {
 .card .title .t1 { color: var(--team1); }
 .card .clock { text-align: right; color: var(--rim); font-family: var(--text); font-size: 14px; font-weight: 600; letter-spacing: 0.12em; }
 
-.card .teams { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.card .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
 .card .side {
     display: grid;
-    grid-template-columns: 40px 1fr;
+    grid-template-columns: 40px minmax(0, 1fr);
     column-gap: 12px;
     align-items: end;
     padding: 8px 12px 6px;
     background: var(--bar);
     box-shadow: inset 4px 0 0 var(--team0);
 }
-.card .side.t1 { grid-template-columns: 1fr 40px; text-align: right; box-shadow: inset -4px 0 0 var(--team1); }
-.card .side.nologo { grid-template-columns: 1fr; }
+.card .side.t1 { grid-template-columns: minmax(0, 1fr) 40px; text-align: right; box-shadow: inset -4px 0 0 var(--team1); }
+.card .side.nologo { grid-template-columns: minmax(0, 1fr); }
 .card .side .logo { grid-row: 1 / span 2; align-self: center; width: 40px; height: 40px; object-fit: contain; }
 .card .side.t1 .logo { grid-column: 2; }
 .card .side.t1 .name, .card .side.t1 .pct { grid-column: 1; }
@@ -162,51 +165,76 @@ body.overlay {
 .card .stat .bar.t0 { background: var(--team0); justify-self: end; }
 .card .stat .bar.t1 { background: var(--team1); justify-self: start; }
 
-.odds {
+/* The odds line and the Rejuvenator countdown: one small line each, on the card's plate. */
+
+.strip {
     position: absolute;
-    left: 24px;
     bottom: 24px;
-    padding: 4px 10px;
-    background: var(--box);
-    font-size: 15px;
     display: none;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--card);
+    outline: 1px solid var(--rim);
+    outline-offset: -4px;
+    white-space: nowrap;
+    font-family: var(--text);
+    font-size: 14px;
 }
 
-.odds.shown { display: block; }
+.strip.shown { display: flex; }
+.strip.left { left: 24px; }
+.strip.right { right: 24px; }
+.strip .name { font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.strip .t0 { color: var(--team0); }
+.strip .t1 { color: var(--team1); }
+.strip .label { color: var(--rim); font-size: 11px; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; }
+.strip .figure { font-family: var(--display); font-size: 22px; font-weight: 700; line-height: 1; }
+.strip .dot { color: var(--rim); }
 
-.rejuv {
-    position: absolute;
-    right: 24px;
-    bottom: 24px;
-    padding: 4px 10px;
-    background: var(--box);
-    font-size: 15px;
-    display: none;
-}
-
-.rejuv.shown { display: block; }
-
-/* Panel */
+/* Panel: a plain dark working page, not a broadcast graphic. */
 
 body.panel {
+    --grid: #3a3a3a;
     margin: 0 auto;
-    max-width: 960px;
-    padding: 16px;
+    max-width: 1280px;
+    padding: 16px 24px;
     background: #1b1b1b;
     color: var(--ink);
+    color-scheme: dark;
+    accent-color: var(--rim);
 }
 
-.panel section { margin-bottom: 28px; }
+.panel section { margin-bottom: 24px; min-width: 0; }
+.panel .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
 
 .panel h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
-.panel .big { font-size: 32px; font-weight: 600; }
-.panel canvas { width: 100%; height: 160px; display: block; }
-.panel .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.panel input[type="text"] { width: 10em; }
+.panel .big { font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.panel canvas { width: 100%; height: 200px; display: block; margin-top: 8px; }
+.panel .row { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; }
+.panel .row + .row { margin-top: 8px; }
+.panel .group { display: inline-flex; gap: 12px; padding-right: 16px; border-right: 1px solid var(--line); }
+.panel input[type="text"] { width: 12em; }
 .panel input[type="number"] { width: 5em; }
+.panel input[type="text"],
+.panel input[type="number"],
+.panel button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: #262626; color: var(--ink); font: inherit; font-size: 14px; }
+.panel button { cursor: pointer; }
+.panel button:hover { background: #333; }
+.panel button.main { border-color: var(--rim); background: var(--rim); color: #1b1b1b; font-weight: 600; }
+.panel button.main:hover { background: #d9b872; }
+.panel :focus-visible { outline: 2px solid var(--rim); outline-offset: 2px; }
 .panel .status { color: var(--ink-soft); }
-.panel ul { list-style: none; margin: 0; padding: 0; }
+.panel .link { color: var(--ink-soft); }
+.panel .link.on { color: var(--up); }
+.panel .link.lost { padding: 2px 10px; border-radius: 4px; background: #8f2318; color: #fff; font-weight: 600; }
+.panel ul { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
 .panel li { padding: 8px 0; border-top: 1px solid var(--line); }
 .panel li:first-child { border-top: none; }
 .panel .held { color: var(--ink-soft); }
+.panel .held button { margin: 4px 0 4px 8px; }
 .panel .causes { color: var(--ink-soft); font-size: 14px; }
+
+@media (max-width: 800px) {
+    .panel .columns { grid-template-columns: minmax(0, 1fr); }
+}

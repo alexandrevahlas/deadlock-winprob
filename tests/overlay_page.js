@@ -1,0 +1,47 @@
+// Runs the overlay page's own script against a stand-in page and socket, plays the messages given
+// on stdin, and prints what the page shows. Used by test_overlay_page.py; needs only node.
+const fs = require("fs");
+const vm = require("vm");
+
+class Element {
+    constructor() { this.className = ""; this.style = {}; this.children = []; this.own = ""; }
+    get classes() { return this.className.split(" ").filter(Boolean); }
+    get classList() {
+        const set = (names) => { this.className = names.join(" "); };
+        return {
+            add: (name) => set([...this.classes, name]),
+            toggle: (name, on) => set([...this.classes.filter((c) => c !== name), ...(on ? [name] : [])]),
+        };
+    }
+    set textContent(text) { this.own = String(text); this.children = []; }
+    get textContent() { return this.own + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join(""); }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.own = ""; this.children = nodes; }
+    all(name) { return this.children.flatMap((c) => (typeof c === "string" ? [] : [...(c.classes.includes(name) ? [c] : []), ...c.all(name)])); }
+    querySelectorAll() { return []; }  // layout is not computed here, so there is nothing to fit
+}
+
+const [page, messages] = [fs.readFileSync(process.argv[2], "utf8"), JSON.parse(fs.readFileSync(0, "utf8"))];
+const byId = {};
+let socket = null;
+const context = vm.createContext({
+    document: {
+        createElement: () => new Element(),
+        getElementById: (id) => (byId[id] ??= new Element()),
+        fonts: {load: () => Promise.resolve([])},
+    },
+    location: {host: "localhost:8765"},
+    WebSocket: class { constructor() { socket = this; } },
+    setTimeout: () => 1,
+});
+vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
+
+setImmediate(() => {
+    for (const message of messages) socket.onmessage({data: JSON.stringify(message)});
+    const texts = (id, name) => byId[id].all(name).map((e) => e.textContent);
+    const shown = (id) => byId[id].classes.includes("shown");
+    console.log(JSON.stringify({
+        card: shown("card"), pct: texts("plate", "pct"), change: texts("plate", "change"),
+        odds: shown("odds"), odds_text: byId.odds.textContent, rejuv: shown("rejuv"),
+    }));
+});

@@ -96,7 +96,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's initial. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
+Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's name alone and no icon. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
 

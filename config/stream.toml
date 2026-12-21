@@ -23,7 +23,7 @@ overlay_rejuv = false
 team_names = ["Amber", "Sapphire"]
 
 # Team logos, as file names in frontend/assets/ (for example ["amber.png", "sapphire.png"]). Empty
-# shows the team's initial in a circle.
+# shows the team's name alone.
 team_logos = ["", ""]
 
 # An icon for a card header, as a file name in frontend/assets/, for example
