@@ -92,7 +92,6 @@ uv run winprob doctor                       # Docker, image, model, hero names, 
 uv run winprob find --top                   # the live matches with the highest match score
 uv run winprob find --player <name>         # Steam id, profile URL, vanity name or a name in streamers.toml
 uv run winprob watch <match_id>             # add --pregame for Night Shift games
-uv run winprob fetch-icons                  # Valve's objective icons for the cards, kept out of the repo
 uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
 ```
 
