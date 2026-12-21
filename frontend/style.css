@@ -219,6 +219,7 @@ body.panel {
 .panel input[type="number"] { width: 5em; }
 .panel input[type="text"],
 .panel input[type="number"],
+.panel select,
 .panel button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: #262626; color: var(--ink); font: inherit; font-size: 14px; }
 .panel button { cursor: pointer; }
 .panel button:hover { background: #333; }
@@ -230,6 +231,12 @@ body.panel {
 .panel .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .panel .team { display: inline-flex; gap: 8px; align-items: center; padding-left: 8px; border-left: 3px solid var(--team0); }
 .panel .team.t1 { border-left-color: var(--team1); }
+.panel .pick { width: 11em; }
+.panel details { margin-top: 12px; }
+.panel summary { cursor: pointer; color: var(--ink-soft); font-size: 14px; }
+.panel details .row { margin-top: 8px; }
+.panel #team-list button { margin-left: auto; }
+.panel #team-list { max-width: 32em; }
 .panel .status { color: var(--ink-soft); }
 .panel .link { color: var(--ink-soft); }
 .panel .link.on { color: var(--up); }

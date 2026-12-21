@@ -35,10 +35,20 @@
         <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
     </div>
     <div class="row">
-        <span class="team t0"><span class="logo" data-team="0"></span><input type="text" id="name0" aria-label="Hidden King team name" title="Hidden King side"></span>
-        <span class="team t1"><span class="logo" data-team="1"></span><input type="text" id="name1" aria-label="Archmother team name" title="Archmother side"></span>
+        <span class="team t0"><span class="logo" data-team="0"></span><select class="pick" data-team="0" aria-label="Hidden King team" title="Hidden King side"></select><input type="text" id="name0" maxlength="24" aria-label="Hidden King team name" title="Hidden King side"></span>
+        <span class="team t1"><span class="logo" data-team="1"></span><select class="pick" data-team="1" aria-label="Archmother team" title="Archmother side"></select><input type="text" id="name1" maxlength="24" aria-label="Archmother team name" title="Archmother side"></span>
         <button id="save-names">set names</button>
     </div>
+    <details id="teams">
+        <summary>Teams</summary>
+        <div class="row">
+            <input type="text" id="team-name" maxlength="24" placeholder="team name" aria-label="New team name">
+            <label>logo <input type="file" id="team-logo" accept=".png,.svg,.webp,.jpg,.jpeg"></label>
+            <button id="add-team">add team</button>
+            <span class="status" id="team-status"></span>
+        </div>
+        <ul id="team-list"></ul>
+    </details>
 </section>
 
 <section>
@@ -93,6 +103,7 @@ let decisions = {};
 let swings = [];
 let lastRejuv = null;
 let events = [];
+let teams = {};  // registered teams: name -> logo file, "" without one
 
 function send(cmd, value) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({cmd, value}));
@@ -257,19 +268,78 @@ function renderSync(message) {
         : "feed is " + (-s) + " s ahead of stream: set the delay to " + Math.round(message.suggested_delay_s) + " s";
 }
 
+function fillLogo(slot, file) {
+    // The space stays without a logo file, so the page does not move when one is added.
+    const img = document.createElement("img");
+    if (file) img.src = "/assets/" + encodeURIComponent(file);
+    img.alt = "";
+    slot.replaceChildren(...(file ? [img] : []));
+}
+
 function renderLogos() {
-    // The space stays when a team has no logo file, so the page does not move when one is added.
-    for (const slot of document.querySelectorAll(".logo")) {
-        const file = settings.team_logos[slot.dataset.team];
-        const img = document.createElement("img");
-        img.src = "/assets/" + encodeURIComponent(file);
-        img.alt = "";
-        slot.replaceChildren(...(file ? [img] : []));
+    for (const slot of document.querySelectorAll(".logo[data-team]")) fillLogo(slot, settings.team_logos[slot.dataset.team]);
+}
+
+function registeredTeams() {
+    return Object.keys(teams).sort((a, b) => a.localeCompare(b));
+}
+
+function renderPicks() {
+    // The dropdown shows the team on that side, or "pick a team" when its name was typed by hand.
+    const registered = registeredTeams();
+    for (const pick of document.querySelectorAll(".pick")) {
+        const current = names()[pick.dataset.team];
+        pick.replaceChildren(new Option("pick a team", ""), ...registered.map((name) => new Option(name, name)));
+        pick.value = registered.includes(current) ? current : "";
+        pick.disabled = registered.length === 0;
     }
+}
+
+function renderTeams() {
+    renderPicks();
+    document.getElementById("team-list").replaceChildren(...registeredTeams().map((name) => {
+        const li = document.createElement("li");
+        const slot = document.createElement("span");
+        const label = document.createElement("span");
+        const remove = document.createElement("button");
+        slot.className = "logo";
+        fillLogo(slot, teams[name]);
+        label.textContent = name;
+        remove.textContent = "remove";
+        remove.setAttribute("aria-label", "remove " + name);
+        remove.onclick = () => send("remove_team", name);
+        li.className = "row";
+        li.append(slot, label, remove);
+        return li;
+    }));
+}
+
+const MAX_LOGO_BYTES = 2000000;  // the server refuses a larger one too
+
+async function addTeam() {
+    const name = document.getElementById("team-name"), logo = document.getElementById("team-logo");
+    const status = document.getElementById("team-status"), file = logo.files[0];
+    if (!name.value.trim()) status.textContent = "a team needs a name";
+    else if (file && file.size > MAX_LOGO_BYTES) status.textContent = "a logo must be a file of up to 2 MB";
+    else if (!file) send("add_team", {name: name.value});
+    else {
+        let text = "";
+        for (const byte of new Uint8Array(await file.arrayBuffer())) text += String.fromCharCode(byte);
+        send("add_team", {name: name.value, file: file.name, data: btoa(text)});
+    }
+}
+
+function teamsChanged(message) {
+    teams = message.teams;
+    document.getElementById("team-status").textContent = message.error;
+    const name = document.getElementById("team-name");
+    if (!message.error && registeredTeams().includes(name.value.trim())) name.value = document.getElementById("team-logo").value = "";
+    renderTeams();
 }
 
 function renderSettings() {
     renderLogos();
+    renderPicks();
     for (const input of document.querySelectorAll("input[name=mode]")) input.checked = input.value === settings.mode;
     for (const input of document.querySelectorAll("input[name=display]")) input.checked = input.value === settings.display;
     const delay = document.getElementById("delay");
@@ -291,6 +361,10 @@ document.getElementById("delay").onchange = (e) => {
     else e.target.value = settings.delay_s;
 };
 document.getElementById("overlay-rejuv").onchange = (e) => send("overlay_rejuv", e.target.checked);
+for (const pick of document.querySelectorAll(".pick")) {
+    pick.onchange = () => pick.value && send("pick_team", {side: Number(pick.dataset.team), name: pick.value});
+}
+document.getElementById("add-team").onclick = addTeam;
 document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
 
@@ -308,6 +382,7 @@ function connect() {
             document.getElementById("pregame").textContent = message.pregame ? "pre-game odds on" : "pre-game odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
+        else if (message.type === "teams") teamsChanged(message);
         else if (message.type === "sync") renderSync(message);
         else if (message.type === "note") document.getElementById("note-saved").textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }

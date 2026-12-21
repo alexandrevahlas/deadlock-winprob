@@ -15,7 +15,6 @@ const card = document.getElementById("card");
 const plate = document.getElementById("plate");
 const odds = document.getElementById("odds");
 const rejuv = document.getElementById("rejuv");
-const FLAT_POINTS = 5;  // a card whose shown % moved by less leaves out the change line
 let settings = {display: "cards", card_s: 6, overlay_rejuv: false, team_names: ["", ""], team_logos: ["", ""], icons: {}};
 let hideTimer = null;
 let lastTick = null;
@@ -109,7 +108,7 @@ function buildCard(message) {
     b.style.width = (100 * (1 - message.after)) + "%";
     split.append(a, b);
     const parts = [head, teams, split];
-    if (message.trigger !== "End of lanes" && Math.abs(after[0] - before[0]) >= FLAT_POINTS) {
+    if (message.trigger !== "End of lanes" && !message.flat) {
         const line = element("div", "change");
         line.append(change(before[0], after[0]), change(before[1], after[1]));
         parts.push(line);

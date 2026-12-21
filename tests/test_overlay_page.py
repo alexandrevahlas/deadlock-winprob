@@ -43,13 +43,11 @@ REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770}
     [(0.725, [72, 28]), (0.125, [12, 88]), (0.5, [50, 50]), (0.995, [99, 1]), (0.996, [99, 1]), (0.004, [1, 99]), (0, [1, 99]), (1, [99, 1])],
 )
 def test_the_two_sides_of_a_card_add_up_to_100_and_never_reach_it(p, expected):
-    far = 0.9 if p < 0.6 else 0.1  # a move large enough for the change line
-    reached, left = play(swing(before=far, after=p)), play(swing(before=p, after=far))
+    shown = play(swing(before=p, after=p))
 
-    assert reached["card"]
-    assert [int(text.rstrip("%")) for text in reached["pct"]] == expected
-    _, after0, _, after1 = (int(n) for n in re.findall(r"(\d+)%", reached["change"][0]))
-    before0, _, before1, _ = (int(n) for n in re.findall(r"(\d+)%", left["change"][0]))
+    assert shown["card"]
+    assert [int(text.rstrip("%")) for text in shown["pct"]] == expected
+    before0, after0, before1, after1 = (int(n) for n in re.findall(r"(\d+)%", shown["change"][0]))
     assert [before0, before1] == [after0, after1] == expected
 
 
@@ -71,14 +69,12 @@ def test_a_long_header_shrinks_until_it_really_fits():
     assert short["title_size"] == [26]
 
 
-def test_a_card_that_moved_less_than_5_points_shows_the_percent_without_the_change():
-    flat = play(swing(before=0.52, after=0.56))
-    moved = play(swing(before=0.52, after=0.57))
-    down = play(swing(before=0.57, after=0.52))
+def test_a_flat_recap_shows_the_percent_without_the_change():
+    flat = play({**swing(before=0.90, after=0.79), "trigger": "Rejuv push", "flat": True})
+    moved = play({**swing(before=0.52, after=0.57), "trigger": "Rejuv push", "flat": False})
 
-    assert flat["card"] and flat["pct"] == ["56%", "44%"] and flat["change"] == []
+    assert flat["card"] and flat["pct"] == ["79%", "21%"] and flat["change"] == []
     assert moved["change"] == ["52% → 57%48% → 43%"]
-    assert down["change"] == ["57% → 52%43% → 48%"]
 
 
 @pytest.mark.parametrize(

@@ -88,6 +88,7 @@ uv run winprob doctor                       # Docker, image, model, hero names, 
 uv run winprob find --top                   # the live matches with the highest match score
 uv run winprob find --player <name>         # Steam id, profile URL, vanity name or a name in streamers.toml
 uv run winprob watch <match_id>             # add --pregame for Night Shift games
+uv run winprob fetch-icons                  # Valve's objective icons for the cards, kept out of the repo
 uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
 ```
 
@@ -96,7 +97,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's name alone and no icon. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
+Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's name alone and no icon. Teams that play often can be registered once on the panel, with a logo, and then picked for each side from a dropdown; the list stays in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
 
