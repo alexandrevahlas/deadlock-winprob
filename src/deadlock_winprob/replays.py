@@ -3,9 +3,10 @@ the live-events server as the same events a live match sends.
 
 Valve keeps a replay for about 30 days. Its address needs the match's cluster and replay salt,
 which the dump's match_salts table has. The server's replay route (server/replay-events.patch)
-parses a replay file from its /replays folder with the same code as a live broadcast, and sends
-each entity's last update of every second of game time, which is all the timeline needs for its
-one GameState per second.
+parses a replay file from its /replays folder with the same code as a live broadcast. It sends each
+entity's last update of every second of game time, which is all the timeline needs for its one
+GameState per second, and every update of a building at health 0 or 1: a Core can show 0 for less
+than a second (149893952).
 """
 
 import bz2

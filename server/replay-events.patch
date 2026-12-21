@@ -11,8 +11,30 @@ index 2fb4ef5..e201de7 100644
  axum = "0.8.9"
  serde = { version = "1.0.230", features = ["derive"] }
  serde_json = "1.0.157"
+diff --git a/live-events/src/demo_parser/entity_events.rs b/live-events/src/demo_parser/entity_events.rs
+index ab8b837..39c1066 100644
+--- a/live-events/src/demo_parser/entity_events.rs
++++ b/live-events/src/demo_parser/entity_events.rs
+@@ -438,6 +438,17 @@ pub(super) enum EntityUpdateEvents {
+ }
+ 
+ impl EntityUpdateEvents {
++    /// Whether this is a building at health 0, or 1 as when a Patron's first phase ends. The
++    /// health can move off it again within the same second.
++    pub(super) fn is_fallen_building(&self) -> bool {
++        let health = match self {
++            Self::TrooperBoss(npc) | Self::BossTier2(npc) | Self::BossTier3(npc) => npc.health,
++            Self::DestroyableBuilding(building) => building.health,
++            _ => None,
++        };
++        health.is_some_and(|health| health <= 1)
++    }
++
+     pub(super) fn from_update(
+         ctx: &Context,
+         delta: Delta,
 diff --git a/live-events/src/demo_parser/visitor.rs b/live-events/src/demo_parser/visitor.rs
-index d4715fc..99d1dd3 100644
+index d4715fc..575cca3 100644
 --- a/live-events/src/demo_parser/visitor.rs
 +++ b/live-events/src/demo_parser/visitor.rs
 @@ -1,6 +1,6 @@
@@ -23,7 +45,7 @@ index d4715fc..99d1dd3 100644
  
  use axum::response::sse::Event;
  use haste::demostream::CmdHeader;
-@@ -30,6 +30,54 @@ use crate::demo_parser::hashes::{OWNER_ENTITY_HASH, TEAM_HASH};
+@@ -30,6 +30,55 @@ use crate::demo_parser::hashes::{OWNER_ENTITY_HASH, TEAM_HASH};
  use crate::demo_parser::types::{Delta, DemoEvent, DemoEventPayload};
  use crate::demo_parser::utils::{get_entity_handle_index, handle_to_entity_index};
  
@@ -31,8 +53,9 @@ index d4715fc..99d1dd3 100644
 +type HeldEvent = (Option<(EntityType, i32)>, Event);
 +
 +/// Holds a replay's events a second of game time at a time and keeps only each entity's last
-+/// update of the second. A replay sends every entity every tick, and an update carries the
-+/// entity's whole state, so the state at the end of each second is unchanged.
++/// update of the second, and every update of a fallen building. A replay sends every entity
++/// every tick, and an update carries the entity's whole state, so the state at the end of each
++/// second is unchanged.
 +#[derive(Default)]
 +pub(crate) struct SecondBuffer {
 +    second: Option<i64>,
@@ -78,7 +101,7 @@ index d4715fc..99d1dd3 100644
  /// How long the parser waits for a client to make room in its event buffer before giving
  /// up on it. Sends wait (rather than fail on a full buffer) so a client that is merely
  /// slower during a burst holds the parser back instead of being dropped.
-@@ -49,6 +97,8 @@ pub(crate) struct SendingVisitor {
+@@ -49,6 +98,8 @@ pub(crate) struct SendingVisitor {
      broker: BrokerStock,
      /// Item entities already reported as corrupted.
      corrupted_items: HashSet<i32>,
@@ -87,7 +110,7 @@ index d4715fc..99d1dd3 100644
  }
  
  impl SendingVisitor {
-@@ -68,8 +118,21 @@ impl SendingVisitor {
+@@ -68,8 +119,21 @@ impl SendingVisitor {
              banned_heroes: None,
              broker: BrokerStock::default(),
              corrupted_items: HashSet::new(),
@@ -109,7 +132,7 @@ index d4715fc..99d1dd3 100644
  }
  
  impl AsyncVisitor for SendingVisitor {
-@@ -258,12 +321,36 @@ impl SendingVisitor {
+@@ -258,12 +322,36 @@ impl SendingVisitor {
      }
  
      fn send(&mut self, ctx: &Context, event: DemoEventPayload) -> Result<(), DemoParseError> {
@@ -118,8 +141,8 @@ index d4715fc..99d1dd3 100644
 +                delta: Delta::Update,
 +                entity_index,
 +                entity_type,
-+                ..
-+            } => Some((*entity_type, *entity_index)),
++                entity_update,
++            } if !entity_update.is_fallen_building() => Some((*entity_type, *entity_index)),
 +            _ => None,
 +        };
 +        let is_tick_end = matches!(event, DemoEventPayload::TickEnd);
