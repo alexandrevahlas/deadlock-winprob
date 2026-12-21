@@ -28,7 +28,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 
 The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
 
-Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [replay parity](docs/replay-parity.md), [training data](docs/training-data.md).
+Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [Night Shift calibration](docs/night-shift-calibration.md), [live parity](docs/live-parity.md), [replay parity](docs/replay-parity.md), [training data](docs/training-data.md).
 
 ## How it works
 
@@ -62,9 +62,13 @@ The logistic's change in logit between two moments splits exactly into one term 
 
 Thresholds, hold and cooldown times are in `config/swings.toml`; how long a card stays on screen (8 seconds) is in `config/stream.toml`.
 
-### Pre-game odds
+### Night Shift odds
 
-At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating, in logit units, learned from the Night Shift history, game by game, so a game is only rated from the games before it. A side's strength is the mean of its six players' ratings by account id, so renamed teams, roster changes and stand-ins need no manual input. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Cards are detected on the game state alone, so the fading edge never makes a card. It is on only with `--pregame`, for Night Shift games.
+At 0:00 the model already knows the heroes. Player ratings add who plays them: every player has a rating, in logit units, learned from the Night Shift history, game by game, so a game is only rated from the games before it. A side's strength is the mean of its six players' ratings by account id, so renamed teams, roster changes and stand-ins need no manual input. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Cards are detected on the game state alone, so the fading edge never makes a card.
+
+The model learned from ranked matches and is too cautious on Night Shift games, where a lead is turned into a win more often. There its logit, the player ratings included, is multiplied by 1.20 at 3 minutes, 1.42 at 10, 1.29 at 20, 1.32 at 30 and 1 from 40 minutes on, linear in between ([how it was measured](docs/night-shift-calibration.md)).
+
+Both are on only with `--pregame`, and only for a match that is not in the public list and has at least 6 players with a Night Shift rating. Once on, they stay on for the match.
 
 ### Live feed
 
@@ -127,7 +131,7 @@ The picture shows the sample match under example team names; Leviathan and Cloud
 - **Following a match.** Type its id for the odds, the curve with every kill, objective and swing, and the causes of each swing. Point at a mark to read what happened. This needs the live-events server above; the viewer starts its container if needed and never stops it.
 - **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. A match listed as Street Brawl or another mode the model does not know is refused.
 - **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened, and is kept after a restart.
-- **Night Shift ratings.** Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
+- **Night Shift odds.** Player ratings and the Night Shift correction. Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
 - **Teams.** Picked for each side from the caster panel's list.
 
 Matches are saved in `recordings/viewer/` and can be opened again from the page. Hero portraits are fetched once each from the deadlock-api assets; without a connection the page shows initials.
@@ -138,6 +142,7 @@ Matches are saved in `recordings/viewer/` and can be opened again from the page.
 uv run python -m deadlock_winprob.pregame fetch     # data/pregame/dlns_games.json from dlns-stats.co.uk
 uv run python -m deadlock_winprob.pregame ratings   # data/pregame/ratings.json
 uv run python -m deadlock_winprob.pregame_report    # docs/pregame-report.md
+uv run python -m deadlock_winprob.night_shift_report   # docs/night-shift-calibration.md, after build_training_data
 ```
 
 Fetch before a broadcast, never during a game. A player new to Night Shift rates 0.
@@ -192,7 +197,7 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 | `swings.py`, `attribution.py`, `cards.py` | swing detection, exact cause split, card text |
 | `delivery.py`, `stream_server.py`, `frontend/` | messages, stream delay and manual gate, overlay and caster panel |
 | `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
-| `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
+| `pregame.py`, `pregame_report.py`, `night_shift_report.py` | player ratings, the pre-game edge and the Night Shift correction |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
 | `replays.py`, `replay_parity.py` | full match replays through the live code, and their parity check |
 | `server/live-events.patch` | the live-events server patch |
@@ -203,7 +208,7 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 
 - The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
 - On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
-- The % is calibrated on ranked games. On organised games it looks too cautious before 30 minutes, and there are too few Night Shift games so far to correct it.
+- The % is calibrated on ranked games. On Night Shift games it was too cautious: favourites above 60% between 10 and 30 minutes were shown at 78% and won 84%. A correction for those games alone was fitted on 512 of them and gains 0.015 [0.005, 0.025] log loss on 125 newer ones. Its values are frozen until the first events of January 2027 check them. Other organised games get no correction.
 - Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
 - Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays, and five inputs meant for fights (health, Rejuvenator, rift, urn, souls on living heroes), did not beat the current model on validation matches.
 - Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.

@@ -275,6 +275,12 @@ class Model:
     fitted: Any = None
     calibrator: dict[str, Any] | None = None
     info: dict[str, Any] = field(default_factory=dict)
+    # A correction on top: the slope of the calibrated logit at each of KNOTS_S. Never saved.
+    slopes: tuple[float, ...] | None = None
+
+    def slope_at(self, t_s: float) -> float:
+        """What the calibrated logit is multiplied by at game time t_s, linear between the knots."""
+        return 1.0 if self.slopes is None else float(time_basis(np.array([t_s]))[0] @ np.array(self.slopes))
 
     def raw_rows(self, rows: list[FeatureRow]) -> np.ndarray:
         """Symmetric P(Team0 wins) before calibration."""
@@ -291,7 +297,11 @@ class Model:
 
     def predict_rows(self, rows: list[FeatureRow]) -> list[float]:
         """P(Team0 wins) for many rows, through the same input handling as predict."""
-        return [float(p) for p in calibrated(self.calibrator, self.raw_rows(rows))]
+        p = calibrated(self.calibrator, self.raw_rows(rows))
+        if self.slopes is not None:
+            slope = time_basis(np.array([row["t_s"] for row in rows])) @ np.array(self.slopes)
+            p = expit(slope * logit(np.clip(p, 1e-15, 1 - 1e-15)))
+        return [float(x) for x in p]
 
     def predict(self, features: FeatureRow) -> float:
         """P(Team0 wins) for one state, symmetric under team swap."""

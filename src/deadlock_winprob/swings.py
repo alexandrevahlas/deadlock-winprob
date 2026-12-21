@@ -140,12 +140,13 @@ class SwingDetector:
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
             out = self.unfinished() if row.get("winner") is not None else []
-            # A gap or the end: a fight cannot be measured across seconds that were not seen.
-            self.previous, self.recent, self.fight = None, [], None
-            self.pushes = {}  # nor a Rejuv push: one under way is dropped, see first_pickup
-            self.rift = None  # nor a rift recap
+            self.start_again()  # a gap or the end
             return out
         t_s = row["t_s"]
+        if self.first_row is not None and ("night_shift" in row) != ("night_shift" in self.first_row):
+            # The Night Shift correction starts in this second and moves the odds on its own.
+            self.start_again()
+            self.first_row = None
         self.recent = [*self.recent, row][-self.config.hold_s :]
         previous, self.previous = self.previous, row
         laning = not self.lanes_done
@@ -163,6 +164,13 @@ class SwingDetector:
         in_rift = self.rift is not None and self.rift["fight"] is not None
         swings += [self.rift_swing(row), self.lanes_swing(row)]
         return [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
+
+    def start_again(self) -> None:
+        """Drop what is under way: a fight, a Rejuv push (see first_pickup) and a rift recap cannot be
+        measured across seconds that were not seen, or a change that did not come from the game."""
+        self.previous, self.recent, self.fight = None, [], None
+        self.pushes = {}
+        self.rift = None
 
     def decided(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> Swing:
         held = self.held(swing, laning, buff_s, in_rift)

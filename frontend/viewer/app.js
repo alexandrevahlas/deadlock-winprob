@@ -1,4 +1,4 @@
-import { Chart, clock, delayedText, eventAction, percents } from "/chart.js";
+import { Chart, clock, delayedText, eventAction, lessCalibrated, minuteAgo, percents } from "/chart.js";
 
 const SIDES = ["Amber", "Sapphire"];
 const $ = (id) => document.getElementById(id);
@@ -57,7 +57,7 @@ function showDelay(seconds) {
 }
 
 function apply(m) {
-  if (m.type === "tick") match.ticks.push({ t: m.t_s, p: m.p_team0 });
+  if (m.type === "tick") match.ticks.push({ t: m.t_s, p: m.p_team0, nightShift: m.pregame === true });
   else if (m.type === "event") {
     for (const item of m.items) {
       match.events.push({ t: m.t_s, team: item.team, what: item.what, action: eventAction(item) });
@@ -146,9 +146,9 @@ function drawNow(last, ticks) {
   $("side1").classList.toggle("ahead", last.p <= 0.5);
   $("odds").setAttribute("aria-label", `${teamName(0)} ${amber}%, ${teamName(1)} ${sapphire}%`);
   $("odds").style.setProperty("--split", `${(100 * last.p).toFixed(1)}%`);
-  const before = ticks.findLast((k) => k.t <= last.t - 60);
+  const before = minuteAgo(ticks);
   const change = before && Math.round(100 * (last.p - before.p));
-  $("trend").textContent = before === undefined ? "" : change === 0 ? "Steady over the last minute"
+  $("trend").textContent = before === null ? "" : change === 0 ? "Steady over the last minute"
     : `${teamName(change > 0 ? 0 : 1)} up ${Math.abs(change)} ${Math.abs(change) === 1 ? "point" : "points"} over the last minute`;
   drawRosters();
 }
@@ -267,10 +267,10 @@ function drawNotes(ticks) {
   const notes = [];
   const now = ticks[ticks.length - 1]?.t;
   if (rejuv?.window_end_s > now) notes.push(`Rejuvenators picked up: ${teamName(0)} ${rejuv.pickups[0]}, ${teamName(1)} ${rejuv.pickups[1]}. The buff lasts until ${clock(rejuv.window_end_s)}.`);
-  if (header.mode !== "Ranked") notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
+  if (lessCalibrated({ mode: header.mode, nightShift: ratings })) notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
   if (match.unsaved) notes.push("This match is no longer saved: its file could not be written.");
   if (header.ratings_note) notes.push(header.ratings_note);
-  else if (header.ratings) notes.push(ratings ? "Night Shift player ratings are on. They fade out by 10:00." : "Night Shift player ratings are waiting: fewer than 6 of the players seen so far have a rating.");
+  else if (header.ratings) notes.push(ratings ? "Night Shift odds are on: player ratings until 10:00, and a % adjusted to Night Shift games until 40:00." : "Night Shift odds are waiting: fewer than 6 of the players seen so far have a rating.");
   if (ticks.length && ticks[0].t > 5) notes.push(`Joined at ${clock(ticks[0].t)}. Mid Boss and Base Guardian kills before that are not known.`);
   $("notes").replaceChildren(...notes.map((text) => node("li", text)));
 }

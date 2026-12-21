@@ -21,7 +21,7 @@ def ratings_file(tmp_path):
 def test_public_matches_never_get_ratings(tmp_path, ratings_file, mode):
     ratings, note = night_shift_ratings(1, mode, tmp_path / "none.json", ratings_file)
     assert ratings is None
-    assert note == f"This match is in the public list ({mode}), so player ratings stay off."
+    assert note == f"This match is in the public list ({mode}), so Night Shift odds stay off."
 
 
 def test_an_unlisted_match_with_night_shift_rosters_gets_ratings(tmp_path, ratings_file):

@@ -21,7 +21,7 @@ from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
-from deadlock_winprob.pregame import Ratings
+from deadlock_winprob.pregame import Ratings, night_shift_model
 from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, is_flat
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
@@ -90,6 +90,8 @@ def pipeline(
         if "t_s" in row:
             tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
             yield {**tick, "pregame": True} if ratings is not None and ratings.applied else tick
+            if previous is not None and ("night_shift" in row) != ("night_shift" in previous):
+                previous = None  # the correction starts here: its jump is no change of the game
             if previous is not None and (happened := second_events(previous["features"], row["features"])):
                 yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
             previous = row
@@ -112,6 +114,8 @@ def pipeline(
 
 
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
+    if "night_shift" in swing.after_row:
+        model = night_shift_model(model)
     card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team)
     if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1

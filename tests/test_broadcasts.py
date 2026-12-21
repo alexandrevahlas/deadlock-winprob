@@ -5,7 +5,8 @@ from http.client import RemoteDisconnected
 
 import pytest
 
-from deadlock_winprob.broadcasts import OTHER_GAME, ConfirmSpectate, broadcast_for, open_broadcasts, public_modes
+from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
+from deadlock_winprob.find_match import OTHER_GAME, public_modes
 from deadlock_winprob.doctor import check_quota
 from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
 

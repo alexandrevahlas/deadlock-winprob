@@ -8,6 +8,9 @@ in days was measured and is off (HALF_LIFE_DAYS).
 The rating difference is added to the model's logit at 0:00 and fades linearly to 0 at FADE_S,
 as the game state takes over.
 
+On Night Shift games the whole logit is also multiplied by NIGHT_SHIFT_SLOPES, since the model
+learned from ranked matches and is too cautious there (docs/night-shift-calibration.md).
+
 Usage:
   uv run python -m deadlock_winprob.pregame fetch    # DLNS history from dlns-stats.co.uk
   uv run python -m deadlock_winprob.pregame ratings  # ratings file the live runner reads
@@ -20,12 +23,15 @@ import re
 import time
 import urllib.request
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.features import TEAM_SIZE
+from deadlock_winprob.find_match import public_modes
+from deadlock_winprob.model import Model
 
 # RATING_K and HALF_LIFE_DAYS: chosen by pregame_report on DLNS games before CUTOFF (walk-forward log
 # loss), scored on games after it; see docs/pregame-report.md.
@@ -44,7 +50,11 @@ DEFAULT_RATINGS = PREGAME / "ratings.json"
 # On 2026-12-21, 91 public matches had at most 4 rated players of 12, and 148 of the last 150 Night
 # Shift games had at least 7.
 MIN_RATED = 6
-LIST_UNREADABLE = "Player ratings stay off: the public match list could not be checked."
+LIST_UNREADABLE = "Night Shift odds stay off: the public match list could not be checked."
+# The model is too cautious on Night Shift games: its logit is multiplied by these at 3, 10, 20, 30,
+# 40 and 50 min (model.KNOTS_S), linear in between. Tested in docs/night-shift-calibration.md and
+# frozen since; the first events of January 2027 are the next check.
+NIGHT_SHIFT_SLOPES = (1.20, 1.42, 1.29, 1.32, 1.0, 1.0)
 DAY_S = 86400
 
 
@@ -223,22 +233,42 @@ def ratings_for_match(match_id: int, history: Path = DEFAULT_HISTORY, ratings: P
     return load_ratings(ratings)
 
 
-def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> Ratings | None:
-    """ratings_for_match for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz."""
+def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> "NightShiftRatings | None":
+    """Night Shift ratings for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz. The
+    public match list says nothing about an old match, so only its players tell what it was."""
     match = re.match(r"\d+", recording.name)
-    return ratings_for_match(int(match.group()), history, ratings) if match else load_ratings(ratings)
+    loaded = ratings_for_match(int(match.group()), history, ratings) if match else load_ratings(ratings)
+    return None if loaded is None else NightShiftRatings.of(loaded)
 
 
 class NightShiftRatings(Ratings):
-    """Ratings whose edge is 0 until MIN_RATED players of the match are known from Night Shift. The
-    feed does not say what kind of match it is, and the ratings must never touch a public one."""
+    """Ratings of one match, whose edge is 0 until MIN_RATED of its players are known from Night
+    Shift. The feed does not say what kind of match it is, and neither the ratings nor the Night
+    Shift correction may touch a public one. Once applied, they stay for the match: after a
+    reconnect, the last edge holds until as many players are back as before."""
 
     applied = False
+    most_players = 0
+    last_edge = 0.0
+
+    @classmethod
+    def of(cls, ratings: Ratings) -> "NightShiftRatings":
+        out = cls(ratings.k, ratings.half_life_days)
+        out.players = ratings.players
+        return out
 
     def edge(self, team0: Iterable[int], team1: Iterable[int], at: int) -> float:
         team0, team1 = list(team0), list(team1)
-        self.applied = sum(a in self.players for a in team0 + team1) >= MIN_RATED
-        return super().edge(team0, team1, at) if self.applied else 0.0
+        if len(team0) + len(team1) >= self.most_players:
+            self.most_players = len(team0) + len(team1)
+            self.applied = self.applied or sum(a in self.players for a in team0 + team1) >= MIN_RATED
+            self.last_edge = super().edge(team0, team1, at) if self.applied else 0.0
+        return self.last_edge
+
+
+def night_shift_model(model: Model) -> Model:
+    """The model with the Night Shift correction."""
+    return replace(model, slopes=NIGHT_SHIFT_SLOPES)
 
 
 def night_shift_ratings(
@@ -246,13 +276,26 @@ def night_shift_ratings(
 ) -> tuple[NightShiftRatings | None, str]:
     """Ratings for a match, or None and why not. mode is its mode in the public list, None if unlisted."""
     if mode not in (None, "PrivateLobby"):
-        return None, f"This match is in the public list ({mode}), so player ratings stay off."
+        return None, f"This match is in the public list ({mode}), so Night Shift odds stay off."
     loaded = ratings_for_match(match_id, history, ratings)
     if loaded is None:
-        return None, "Player ratings stay off: no ratings file yet (README, Pre-game ratings)."
-    out = NightShiftRatings(loaded.k, loaded.half_life_days)
-    out.players = loaded.players
-    return out, ""
+        return None, "Night Shift odds stay off: no ratings file yet (README, Pre-game ratings)."
+    return NightShiftRatings.of(loaded), ""
+
+
+def live_night_shift_ratings(
+    match_id: int, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS
+) -> tuple[NightShiftRatings | None, str]:
+    """Ratings for a live match, or None and why not: only a match that is not in the public list can
+    be a Night Shift game, and a list that cannot be read rules nothing out."""
+    try:
+        mode = public_modes().get(match_id)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        return None, LIST_UNREADABLE
+    try:
+        return night_shift_ratings(match_id, mode, history, ratings)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None, f"Night Shift odds stay off: {ratings} cannot be read, make it again (README, Pre-game ratings)."
 
 
 def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:

@@ -41,14 +41,15 @@ CAUSES = tuple(dict.fromkeys(CAUSE_OF_INPUT.values()))
 
 
 def input_weights(model: Model, t_s: int) -> dict[str, float]:
-    """W_f(t): the logit per unit of each input at game time t."""
+    """W_f(t): the logit per unit of each input at game time t, with the model's slope at t."""
     if model.kind not in ("logistic", "game_state_logistic"):
         raise ValueError(f"an exact split needs the logistic model, not {model.kind}")
     names = [*model.fitted["inputs"], *(f"hero_{hero_id}" for hero_id in model.fitted["heroes"])]
     basis = time_basis(np.array([t_s]))[0]
     w = np.array(model.fitted["weights"]).reshape(len(names), len(basis))
     s = np.array(model.fitted["scale"]).reshape(len(names), len(basis))
-    return {name: float((w[i] * basis / s[i]).sum()) for i, name in enumerate(names)}
+    slope = model.slope_at(t_s)
+    return {name: slope * float((w[i] * basis / s[i]).sum()) for i, name in enumerate(names)}
 
 
 def _inputs(features: dict[str, Any]) -> dict[str, float]:
