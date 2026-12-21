@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Match viewer</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body class="idle">
+<main>
+  <form id="open-form">
+    <label for="open-id">Match id</label>
+    <input id="open-id" inputmode="numeric" required autocomplete="off" size="12" autofocus>
+    <button class="primary">Follow</button>
+    <label class="check"><input id="open-ratings" type="checkbox"> Night Shift game: use player ratings</label>
+    <span id="spectates" class="quiet"></span>
+  </form>
+  <p id="offline" class="notice" hidden>The viewer is not running. This page reconnects when it is back.</p>
+
+  <div id="followed-match" hidden>
+    <div class="match-head">
+      <h1 id="state"></h1>
+      <p id="facts" class="quiet"></p>
+      <form id="delay-form">
+        <label for="delay">Spoiler delay</label>
+        <input id="delay" type="number" min="0" max="600" step="5" value="0"><span>seconds</span>
+        <button>Set</button>
+      </form>
+      <button id="stop" type="button">Stop following</button>
+    </div>
+    <div id="problem" class="notice" hidden><p id="problem-text"></p><button id="confirm" class="primary" type="button">Use a spectate</button></div>
+
+    <section class="now" id="now" aria-label="Current odds">
+      <div class="side" id="side0"><span class="logo" id="logo0"></span><strong id="p0"></strong><select class="team" id="team0" aria-label="Team on the Amber side"></select></div>
+      <p id="trend"></p>
+      <div class="side right" id="side1"><span class="logo" id="logo1"></span><strong id="p1"></strong><select class="team" id="team1" aria-label="Team on the Sapphire side"></select></div>
+      <div class="odds" id="odds" role="img"></div>
+      <ul class="roster" id="roster0"></ul>
+      <ul class="roster right" id="roster1"></ul>
+    </section>
+
+    <div class="columns">
+      <section id="chart-section">
+        <h2>Win probability</h2>
+        <ul class="legend">
+          <li><svg viewBox="0 0 12 12"><path class="line" d="M6 2v8"/></svg>Kill</li>
+          <li><svg viewBox="0 0 12 12"><path d="M1 1h10v10H1z"/></svg>Building destroyed</li>
+          <li><svg viewBox="0 0 12 12"><path d="M6 .5L11.5 6 6 11.5.5 6z"/></svg>Mid Boss</li>
+          <li><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5"/></svg>Big swing, listed under Swings</li>
+        </ul>
+        <p id="rows" class="quiet"></p>
+        <div id="chart" tabindex="0" aria-label="Win probability over game time. Use the arrow keys to read values."></div>
+        <details><summary>Values by minute</summary><table id="minutes"></table></details>
+      </section>
+      <section id="swings-section">
+        <h2>Swings</h2>
+        <p id="no-swings" class="quiet">None yet. Fights and objectives that move the odds by 10 points or more show up here, with the end of lanes and each Rejuvenator buff.</p>
+        <ol id="swings"></ol>
+      </section>
+    </div>
+    <ul id="notes" class="quiet"></ul>
+  </div>
+
+  <section id="saved-section" hidden>
+    <h2>Watched before</h2>
+    <ul id="saved"></ul>
+  </section>
+</main>
+</body>
+</html>

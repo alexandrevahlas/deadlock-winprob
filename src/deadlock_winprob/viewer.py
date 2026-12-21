@@ -1,0 +1,305 @@
+"""The match viewer: `winprob viewer`, then http://localhost:8780. A page to follow a match by its id,
+with nothing on stream; it runs beside `winprob watch`.
+
+One WebSocket carries everything. The page sends {"cmd": ...}: home, open, open_saved, stop, delay, teams.
+The server sends the saved matches, teams and spectates left, the followed match with everything shown
+so far, then its new messages. One match is followed at a time; opening another stops the first.
+"""
+
+import asyncio
+import json
+import math
+import re
+import threading
+import time
+import webbrowser
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from http import HTTPStatus
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+from websockets.asyncio.server import ServerConnection, broadcast, serve
+from websockets.datastructures import Headers
+from websockets.http11 import Request, Response
+
+from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts, public_modes
+from deadlock_winprob.find_match import HEROES_CACHE, Fetch, fetch, hero_names
+from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
+from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
+from deadlock_winprob.model import load
+from deadlock_winprob.portraits import PORTRAITS, Portraits
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, night_shift_ratings
+from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
+from deadlock_winprob.swings import load_config
+from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
+from deadlock_winprob.viewer_session import Publish, Roster, Session, load_session, run_feed, saved_sessions
+from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, ensure_container, spectates_left
+
+PORT = 8780
+PAGES = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/chart.js": "chart.js"}
+SAMPLES = FRONTEND.parent / "samples"
+RELEASE_EVERY_S = 0.25
+MAX_DELAY_S = 600
+
+
+@dataclass
+class Files:
+    """Every file outside the code, so a test can point them at a temporary folder."""
+
+    model: Path = DEFAULT_MODEL
+    heroes: Path = HEROES_CACHE
+    ratings: Path = DEFAULT_RATINGS
+    history: Path = DEFAULT_HISTORY
+    spectate_log: Path = SPECTATE_LOG
+    sessions: Path = RECORDINGS / "viewer"
+    samples: Path = SAMPLES
+    portraits: Path = PORTRAITS
+    teams: Path = TEAMS_FILE
+
+
+class Viewer:
+    def __init__(
+        self,
+        files: Files | None = None,
+        get: Fetch = fetch,
+        get_url: Callable[[int], str] = spectate,
+        feed: Callable[[str], Iterable[RawEvent]] = lambda url: live_events(broadcast_events_url(url)),
+        start_server: Callable[[], None] = ensure_container,
+    ) -> None:
+        self.files = files or Files()
+        self.get = get
+        self.get_url = get_url
+        self.feed = feed
+        self.start_server = start_server
+        self.config = load_config()
+        self.portraits = Portraits(self.files.portraits, get)
+        self.clients: set[ServerConnection] = set()
+        self.session: Session | None = None
+        self.delay_s = 0.0
+
+    def teams(self) -> dict[str, str]:
+        """The caster panel's team list, read each time: a team added there shows on the next refresh."""
+        return load_teams(self.files.teams, STARTING_TEAMS)
+
+    def home_message(self) -> dict[str, Any]:
+        samples = [{**sample, "sample": True} for sample in saved_sessions(self.files.samples)]
+        return {
+            "type": "home",
+            "spectates_left": spectates_left(time.time(), self.files.spectate_log),
+            "saved": saved_sessions(self.files.sessions) + samples,
+            "teams": self.teams(),
+        }
+
+    def send_home(self) -> None:
+        broadcast(self.clients, json.dumps(self.home_message()))
+
+    def header(self, match_id: int, pregame: bool) -> dict[str, Any]:
+        return {
+            "type": "match",
+            "match_id": match_id,
+            "mode": None,  # its mode in the public match list, None if it is not listed
+            "opened_at": time.time(),
+            "teams": ["", ""],  # the team picked for each side, "" for Amber or Sapphire
+            "asked_ratings": pregame,
+            "ratings": False,
+            "ratings_note": "",
+            "state": "connecting",
+            "error": None,
+        }
+
+    def prepare(
+        self, session: Session, pregame: bool, confirmed: bool, recording: Path | None, speed: float
+    ) -> Callable[[Publish], None]:
+        """Everything that must hold before a match is followed, with the spectate last. Runs in a
+        thread and returns the function that runs the feed."""
+        header = session.header
+        match_id = header["match_id"]
+        if not self.files.model.exists():
+            raise FileNotFoundError(f"No model at {self.files.model}: run `uv run python -m deadlock_winprob.train_model` first.")
+        model = load(self.files.model)
+        if recording is None:
+            self.start_server()
+        heroes = hero_names(self.get, self.files.heroes)
+        ratings = None
+        listed = True
+        if recording is None:
+            try:
+                header["mode"] = public_modes(self.get).get(match_id)
+            except (OSError, ValueError, KeyError):
+                listed = False
+        if pregame and listed:
+            ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
+        elif pregame:
+            header["ratings_note"] = "Player ratings stay off: the public match list could not be checked."
+        header["ratings"] = ratings is not None
+        if recording is not None:
+            events = paced(read_recording(recording), speed)
+        else:
+            try:
+                broadcasts = open_broadcasts(self.get)
+            except (OSError, ValueError, KeyError):
+                broadcasts = {}
+            events = self.feed(broadcast_for(match_id, broadcasts, self.files.spectate_log, time.time(), confirmed, self.get_url))
+        return lambda publish: run_feed(events, model, self.config, ratings, Roster(heroes), session.stop, publish)
+
+    async def open(
+        self, match_id: int, pregame: bool = False, confirmed: bool = False, recording: Path | None = None, speed: float = 1.0
+    ) -> None:
+        current = self.session
+        if current is not None and current.header["match_id"] == match_id and not current.stop.is_set():
+            return
+        self.stop()
+        session = self.session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
+        self.send_session()
+        try:
+            run = await asyncio.to_thread(self.prepare, session, pregame, confirmed, recording, speed)
+        except Exception as error:  # whatever went wrong, the page has to say it instead of "Connecting"
+            session.close()
+            session.header.update(state="confirm" if isinstance(error, ConfirmSpectate) else "error", error=str(error))
+            self.send_session()
+            return
+        if session.stop.is_set():
+            return  # stopped, or replaced by another match, while it was opening
+        session.header["state"] = "live"
+        self.send_session()
+        self.send_home()
+        loop = asyncio.get_running_loop()
+
+        def publish(message: dict[str, Any]) -> None:
+            try:
+                loop.call_soon_threadsafe(session.publish, message, time.monotonic())
+            except RuntimeError:
+                session.stop.set()  # the server is closing
+
+        threading.Thread(target=run, args=(publish,), daemon=True).start()
+
+    def open_saved(self, name: str) -> None:
+        """Open a match watched before, or a sample. Teams picked on a sample are not written to it."""
+        if "/" in name or "\\" in name or not name.endswith(".jsonl"):
+            return
+        saved = self.files.sessions / name
+        path = saved if saved.is_file() else self.files.samples / name
+        if not path.is_file():
+            return
+        self.stop()
+        self.session = load_session(path, keep_teams=path == saved)
+        self.send_session()
+
+    def stop(self) -> None:
+        if self.session is not None and not self.session.stop.is_set():
+            self.session.publish({"type": "end", "error": "Stopped here."}, time.monotonic())
+
+    def session_message(self) -> dict[str, Any]:
+        session = self.session
+        return {"type": "session", "header": session and session.header, "messages": session.shown if session else [], "delay_s": self.delay_s}
+
+    def send_session(self) -> None:
+        broadcast(self.clients, json.dumps(self.session_message()))
+
+    def set_delay(self, value: Any) -> None:
+        delay = float(value)
+        if math.isfinite(delay) and 0 <= delay <= MAX_DELAY_S:
+            self.delay_s = delay
+            if self.session is not None:
+                self.session.delay.set_delay(delay)
+            broadcast(self.clients, json.dumps({"type": "delay", "delay_s": delay}))
+
+    def set_teams(self, names: Any) -> None:
+        """The team on each side, "" for Amber or Sapphire. A name that is not in the list, or already
+        on the other side, counts as none."""
+        if self.session is None or not isinstance(names, list) or len(names) != 2:
+            return
+        teams = self.teams()
+        first, second = (name if isinstance(name, str) and name in teams else "" for name in names)
+        self.session.set_teams([first, "" if second == first else second])
+        broadcast(self.clients, json.dumps({"type": "teams", "names": self.session.header["teams"]}))
+
+    async def release_loop(self) -> None:
+        while True:
+            if self.session is not None and (messages := self.session.release(time.monotonic())):
+                broadcast(self.clients, json.dumps({"type": "messages", "messages": messages}))
+            await asyncio.sleep(RELEASE_EVERY_S)
+
+    # Connections
+
+    async def command(self, client: ServerConnection, message: dict[str, Any]) -> None:
+        cmd = message.get("cmd")
+        if cmd == "home":
+            await client.send(json.dumps(self.home_message()))
+        elif cmd == "open":
+            await self.open(int(message["match_id"]), message.get("pregame") is True, message.get("confirmed") is True)
+        elif cmd == "open_saved":
+            self.open_saved(str(message["name"]))
+        elif cmd == "stop":
+            self.stop()
+        elif cmd == "delay":
+            self.set_delay(message["value"])
+        elif cmd == "teams":
+            self.set_teams(message["names"])
+
+    async def handler(self, client: ServerConnection) -> None:
+        self.clients.add(client)
+        try:
+            await client.send(json.dumps(self.session_message()))
+            async for text in client:
+                try:
+                    message = json.loads(text)
+                    if isinstance(message, dict):
+                        await self.command(client, message)
+                except (KeyError, TypeError, ValueError):
+                    continue  # a malformed command
+        finally:
+            self.clients.discard(client)
+
+    async def serve(self, port: int = PORT, ready: Callable[[], None] = lambda: None) -> None:
+        # Only the viewer's own page may connect: another site open in the browser must not be able
+        # to spend a spectate.
+        origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
+        async with serve(self.handler, "localhost", port, origins=origins, process_request=self.page):
+            ready()
+            await self.release_loop()
+
+    async def page(self, connection: ServerConnection, request: Request) -> Response | None:
+        path = unquote(request.path.partition("?")[0])
+        if path == "/ws":
+            return None
+        if path.startswith("/portrait/"):
+            image = await asyncio.to_thread(self.portraits.image, path.removeprefix("/portrait/"))
+            if image is None:
+                return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
+            return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": "image/webp", "Cache-Control": "max-age=86400"}), image)
+        if path.startswith("/assets/"):
+            return asset(connection, ASSETS, path.removeprefix("/assets/"), IMAGE_TYPES)
+        if path.startswith("/fonts/"):
+            return asset(connection, FONTS, path.removeprefix("/fonts/"), FONT_TYPES)
+        if path not in PAGES:
+            return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
+        file = FRONTEND / "viewer" / PAGES[path]
+        headers = {"Content-Type": CONTENT_TYPES[file.suffix], "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'"}
+        return Response(HTTPStatus.OK, "OK", Headers(headers), file.read_bytes())
+
+
+def run_viewer(port: int = PORT, open_page: bool = True, recording: Path | None = None, speed: float = 1.0, pregame: bool = False) -> None:
+    """Serve the viewer until Ctrl-C. A recording starts playing at once; a live match is opened from the page."""
+    viewer = Viewer()
+    url = f"http://localhost:{port}"
+
+    def ready() -> None:
+        print(f"viewer: {url}  (Ctrl-C stops)")
+        if open_page:
+            webbrowser.open(url)
+
+    async def run() -> None:
+        if recording is not None:
+            found = re.search(r"\d+", recording.name)
+            match_id = int(found.group()) if found else 0
+            await asyncio.gather(viewer.serve(port, ready), viewer.open(match_id, pregame, recording=recording, speed=speed))
+        else:
+            await viewer.serve(port, ready)
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass

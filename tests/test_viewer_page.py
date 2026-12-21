@@ -1,0 +1,46 @@
+"""The viewer page's own logic, run with node: percentages, clock, what an event is called."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from deadlock_winprob.swings import BUILDING_CAUSES
+
+TESTS = Path(__file__).parent
+PAGE = TESTS.parent / "frontend" / "viewer"
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+
+def call(*calls: tuple) -> list:
+    run = subprocess.run([NODE, TESTS / "viewer_page.mjs", PAGE / "chart.js"], input=json.dumps(calls), capture_output=True, text=True, check=True)
+    return json.loads(run.stdout)
+
+
+@needs_node
+def test_both_sides_add_up_to_100_and_never_reach_it():
+    assert call(("percents", 0.724), ("percents", 0.5), ("percents", 0.999), ("percents", 0)) == [[72, 28], [50, 50], [99, 1], [1, 99]]
+
+
+@needs_node
+def test_every_kind_of_event_is_named_in_words():
+    events = [{"what": "kill", "count": 1}, {"what": "kill", "count": 3}, {"what": "Mid Boss kill", "count": 1}, {"what": "Mid Boss claim", "count": 1}]
+    assert call(*(("eventAction", e) for e in events)) == ["got a kill", "got 3 kills", "killed the Mid Boss", "claimed the Rejuvenator"]
+    one = call(*(("eventAction", {"what": cause, "count": 1}) for cause in BUILDING_CAUSES.values()))
+    assert one == ["destroyed a Guardian", "destroyed a Walker", "destroyed a Base Guardian", "destroyed a Shrine", "brought the Patron down a phase"]
+    assert call(("eventAction", {"what": "Base Guardians", "count": 2}), ("clock", 2537)) == ["destroyed 2 Base Guardians", "42:17"]
+
+
+@needs_node
+@pytest.mark.parametrize("script", ["app.js", "chart.js"])
+def test_the_scripts_parse(script):
+    subprocess.run([NODE, "--check", PAGE / script], check=True, capture_output=True)
+
+
+def test_text_from_the_feed_is_never_read_as_html():
+    for script in ("app.js", "chart.js"):
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", (PAGE / script).read_text())

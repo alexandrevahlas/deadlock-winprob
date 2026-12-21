@@ -1,0 +1,168 @@
+"""One match followed in the viewer: its feed, its messages, the file they are saved to and the
+spoiler delay."""
+
+import json
+import threading
+import time
+from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
+from typing import Any
+
+from deadlock_winprob.delivery import DelayBuffer, pipeline
+from deadlock_winprob.live_events import GaveUp, RawEvent
+from deadlock_winprob.model import Model
+from deadlock_winprob.pregame import NightShiftRatings
+from deadlock_winprob.swings import SwingConfig
+
+STREAM_TEAMS = {2: 0, 3: 1}
+PLAYERS = 12
+Publish = Callable[[dict[str, Any]], None]
+
+
+class Roster:
+    """Players and heroes, read from the feed's player controllers until all twelve are known."""
+
+    def __init__(self, heroes: dict[int, str]) -> None:
+        self.heroes = heroes
+        self.players: dict[int, dict[str, Any]] = {}
+
+    def feed(self, event: RawEvent) -> bool:
+        """True when the event added a player."""
+        if len(self.players) >= PLAYERS or not event.name.startswith("player_controller_entity_"):
+            return False
+        data = json.loads(event.data)
+        account, team, hero = data.get("steam_id"), STREAM_TEAMS.get(data.get("team")), data.get("hero_id")
+        if not account or team is None or not hero or account in self.players:
+            return False
+        self.players[account] = {"team": team, "name": data.get("steam_name") or "", "hero": self.heroes.get(hero, f"Hero {hero}")}
+        return True
+
+
+def followed(events: Iterable[RawEvent], roster: Roster, stop: threading.Event, publish: Publish) -> Iterator[RawEvent]:
+    """Events until stop is set, with a roster message each time a player becomes known."""
+    for event in events:
+        if stop.is_set():
+            return
+        if roster.feed(event):
+            publish({"type": "roster", "players": list(roster.players.values())})
+        yield event
+
+
+def run_feed(
+    events: Iterable[RawEvent],
+    model: Model,
+    config: SwingConfig,
+    ratings: NightShiftRatings | None,
+    roster: Roster,
+    stop: threading.Event,
+    publish: Publish,
+) -> None:
+    """The blocking pipeline, run in a thread. Whatever happens, it finishes with an end message: the
+    page must never keep a frozen number that looks live."""
+    applied = None
+    ended = False
+    problem = "The feed stopped before the end of the match."
+    try:
+        for message in pipeline(followed(events, roster, stop, publish), model, config, ratings=ratings):
+            if ratings is not None and ratings.applied != applied:
+                applied = ratings.applied
+                publish({"type": "ratings", "applied": applied})
+            publish(message)
+            ended = ended or message["type"] == "end"
+    except (GaveUp, OSError) as error:
+        problem = f"The live feed was lost: {error}"
+    finally:
+        if not ended:
+            publish({"type": "end", "error": problem})
+
+
+class Session:
+    """The messages of one match. Each is saved at once and shown after the spoiler delay."""
+
+    def __init__(self, header: dict[str, Any], folder: Path | None, delay_s: float = 0) -> None:
+        self.header = header
+        self.stop = threading.Event()
+        self.shown: list[dict[str, Any]] = []
+        self.delay = DelayBuffer(delay_s)
+        self.path: Path | None = None
+        self.file = None
+        if folder is not None:
+            folder.mkdir(parents=True, exist_ok=True)
+            self.path = folder / f"{header['match_id']}.jsonl"
+            if self.path.exists():
+                self.path = folder / f"{header['match_id']}-{int(time.time())}.jsonl"
+
+    def save(self, message: dict[str, Any]) -> None:
+        """Append to the match's file, created at the first message so a match that never streams leaves none."""
+        if self.path is None:
+            return
+        if self.file is None:
+            self.file = self.path.open("a", encoding="utf-8")
+            self.file.write(json.dumps(self.header, ensure_ascii=False) + "\n")
+        if not self.file.closed:
+            self.file.write(json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n")
+            self.file.flush()
+
+    def set_teams(self, names: list[str]) -> None:
+        """Name the two sides. It is kept with a saved match, also when picked after the match."""
+        self.header["teams"] = names
+        if self.path is not None and self.path.exists():
+            with self.path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "teams", "names": names}, ensure_ascii=False) + "\n")
+
+    def publish(self, message: dict[str, Any], now: float) -> None:
+        if self.stop.is_set():
+            return
+        if message["type"] != "end" or self.file is not None:
+            self.save(message)
+        self.delay.push(message, now)
+        if message["type"] == "end":
+            self.close()
+
+    def release(self, now: float) -> list[dict[str, Any]]:
+        """Messages whose delay is over."""
+        out = self.delay.release(now)
+        self.shown.extend(out)
+        return out
+
+    def close(self) -> None:
+        self.stop.set()
+        if self.file is not None:
+            self.file.close()
+
+
+def read_lines(path: Path) -> list[dict[str, Any]]:
+    """Messages of a saved match, up to a line cut off by a crash."""
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            break
+    return out
+
+
+def load_session(path: Path, keep_teams: bool = True) -> Session:
+    """A saved match to look at again. With keep_teams, the teams picked for it are written to its file."""
+    header, *messages = read_lines(path)
+    session = Session({**header, "state": "saved"}, None)
+    session.path = path if keep_teams else None
+    session.shown = [m for m in messages if m["type"] != "teams"]
+    for message in messages:
+        if message["type"] == "teams":
+            session.header["teams"] = message["names"]
+    session.stop.set()
+    return session
+
+
+def saved_sessions(folder: Path, count: int = 30) -> list[dict[str, Any]]:
+    """Saved matches, newest first. Results are left out, so the list does not spoil them."""
+    out = []
+    for path in sorted(folder.glob("*.jsonl"), key=lambda p: -p.stat().st_mtime)[:count]:
+        with path.open(encoding="utf-8") as f:
+            try:
+                header = json.loads(f.readline())
+            except json.JSONDecodeError:
+                continue
+        out.append({"match_id": header.get("match_id"), "opened_at": header.get("opened_at"), "name": path.name})
+    return out
