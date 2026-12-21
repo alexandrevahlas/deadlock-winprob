@@ -2,8 +2,10 @@
 
 import copy
 
+import pytest
+
 from deadlock_winprob import live_runner
-from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause
+from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause, odds_line, percent
 from deadlock_winprob.model import swap_features
 from live_fixtures import boss_killed, rejuv, stream
 from model_fixtures import even_state
@@ -262,3 +264,9 @@ def test_a_contested_rift_card_shows_both_teams_rift_souls_and_any_building():
 
     assert card["stats"][-2] == {"label": "Rift souls", "values": [900, 600], "text": ["+0.9k", "+0.6k"]}
     assert card["stats"][-1] == {"label": "Buildings", "values": [1, 0], "text": ["1", "0"]}
+
+
+@pytest.mark.parametrize(("p", "shown"), [(0.0, 1), (0.004, 1), (0.014, 1), (0.5, 50), (0.986, 99), (0.996, 99), (1.0, 99)])
+def test_a_shown_percent_never_reaches_0_or_100_while_the_game_is_on(p, shown):
+    assert percent(p) == shown
+    assert odds_line(p, ("A", "B")) == f"A {shown}% · {100 - shown}% B"

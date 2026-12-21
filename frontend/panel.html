@@ -10,7 +10,9 @@
 <section>
     <h2>Win probability (live, not delayed)</h2>
     <div class="row">
+        <span class="logo" data-team="0"></span>
         <div class="big" id="prob">waiting for the game</div>
+        <span class="logo" data-team="1"></span>
         <div class="status" id="clock"></div>
         <div class="link" id="connection">connecting</div>
         <div class="status" id="pregame">pre-game odds off</div>
@@ -33,8 +35,8 @@
         <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
     </div>
     <div class="row">
-        <label>Team0 <input type="text" id="name0"></label>
-        <label>Team1 <input type="text" id="name1"></label>
+        <span class="team t0"><span class="logo" data-team="0"></span><input type="text" id="name0" aria-label="Hidden King team name" title="Hidden King side"></span>
+        <span class="team t1"><span class="logo" data-team="1"></span><input type="text" id="name1" aria-label="Archmother team name" title="Archmother side"></span>
         <button id="save-names">set names</button>
     </div>
 </section>
@@ -75,7 +77,7 @@
     </section>
 
     <section>
-        <h2>Timeline (kills, buildings, Mid Boss; change of <span id="timeline-team">Team0</span>'s % in that second)</h2>
+        <h2>Timeline (kills, buildings, Mid Boss; change of <span id="timeline-team">Amber</span>'s % in that second)</h2>
         <ul id="timeline"></ul>
     </section>
 </div>
@@ -102,7 +104,7 @@ function clock(seconds) {
 }
 
 function names() {
-    return settings ? settings.team_names : ["Team0", "Team1"];
+    return settings ? settings.team_names : ["Amber", "Sapphire"];
 }
 
 function connection(text, state) {
@@ -255,7 +257,19 @@ function renderSync(message) {
         : "feed is " + (-s) + " s ahead of stream: set the delay to " + Math.round(message.suggested_delay_s) + " s";
 }
 
+function renderLogos() {
+    // The space stays when a team has no logo file, so the page does not move when one is added.
+    for (const slot of document.querySelectorAll(".logo")) {
+        const file = settings.team_logos[slot.dataset.team];
+        const img = document.createElement("img");
+        img.src = "/assets/" + encodeURIComponent(file);
+        img.alt = "";
+        slot.replaceChildren(...(file ? [img] : []));
+    }
+}
+
 function renderSettings() {
+    renderLogos();
     for (const input of document.querySelectorAll("input[name=mode]")) input.checked = input.value === settings.mode;
     for (const input of document.querySelectorAll("input[name=display]")) input.checked = input.value === settings.display;
     const delay = document.getElementById("delay");

@@ -1,4 +1,5 @@
-"""The overlay page's own logic, run with node: whole percentages, fitting names, what is left on screen."""
+"""The overlay page's own logic, run with node: whole percentages, fitting names, what is left on screen;
+and how the panel names the teams."""
 
 import json
 import re
@@ -39,9 +40,9 @@ REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770}
 
 @pytest.mark.parametrize(
     ("p", "expected"),
-    [(0.725, [72, 28]), (0.125, [12, 88]), (0.5, [50, 50]), (0.995, [100, 0]), (0.004, [0, 100]), (0, [0, 100]), (1, [100, 0])],
+    [(0.725, [72, 28]), (0.125, [12, 88]), (0.5, [50, 50]), (0.995, [99, 1]), (0.996, [99, 1]), (0.004, [1, 99]), (0, [1, 99]), (1, [99, 1])],
 )
-def test_the_two_sides_of_a_card_add_up_to_100(p, expected):
+def test_the_two_sides_of_a_card_add_up_to_100_and_never_reach_it(p, expected):
     shown = play(swing(before=p, after=p))
 
     assert shown["card"]
@@ -50,7 +51,7 @@ def test_the_two_sides_of_a_card_add_up_to_100(p, expected):
     assert [before0, before1] == [after0, after1] == expected
 
 
-@pytest.mark.parametrize("p", [0.725, 0.125, 0.5, 0.004, 0.333, 0.667])
+@pytest.mark.parametrize("p", [0.725, 0.125, 0.5, 0.004, 0.333, 0.667, 0.996, 0, 1])
 def test_the_odds_line_reads_the_same_as_on_the_panel(p):
     shown = play(tick(p), display="odds")
 
@@ -78,3 +79,10 @@ def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():
 
 def test_a_card_on_air_when_the_game_ends_stays_for_its_time():
     assert play(swing(before=0.8, after=0.95), {"type": "end", "winner": 0})["card"]
+
+
+def test_the_panel_calls_the_teams_by_name_and_keeps_a_logo_space_for_each():
+    panel = (OVERLAY.parent / "panel.html").read_text().split("<script>")[0]
+
+    assert "Team0" not in panel and "Team1" not in panel
+    assert panel.count('class="logo" data-team="0"') == panel.count('class="logo" data-team="1"') == 2

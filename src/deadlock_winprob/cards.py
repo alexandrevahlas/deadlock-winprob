@@ -118,7 +118,8 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
 
 
 def percent(p: float) -> int:
-    return round(100 * p)
+    """The whole % shown for p: never 0 or 100, which would call a game that is still on."""
+    return min(99, max(1, round(100 * p)))
 
 
 def fight_mid_boss(row: dict[str, Any], start_s: int) -> dict[str, Any] | None:

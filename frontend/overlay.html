@@ -36,9 +36,11 @@ function image(file, className) {
 
 function percents(p) {
     // Both teams' whole %, Team0 first. Team1 gets the rest, so they always add up to 100. An exact
-    // half goes to the even number, like the odds text the server sends to the panel.
+    // half goes to the even number, like the odds text the server sends to the panel. Never 0 or 100,
+    // which would call a game that is still on.
     const exact = 100 * p, up = Math.round(exact);
-    const p0 = exact % 1 === 0.5 && up % 2 === 1 ? up - 1 : up;
+    const whole = exact % 1 === 0.5 && up % 2 === 1 ? up - 1 : up;
+    const p0 = Math.min(99, Math.max(1, whole));
     return [p0, 100 - p0];
 }
 

@@ -225,6 +225,11 @@ body.panel {
 .panel button.main { border-color: var(--rim); background: var(--rim); color: #1b1b1b; font-weight: 600; }
 .panel button.main:hover { background: #d9b872; }
 .panel :focus-visible { outline: 2px solid var(--rim); outline-offset: 2px; }
+.panel .logo { flex: none; box-sizing: border-box; width: 32px; height: 32px; border: 1px dashed var(--line); border-radius: 4px; }
+.panel .logo:has(img) { border: none; }
+.panel .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.panel .team { display: inline-flex; gap: 8px; align-items: center; padding-left: 8px; border-left: 3px solid var(--team0); }
+.panel .team.t1 { border-left-color: var(--team1); }
 .panel .status { color: var(--ink-soft); }
 .panel .link { color: var(--ink-soft); }
 .panel .link.on { color: var(--up); }
