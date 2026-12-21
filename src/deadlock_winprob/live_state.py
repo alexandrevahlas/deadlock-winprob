@@ -12,8 +12,8 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   from hero_killed (the second of the event), matched to the player through the pawn's controller.
 - A building is destroyed at its first health 0 (health 1 for the Patron, whose first phase ends
   there) or when its entity is deleted. One that is missing from the stream counts as destroyed,
-  which covers a stream joined late. A Patron's first phase also ends at its boss_killed: in about 5% of
-  full match replays its health never showed 1 (it stopped at 5 in 151529740 and at 7 in 151481271).
+  which covers a stream joined late. A Patron's first phase also ends at its boss_killed, since its
+  health does not always show 1 (it stopped at 5 in replay 151529740 and at 7 in 151481271).
 - Base Guardians are not sent as entities. Each lane has two; boss_killed names them by objective
   id, and the dump's objective time is the second one.
 - The Mid Boss kill goes to the team of the hero with the final hit (boss_killed). The claim goes to
