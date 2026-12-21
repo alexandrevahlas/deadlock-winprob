@@ -167,6 +167,84 @@ def test_lowering_a_mistyped_delay_releases_the_waiting_messages_at_the_new_dela
     assert buffer.release(30.0) == [{"n": 0}]
 
 
+@pytest.fixture
+def manual(monkeypatch):
+    """A server in manual mode with a 60 s delay, and at(s) to set its clock."""
+    from deadlock_winprob.stream_server import StreamServer
+
+    now = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    def at(seconds: float) -> StreamServer:
+        now[0] = seconds
+        return server
+
+    server = StreamServer(StreamSettings(mode="manual", delay_s=60))
+    return at
+
+
+def swing_on_air(n: int) -> dict:
+    return swing_message(n) | {"on_air": True}
+
+
+def aired(server, now: float) -> list:
+    return [m.get("id", m["type"]) for m in server.delay.release(now)]
+
+
+def test_a_card_approved_early_airs_the_delay_after_its_swing(manual):
+    manual(0).publish(swing_on_air(1))
+    manual(10).command({"cmd": "send", "value": "swing-1"})
+
+    assert aired(manual(59.9), 59.9) == []
+    assert aired(manual(60), 60) == ["swing-1"]
+
+
+def test_a_card_approved_after_the_delay_airs_at_once(manual):
+    manual(0).publish(swing_on_air(1))
+    for t in range(1, 70):
+        manual(t).publish({"type": "tick", "t_s": t})
+        manual(t).delay.release(t)
+    manual(70).command({"cmd": "send", "value": "swing-1"})
+
+    assert aired(manual(70), 70)[0] == "swing-1"
+    assert aired(manual(200), 200) == ["tick"] * 59
+
+
+def test_without_a_delay_an_approved_card_airs_at_once(manual):
+    manual(0).command({"cmd": "delay", "value": 0})
+    manual(0).publish(swing_on_air(1))
+    manual(10).command({"cmd": "send", "value": "swing-1"})
+
+    assert aired(manual(10), 10) == ["swing-1"]
+
+
+@pytest.mark.parametrize("changed_at", [5, 15])
+def test_a_delay_changed_while_a_card_waits_counts_from_its_swing(manual, changed_at):
+    manual(0).publish(swing_on_air(1))
+    for t, command in sorted([(changed_at, {"cmd": "delay", "value": 20}), (10, {"cmd": "send", "value": "swing-1"})], key=lambda c: c[0]):
+        manual(t).command(command)
+
+    assert aired(manual(19.9), 19.9) == []
+    assert aired(manual(20), 20) == ["swing-1"]
+
+
+def test_cards_approved_out_of_order_air_in_the_order_of_the_match(manual):
+    for t, message in enumerate([{"type": "tick"}, swing_on_air(1), {"type": "tick"}, swing_on_air(2), {"type": "tick"}, {"type": "end"}]):
+        manual(t).publish(message)
+    manual(10).command({"cmd": "send", "value": "swing-2"})
+    manual(11).command({"cmd": "send", "value": "swing-1"})
+
+    assert aired(manual(100), 100) == ["tick", "swing-1", "tick", "swing-2", "tick", "end"]
+
+
+def test_a_dropped_card_never_airs_and_sending_it_later_does_nothing(manual):
+    manual(0).publish(swing_on_air(1))
+    manual(5).command({"cmd": "drop", "value": "swing-1"})
+    manual(6).command({"cmd": "send", "value": "swing-1"})
+
+    assert aired(manual(100), 100) == []
+
+
 class NowLoop:
     """Runs a callback at once, in place of an event loop."""
 

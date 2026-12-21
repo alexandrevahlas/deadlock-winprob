@@ -87,6 +87,7 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
+        self.swung_at: dict[str, float] = {}  # swing id -> when it came, for the cards waiting in manual mode
         self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
@@ -103,9 +104,11 @@ class StreamServer:
         elif message["type"] == "swing":
             self.last_card = message
         broadcast(self.panels, encode(message))
+        now = time.monotonic()
         for passed in self.gate.offer(message):
-            self.delay.push(passed, time.monotonic())
+            self.delay.push(passed, now)
         if message["type"] == "swing" and message["id"] in self.gate.pending():
+            self.swung_at[message["id"]] = now
             self.send_pending()
 
     def send_pending(self) -> None:
@@ -157,13 +160,14 @@ class StreamServer:
         cmd, value = message.get("cmd"), message.get("value")
         if cmd == "send":
             for passed in self.gate.send(str(value)):
-                self.delay.push(passed, time.monotonic())
+                self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
                 self.decisions[passed["id"]] = "sent"
             self.send_pending()
         elif cmd == "drop":
             if str(value) in self.gate.pending():
                 self.decisions[str(value)] = "dropped"
             self.gate.drop(str(value))
+            self.swung_at.pop(str(value), None)
             self.send_pending()
         elif cmd == "mode":
             self.gate.set_mode(str(value))

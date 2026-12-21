@@ -135,19 +135,23 @@ def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[
 
 
 class DelayBuffer:
-    """Holds messages for delay_s seconds of wall clock, then releases them in the order they came.
-    A new delay applies to the waiting messages too, counted from when each was pushed, so a
+    """Holds messages for delay_s seconds of wall clock, then releases them in the order they came,
+    also one that is pushed later than it came (a card approved by hand).
+    A new delay applies to the waiting messages too, counted from when each came, so a
     mistyped long delay that is corrected does not hold the overlay."""
 
     def __init__(self, delay_s: float) -> None:
         self.delay_s = delay_s
-        self.waiting: deque[tuple[float, dict[str, Any]]] = deque()  # (pushed at, message)
+        self.waiting: deque[tuple[float, dict[str, Any]]] = deque()  # (came at, message), oldest first
 
     def set_delay(self, delay_s: float) -> None:
         self.delay_s = delay_s
 
-    def push(self, message: dict[str, Any], now: float) -> None:
-        self.waiting.append((now, message))
+    def push(self, message: dict[str, Any], came_at: float) -> None:
+        place = len(self.waiting)
+        while place and self.waiting[place - 1][0] > came_at:
+            place -= 1
+        self.waiting.insert(place, (came_at, message))
 
     def release(self, now: float) -> list[dict[str, Any]]:
         out = []
