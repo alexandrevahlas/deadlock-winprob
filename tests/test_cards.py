@@ -199,8 +199,8 @@ def test_a_rejuv_push_counts_the_buildings_each_team_took():
 
     card = make_card(MODEL, before, after, start_s=2144, names=NAMES, trigger="Rejuv push", owner=1)
 
-    assert (card["header"], card["header_team"]) == ("Rejuvenator Buff", 1)
-    assert card["stats"][-1] == {"label": "Buildings", "values": [0, 3], "text": ["0", "3"]}
+    assert (card["header"], card["header_team"]) == ("Rejuvenator Buff Recap", 1)
+    assert card["stats"][-1] == {"label": "Objectives", "values": [0, 3], "text": ["0", "3"]}
 
 
 def test_a_mid_boss_card_has_the_rejuv_split_as_a_stat_not_in_its_header():
@@ -227,12 +227,21 @@ def test_every_overlay_header_is_title_case():
 
 
 def test_a_plural_header_keeps_the_one_building_icon_name():
-    assert [icon_name(cause) for cause in ("Walker", "Shrine", "Base Guardians", "Team fight")] == [
+    assert [icon_name(cause, 0) for cause in ("Walker", "Shrine", "Base Guardians", "Team fight")] == [
         "Walker Down",
         "Shrine Down",
         "Base Guardian Down",
         "Team Fight",
     ]
+
+
+@pytest.mark.parametrize(("taker", "icon"), [(0, "Archmother Down"), (1, "Hidden King Down")])
+def test_a_patron_card_shows_the_icon_of_the_patron_that_fell(taker, icon):
+    before = row(even_state(1800))
+    after = row(with_change(even_state(1830), **{f"patrons_{taker}": 1, "kill_diff": 6 if taker == 0 else -6}))
+    card = make_card(MODEL, before, after, start_s=1805, names=NAMES, trigger="Patron", owner=taker)
+
+    assert (card["team"], card["header"], card["icon"]) == (taker, "Patron Down", icon)
 
 
 def rift_rows(rift_souls: list[int], **buildings: int) -> tuple[dict, dict]:
@@ -263,7 +272,7 @@ def test_a_contested_rift_card_shows_both_teams_rift_souls_and_any_building():
     card = make_card(MODEL, before, after, start_s=1175, names=NAMES, trigger="Rift", owner=0)
 
     assert card["stats"][-2] == {"label": "Rift souls", "values": [900, 600], "text": ["+0.9k", "+0.6k"]}
-    assert card["stats"][-1] == {"label": "Buildings", "values": [1, 0], "text": ["1", "0"]}
+    assert card["stats"][-1] == {"label": "Objectives", "values": [1, 0], "text": ["1", "0"]}
 
 
 @pytest.mark.parametrize(("p", "shown"), [(0.0, 1), (0.004, 1), (0.014, 1), (0.5, 50), (0.986, 99), (0.996, 99), (1.0, 99)])

@@ -52,7 +52,7 @@ The logistic's change in logit between two moments splits exactly into one term 
 
 - A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began. A Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the team that stole it.
 - A fight that made no such card and moved the probability by 10 points or more makes one card when it ends.
-- An End of lanes card sums up the laning phase, a Rejuvenator Buff card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
+- An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
 - The card names the event; the caster panel shows the top three causes with their points and a timeline of every kill and objective.
 
 Thresholds, hold and cooldown times are in `config/swings.toml`.

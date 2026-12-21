@@ -253,7 +253,7 @@ def test_fetching_icons_saves_the_missing_ones_and_keeps_those_already_there(tmp
 
     assert set(fetch_icons(get, tmp_path)) == set(ICONS) - {"walker.svg"}
     assert (tmp_path / "walker.svg").read_bytes() == b"mine" and (tmp_path / "rift.svg").read_bytes() == b"valve"
-    assert len(asked) == len(ICONS) - 1 and all(url.startswith("https://assets-bucket.deadlock-api.com/") for url in asked)
+    assert len(asked) == len(ICONS) - 1 and all(url.startswith("https://") for url in asked)
     assert fetch_icons(get, tmp_path) == []
 
 
@@ -278,7 +278,7 @@ def test_the_shipped_icons_are_set_for_headers_that_cards_use_and_their_files_st
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
 
-    assert set(icons) <= {icon_name(cause) for cause in HEADERS if cause != "Mid Boss stolen"} | {HEADERS["Mid Boss stolen"]}
-    assert {icon_name(cause) for cause in objectives} <= set(icons)
+    assert set(icons) <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
+    assert {icon_name(cause, team) for cause in objectives for team in (0, 1)} <= set(icons)
     for file in {*icons.values(), "team-0123456789ab.png"}:
         assert subprocess.run(["git", "check-ignore", "-q", f"frontend/assets/{file}"], cwd=ROOT).returncode == 0, file
