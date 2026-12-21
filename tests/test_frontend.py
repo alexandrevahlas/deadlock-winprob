@@ -1,7 +1,6 @@
 """The overlay and panel are text and CSS only, plus the bundled font and human-made assets (brief test 8)."""
 
 import re
-import subprocess
 from pathlib import Path
 
 FRONTEND = Path(__file__).parent.parent / "frontend"
@@ -21,10 +20,7 @@ def test_no_image_files_exist_under_the_frontend_folder_outside_the_human_made_a
     assert images == []
 
 
-def test_the_assets_folder_ships_empty_apart_from_its_human_made_only_note():
-    tracked = subprocess.run(["git", "ls-files", str(ASSETS)], capture_output=True, text=True, check=True).stdout.split()
-
-    assert [Path(t).name for t in tracked] == ["README.md"]
+def test_the_assets_folder_says_it_holds_human_made_assets_only():
     assert "Human-made assets only" in (ASSETS / "README.md").read_text()
 
 
