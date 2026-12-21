@@ -99,6 +99,18 @@ def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():
     assert (after["odds"], after["rejuv"]) == (False, False)
 
 
+def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_program_stops():
+    """Nothing says that they are out of date, and a program started again knows nothing about them."""
+    close, settings = {"type": "close"}, {"display": "odds", "overlay_rejuv": True}
+    stopped = play(tick(0.9), REJUV, close, **settings)
+    started_again = play(tick(0.9), REJUV, close, StreamSettings(**settings).public(), **settings)
+    next_second = play(tick(0.9), REJUV, close, tick(0.8, t_s=601), **settings)
+
+    assert (stopped["odds"], stopped["rejuv"]) == (False, False)
+    assert (started_again["odds"], started_again["rejuv"]) == (False, False)
+    assert next_second["odds"] and "80%" in next_second["odds_text"]
+
+
 def test_a_card_on_air_when_the_game_ends_stays_for_its_time():
     assert play(swing(before=0.8, after=0.95), {"type": "end", "winner": 0})["card"]
 
