@@ -52,7 +52,7 @@ def main() -> None:
     seen = read_rows(args.data_dir / "train.parquet") + read_rows(args.data_dir / "test.parquet")
     newest_seen = max(r["start_time"] for r in seen)
     last_partition = max(r["match_id"] for r in seen) // dump.PARTITION_SIZE
-    manifest = dump.fetch_json(dump.MANIFEST_URL)
+    manifest = dump.fetch_manifest()
     partitions = newer_partitions(manifest, last_partition)
     if not partitions:
         print(f"No compacted partition after {last_partition} yet. Run this again later.")
@@ -62,7 +62,7 @@ def main() -> None:
     big_days = dump.big_patch_days()
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
-    con.execute("INSTALL httpfs; LOAD httpfs;")
+    dump.load_extensions(con)
     for partition in partitions:
         print(f"partition {partition}", flush=True)
         dump.cache_partition(con, manifest, partition, raw_dir)

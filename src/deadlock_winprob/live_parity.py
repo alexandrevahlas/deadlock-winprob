@@ -45,12 +45,12 @@ TIMED_FIELDS = tuple(name for name in EXACT_FIELDS if name != "kills")
 def dump_players(con: duckdb.DuckDBPyConnection, manifest: dict[str, Any], match_id: int) -> list[PlayerRow]:
     """The 12 player rows of a match, newest version of each, ordered by slot."""
     urls = dump.partition_urls(manifest, match_id // dump.PARTITION_SIZE)
-    columns = ", ".join(f'"{c}"' for c in dump.PLAYER_COLUMNS)
+    names = ", ".join(f'"{c}"' for c in dump.PLAYER_COLUMNS)
     rows = con.execute(
-        f"""SELECT {columns} FROM read_parquet($urls, union_by_name = true) WHERE match_id = $match_id
+        f"""SELECT {names}
+            FROM ({dump.select_rows(urls, (*dump.PLAYER_COLUMNS, "account_id", "created_at"), f"match_id = {match_id}")})
             QUALIFY row_number() OVER (PARTITION BY account_id ORDER BY created_at DESC) = 1
-            ORDER BY player_slot""",
-        {"urls": urls, "match_id": match_id},
+            ORDER BY player_slot"""
     ).fetchall()
     return [dict(zip(dump.PLAYER_COLUMNS, row)) for row in rows]
 
@@ -290,8 +290,8 @@ def main() -> None:
             players = metadata_players(json.loads(saved.read_text())["match_info"])
         else:
             if manifest is None:  # only needed for a match without saved metadata
-                manifest = dump.fetch_json(dump.MANIFEST_URL)
-                con.execute("INSTALL httpfs; LOAD httpfs;")
+                manifest = dump.fetch_manifest()
+                dump.load_extensions(con)
             players = dump_players(con, manifest, match_id)
         if len(players) != 12:
             print(f"{match_id}: {len(players)} player rows in the dump, skipped")

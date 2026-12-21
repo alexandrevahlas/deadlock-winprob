@@ -7,7 +7,7 @@ uv run python -m deadlock_winprob.build_training_data --partitions 16
 ```
 
 This downloads the needed columns of the newest compacted `match_player` partitions from the
-deadlock-api dump (https://data.deadlock-api.com/v1/manifest.json), caches them in `data/raw/`,
+deadlock-api dump (Vortex files, https://data.deadlock-api.com/v2/manifest.json), caches them in `data/raw/`,
 and writes `data/train.parquet`, `data/test.parquet`, `data/private_lobby.parquet` and
 `data/report.md`. A second run reuses the cache.
 
