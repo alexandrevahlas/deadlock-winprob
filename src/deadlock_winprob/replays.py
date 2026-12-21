@@ -2,14 +2,14 @@
 the live-events server as the same events a live match sends.
 
 Valve keeps a replay for about 30 days. Its address needs the match's cluster and replay salt,
-which the dump's match_salts table has. The server's replay route (server/live-events.patch)
-parses a replay file from its /replays folder with the same code as a live broadcast, so a
-replay gives the same GameStates as watching the match live.
+which the dump's match_salts table has. The server's replay route (server/replay-events.patch)
+parses a replay file from its /replays folder with the same code as a live broadcast, and sends
+each entity's last update of every second of game time, which is all the timeline needs for its
+one GameState per second.
 """
 
 import bz2
 import json
-import re
 import threading
 import urllib.parse
 import urllib.request
@@ -24,7 +24,7 @@ import zstandard
 from deadlock_winprob.dump import FILE_URL, select_rows
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import SUBSCRIBED_ENTITIES, RawEvent, parse_sse
-from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
+from deadlock_winprob.live_state import End, Gap, timeline
 
 REPLAY_URL = "http://replay{cluster_id}.valve.net/1422450/{match_id}_{salt}.dem.bz2"
 REPLAY_SERVER = "http://localhost:3100"
@@ -154,82 +154,11 @@ def replay_clock(events: Iterable[RawEvent]) -> Iterator[RawEvent]:
         yield event
 
 
-ENTITY_INDEX = re.compile(r'"entity_index":(\d+)')
-
-
-def last_update_per_second(events: Iterable[RawEvent]) -> Iterator[RawEvent]:
-    """Events with each entity's updates thinned to its last one in each second of game time.
-
-    A replay sends every entity every tick (64 a second), and an update carries the entity's whole
-    state, while the timeline writes one GameState per second. Keeping only each entity's last
-    update of a second leaves the state at the end of every second as it was, at a fraction of
-    the decoding. Creates, deletes, tick_end and every other event are kept, in order.
-    """
-    second_events: list[RawEvent] = []
-    tick_events: list[RawEvent] = []
-    second: int | None = None
-    for event in events:
-        tick_events.append(event)
-        if event.name != "tick_end":
-            continue
-        data = json.loads(event.data)
-        game_time = data.get("game_time")
-        tick_second = int(game_time // 1) if isinstance(game_time, (int, float)) else second
-        if tick_second != second:
-            yield from _keep_last_updates(second_events)
-            second_events, second = [], tick_second
-        second_events += tick_events
-        tick_events = []
-    yield from _keep_last_updates(second_events + tick_events)
-
-
-def _keep_last_updates(events: list[RawEvent]) -> list[RawEvent]:
-    seen: set[tuple[str, str]] = set()
-    kept: list[RawEvent] = []
-    for event in reversed(events):
-        if event.name.endswith("_entity_update"):
-            match = ENTITY_INDEX.search(event.data)
-            if match is not None:
-                key = (event.name, match.group(1))
-                if key in seen:
-                    continue
-                seen.add(key)
-        kept.append(event)
-    kept.reverse()
-    return kept
-
-
-def fight_state(tracker: Tracker, t_s: int) -> dict[str, Any]:
-    """What a fight looks like at t_s, to measure new inputs on. Not features: an input that
-    earns its place moves to features()."""
-    out: dict[str, Any] = {"t_s": t_s}
-    boss = tracker.mid_bosses[-1].info() if tracker.mid_bosses else None
-    secured = [r for r in tracker.rifts if r.secured_s is not None]
-    urn = tracker.urns[-1] if tracker.urns and tracker.urns[-1].returned_s is None else None
-    for side, team in enumerate((TEAM0, TEAM1)):
-        controllers = {
-            i: e for i, e in tracker.entities.items() if tracker.entity_types[i] == "player_controller" and e.get("team") == team
-        }
-        pawns = [i for i, e in tracker.entities.items() if tracker.entity_types[i] == "player_pawn" and e.get("team") == team]
-        owners = [controllers.get(tracker.controller_of(i, controllers), {}) for i in pawns]
-        rejuv = boss is not None and boss["claimed_by"] == side and boss["window_end_s"] is not None and t_s < boss["window_end_s"]
-        out[f"net_worths_{side}"] = [o.get("net_worth") for o in owners]
-        out[f"alive_{side}"] = [i not in tracker.dead for i in pawns]
-        out[f"healths_{side}"] = [tracker.entities[i].get("health") for i in pawns]
-        out[f"max_healths_{side}"] = [tracker.entities[i].get("max_health") for i in pawns]
-        out[f"rejuv_active_{side}"] = rejuv
-        out[f"rejuv_revives_used_{side}"] = boss["revives_used"] if rejuv else 0
-        out[f"last_rift_s_{side}"] = max((r.secured_s for r in secured if r.secured_by == team), default=None)
-        out[f"has_urn_{side}"] = urn is not None and urn.team == team
-    return out
-
-
 @dataclass
 class ReplayStates:
-    """Features and fight state of every second of a replay, and how the replay ended."""
+    """Features of every second of a replay, and how the replay ended."""
 
     seconds: dict[int, dict[str, Any]] = field(default_factory=dict)
-    fights: dict[int, dict[str, Any]] = field(default_factory=dict)
     gaps: list[tuple[int, int]] = field(default_factory=list)
     winner: int | None = None
     error: str | None = None
@@ -238,11 +167,9 @@ class ReplayStates:
 def replay_states(events: Iterable[RawEvent]) -> ReplayStates:
     """Run replay events through the live timeline and the shared feature function."""
     out = ReplayStates()
-    tracker = Tracker()
-    for item in timeline(last_update_per_second(replay_clock(events)), tracker):
+    for item in timeline(replay_clock(events)):
         if isinstance(item, GameState):
             out.seconds[item.t_s] = features(item)
-            out.fights[item.t_s] = fight_state(tracker, item.t_s)
         elif isinstance(item, Gap):
             out.gaps.append((item.from_s, item.to_s))
         elif isinstance(item, End):
