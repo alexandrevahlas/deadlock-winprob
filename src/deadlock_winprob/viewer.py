@@ -16,6 +16,7 @@ import webbrowser
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from http import HTTPStatus
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -147,7 +148,7 @@ class Viewer:
         if recording is None:
             try:
                 header["mode"] = public_modes(self.get).get(match_id)
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, HTTPException, ValueError, KeyError, TypeError):
                 listed = False
             if header["mode"] == OTHER_GAME:
                 raise WatchError(f"This match is {OTHER_GAME}: the model only knows the normal one.")
@@ -161,7 +162,7 @@ class Viewer:
         else:
             try:
                 broadcasts = open_broadcasts(self.get)
-            except (OSError, ValueError, TypeError):
+            except (OSError, HTTPException, ValueError, TypeError):
                 broadcasts = {}
             with self.spectating:
                 if session.stop.is_set():

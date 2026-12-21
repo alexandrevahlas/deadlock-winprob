@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+from http.client import HTTPException
 from pathlib import Path
 
 from deadlock_winprob.find_match import HEROES_URL, Fetch, fetch
@@ -56,7 +57,7 @@ class Portraits:
             if path.exists():
                 return path.read_bytes()
             body = self.get(url)
-        except (OSError, ValueError, KeyError):
+        except (OSError, HTTPException, ValueError, KeyError):
             return None
         if body[:4] != b"RIFF" or body[8:12] != b"WEBP":
             return None

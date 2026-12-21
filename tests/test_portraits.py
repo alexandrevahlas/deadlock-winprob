@@ -3,7 +3,10 @@
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from http.client import IncompleteRead
 from pathlib import Path
+
+import pytest
 
 from deadlock_winprob.portraits import PORTRAIT_HOST, Portraits
 
@@ -38,11 +41,12 @@ def test_unknown_heroes_and_other_hosts_give_no_portrait(tmp_path):
     assert len(calls) == 1
 
 
-def test_no_network_gives_no_portrait(tmp_path):
-    def offline(url):
-        raise OSError("offline")
+@pytest.mark.parametrize("failure", [OSError("offline"), IncompleteRead(b"RIFF")], ids=repr)
+def test_no_network_gives_no_portrait(tmp_path, failure):
+    def failing(url):
+        raise failure
 
-    assert Portraits(tmp_path / "p", offline).image("Infernus") is None
+    assert Portraits(tmp_path / "p", failing).image("Infernus") is None
 
 
 def test_portraits_asked_for_together_on_the_first_run_all_come_whole(tmp_path, monkeypatch):

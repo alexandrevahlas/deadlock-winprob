@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -658,6 +659,21 @@ def test_a_public_list_that_cannot_be_read_keeps_the_ratings_off(files):
     header, seen = follow(viewer_for(files, NoList()), {"cmd": "open", "match_id": 158000001, "pregame": True})
     assert header["ratings"] is False and "could not be checked" in header["ratings_note"]
     assert {m["p_team0"] for m in seen if m["type"] == "tick"} == {0.5}
+
+
+@pytest.mark.parametrize("cut", ["/matches/active", "/live/urls"])
+def test_a_list_cut_midway_does_not_stop_a_match_from_opening(files, cut):
+    class CutList(Api):
+        def __call__(self, url):
+            if url.endswith(cut):
+                raise IncompleteRead(b"[{")
+            return super().__call__(url)
+
+    api = CutList()
+    header, seen = follow(viewer_for(files, api), {"cmd": "open", "match_id": 158000001, "pregame": True})
+    assert seen[-1]["type"] == "end" and header["error"] is None
+    assert header["ratings"] is (cut != "/matches/active")  # without the public list the ratings stay off
+    assert api.spectated == 1
 
 
 def test_a_listed_match_without_a_mode_keeps_the_ratings_off(files):
