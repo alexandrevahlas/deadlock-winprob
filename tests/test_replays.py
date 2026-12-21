@@ -9,13 +9,14 @@ from datetime import datetime
 from pathlib import Path
 
 import duckdb
+import pytest
 import zstandard
 
 from deadlock_winprob.build_replay_data import drop_reason, job_order, match_rows, parity, remove, write_fights
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import timeline
-from deadlock_winprob.replays import ReplayStates, decompress, last_update_per_second, read_salts, replay_clock, replay_states, replay_url
+from deadlock_winprob.replays import ReplayStates, decompress, last_update_per_second, read_salts, replay_clock, replay_states, replay_url, salt_urls
 from live_fixtures import MID_BOSS_TEAM, building, buildings, controller, event, hero_killed, pawn, stream, tick_of
 
 GAME_START_S = 82.0  # game_start_time of the fixture's game rules
@@ -173,6 +174,16 @@ def test_salts_are_read_only_for_matches_with_both_a_cluster_and_a_salt(tmp_path
 
     assert read_salts(con, [str(path)], [1, 2, 3]) == {1: (390, 7)}
     assert replay_url(1, 390, 7) == "http://replay390.valve.net/1422450/1_7.dem.bz2"
+
+
+def test_a_salts_url_off_the_dump_host_is_refused():
+    def manifest(key: str, host: str = "https://data.deadlock-api.com") -> dict:
+        return {"public_url": host, "tables": {"match_salts": {"files": [{"key": key}]}}}
+
+    assert salt_urls(manifest("v2/tables/match_salts/0.vortex")) == ["https://data.deadlock-api.com/v2/tables/match_salts/0.vortex"]
+    for bad in (manifest("0.vortex' UNION SELECT 1 --"), manifest("0.vortex", host="https://example.com")):
+        with pytest.raises(ValueError, match="unexpected file URL"):
+            salt_urls(bad)
 
 
 def test_zstd_and_bzip2_replays_are_both_written_out(tmp_path: Path):

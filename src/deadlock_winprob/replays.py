@@ -21,6 +21,7 @@ from typing import Any
 import duckdb
 import zstandard
 
+from deadlock_winprob.dump import FILE_URL, select_rows
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import SUBSCRIBED_ENTITIES, RawEvent, parse_sse
 from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
@@ -33,21 +34,28 @@ USER_AGENT = "deadlock-winprob"
 
 
 def salt_urls(manifest: dict[str, Any]) -> list[str]:
-    """The dump's match_salts files."""
-    return [f"{manifest['public_url']}/{f['key']}" for f in manifest["tables"]["match_salts"]["files"]]
+    """The dump's match_salts files. They are written into SQL, so a URL that is not a plain path
+    on the dump's host stops here, as in dump.fetch_manifest."""
+    urls = [f"{manifest['public_url']}/{f['key']}" for f in manifest["tables"]["match_salts"]["files"]]
+    for url in urls:
+        if not FILE_URL.fullmatch(url):
+            raise ValueError(f"unexpected file URL in the dump manifest: {url!r}")
+    return urls
 
 
 def read_salts(con: duckdb.DuckDBPyConnection, urls: list[str], match_ids: Iterable[int]) -> dict[int, tuple[int, int]]:
     """(cluster_id, replay_salt) of each match that has both. Matches without them have no replay."""
+    wanted = sorted(set(match_ids))
+    if not wanted:
+        return {}
     con.execute("CREATE OR REPLACE TEMP TABLE wanted_salts (match_id UBIGINT)")
-    con.executemany("INSERT INTO wanted_salts VALUES (?)", [(m,) for m in sorted(set(match_ids))])
+    con.executemany("INSERT INTO wanted_salts VALUES (?)", [(m,) for m in wanted])
+    where = f"match_id BETWEEN {wanted[0]} AND {wanted[-1]} AND cluster_id IS NOT NULL AND replay_salt IS NOT NULL"
     rows = con.execute(
-        """SELECT match_id, any_value(cluster_id), any_value(replay_salt)
-           FROM read_parquet($urls)
-           WHERE match_id IN (SELECT match_id FROM wanted_salts)
-             AND cluster_id IS NOT NULL AND replay_salt IS NOT NULL
-           GROUP BY match_id""",
-        {"urls": urls},
+        f"""SELECT match_id, any_value(cluster_id), any_value(replay_salt)
+            FROM ({select_rows(urls, ("match_id", "cluster_id", "replay_salt"), where)})
+            WHERE match_id IN (SELECT match_id FROM wanted_salts)
+            GROUP BY match_id"""
     ).fetchall()
     return {match_id: (cluster_id, salt) for match_id, cluster_id, salt in rows}
 

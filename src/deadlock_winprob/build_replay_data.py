@@ -7,7 +7,7 @@ Needs the live-events server built with server/live-events.patch, with data/repl
 as /replays (see the README). Matches are taken oldest first, since Valve deletes replays after
 about 30 days. Each match is written to data/replay/rows/<match_id>.parquet, with its fight state
 in data/replay/fights/, or logged in data/replay/matches.jsonl when it is dropped, so a stopped run
-picks up where it left off. The replay salts come from data/replay/salts.parquet when it is there, else from the dump.
+picks up where it left off.
 Replay files are deleted once read.
 """
 
@@ -222,7 +222,7 @@ def main() -> None:
         remove(stale)
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
-    con.execute("INSTALL httpfs; LOAD httpfs;")
+    dump.load_extensions(con)
     rows_by_match: dict[int, list[dict[str, Any]]] = {}
     split_ids: dict[str, set[int]] = {}
     for split in args.splits:
@@ -233,9 +233,7 @@ def main() -> None:
             rows_by_match.setdefault(row["match_id"], []).append(row)
             split_ids.setdefault(split, set()).add(row["match_id"])
     done = done_matches(data_dir)
-    salts_file = data_dir / "replay" / "salts.parquet"
-    urls = [str(salts_file)] if salts_file.exists() else salt_urls(dump.fetch_json(dump.MANIFEST_URL))
-    salts = read_salts(con, urls, rows_by_match)
+    salts = read_salts(con, salt_urls(dump.fetch_manifest()), rows_by_match)
     train_starts = {m: rows[0]["start_time"] for m, rows in rows_by_match.items() if m in split_ids.get("train", set())}
     _, validation = split_matches(train_starts, VALIDATION_FRACTION) if train_starts else (set(), set())
     starts = {m: rows[0]["start_time"] for m, rows in rows_by_match.items() if m in salts and m not in done}
