@@ -1,16 +1,19 @@
-"""`winprob`: find a live match, watch it, check readiness, and report a session."""
+"""`winprob`: find a live match, watch it, check readiness, fetch the card icons, and report a session."""
 
 import argparse
 import sys
 import time
 import urllib.error
+from http.client import HTTPException
 from pathlib import Path
 
 from deadlock_winprob import doctor
-from deadlock_winprob.find_match import active_matches, describe, find_player, hero_names, top
+from deadlock_winprob.find_match import active_matches, describe, fetch, find_player, hero_names, top
+from deadlock_winprob.icons import fetch_icons
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.session_report import official, report
+from deadlock_winprob.stream_server import ASSETS
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.watch import RECORDINGS, WatchError, watch
 
@@ -68,6 +71,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if all(c.ok for c in results) else 1
 
 
+def cmd_fetch_icons(args: argparse.Namespace) -> int:
+    try:
+        new = fetch_icons(fetch, ASSETS)
+    except (OSError, HTTPException) as error:  # no answer, a timeout, or a download cut midway
+        print(f"error: could not fetch the icons: {getattr(error, 'reason', error)}", file=sys.stderr)
+        return 1
+    print(f"saved in {ASSETS}: {', '.join(new)}" if new else "every icon is already there")
+    return 0
+
+
 def cmd_session_report(args: argparse.Namespace) -> int:
     recording = args.recording or RECORDINGS / f"{args.match_id}.jsonl.gz"
     info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
@@ -100,6 +113,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     w.set_defaults(run=cmd_watch)
     d = commands.add_parser("doctor", help="check everything a live session needs")
     d.set_defaults(run=cmd_doctor)
+    i = commands.add_parser("fetch-icons", help="save Valve's objective icons for the cards, outside git")
+    i.set_defaults(run=cmd_fetch_icons)
     r = commands.add_parser("session-report", help="summarise a watched match")
     r.add_argument("match_id", type=int)
     r.add_argument("--recording", type=Path)

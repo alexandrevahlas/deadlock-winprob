@@ -33,7 +33,7 @@ TEXT = {
     "souls gained": "Souls gained",
     "kills": "Kills",
     "guardians": "Guardians",
-    "buildings": "Buildings",
+    "buildings": "Objectives",
     "rejuvenators": "Rejuvs",
     "rift souls": "Rift souls",
 }
@@ -54,9 +54,10 @@ HEADERS = {
     "Respawns": "Team Fight",
     "Time": "Team Fight",
     "End of lanes": "End of Lanes",
-    "Rejuv push": "Rejuvenator Buff",
+    "Rejuv push": "Rejuvenator Buff Recap",
     "Rift": "Unstable Rift",
 }
+PATRON_ICONS = ("Hidden King Down", "Archmother Down")  # the icon of a fallen Patron, by the team that lost it
 BUILDING_FEATURE = {
     "Shrine": "shrines",
     "Walker": "walkers",
@@ -118,7 +119,8 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
 
 
 def percent(p: float) -> int:
-    return round(100 * p)
+    """The whole % shown for p: never 0 or 100, which would call a game that is still on."""
+    return min(99, max(1, round(100 * p)))
 
 
 def fight_mid_boss(row: dict[str, Any], start_s: int) -> dict[str, Any] | None:
@@ -151,9 +153,11 @@ def cause_line(
     return table[cause]
 
 
-def icon_name(cause: str, mid_boss: dict[str, Any] | None = None) -> str:
-    """The header an icon is set under in config/stream.toml: the one-building form, so that
-    "2 Walkers Down" shows the "Walker Down" icon."""
+def icon_name(cause: str, team: int, mid_boss: dict[str, Any] | None = None) -> str:
+    """The name an icon is set under in config/stream.toml: the header in its one-building form, so
+    that "2 Walkers Down" shows the "Walker Down" icon. A Patron taken by `team` is the other team's."""
+    if cause == "Patron":
+        return PATRON_ICONS[1 - team]
     if cause == "Mid Boss":
         return HEADERS["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
     header = HEADERS[cause]
@@ -230,7 +234,7 @@ def make_card(
             cause_line(cause, team, before, after, mid_boss),
         ],
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
-        "icon": icon_name(cause, mid_boss),
+        "icon": icon_name(cause, team, mid_boss),
         "header_team": owner if cause in ("Rejuv push", "Rift") else None,
         "stats": card_stats(cause, before, after, mid_boss),
         "cause": cause,

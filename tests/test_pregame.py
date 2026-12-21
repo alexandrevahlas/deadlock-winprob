@@ -383,3 +383,50 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     assert guardian["on_air"] is False and guardian["held"] == "pre-game edge"
     assert edge_cause < 0  # the fade took Amber down while the Guardian moved it up
     assert Gate("auto").offer(guardian) == []  # never reaches the overlay
+
+
+# A recap of a stretch where the game barely moved goes on air without the change (strategist review)
+
+
+def rejuv_recap(killed_s: int, ratings: Ratings | None) -> dict:
+    """The recap of a Rejuvenator buff in a game where nothing else happens; it ends 187 s after the kill."""
+    from dataclasses import replace
+
+    from live_fixtures import boss_killed, rejuv
+
+    t = float(killed_s)
+    buff = {t: [boss_killed(t, 4, None, killer=101)], t + 7: [rejuv(t + 7, player=101, user_team=2, killing_team=2)]}
+    events = with_accounts(stream(buff, until=t + 200), ACCOUNTS)
+    messages = pipeline(events, MODEL, replace(LOOSE, threshold_pts=10.0), ratings=ratings)
+    return next(m for m in messages if m.get("trigger") == "Rejuv push")
+
+
+@pytest.mark.parametrize("killed_s", [60, 550])  # the buff ends at 4:07, with the edge still fading, and at 12:17
+def test_a_flat_rejuv_recap_goes_on_air_without_its_change(killed_s):
+    recap = rejuv_recap(killed_s, rated())
+
+    assert recap["t_s"] == killed_s + 187
+    assert recap["on_air"] is True and recap["held"] is None and recap["flat"] is True
+
+
+def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_change():
+    favourite = Ratings()
+    favourite.players = {a: (3.0, 0) for a in TEAM_A}
+    recap = rejuv_recap(150, favourite)
+
+    assert (percent(recap["before"]), percent(recap["after"])) == (90, 79)
+    assert recap["on_air"] is True and recap["flat"] is True
+
+
+def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not():
+    from deadlock_winprob.delivery import is_flat, pregame_outweighs
+
+    def rows(game: tuple[float, float], shown: tuple[float, float]) -> tuple[dict, dict]:
+        return {"p_team0": game[0], "p_shown": shown[0]}, {"p_team0": game[1], "p_shown": shown[1]}
+
+    moved, cancelled, flat = rows((0.5, 0.56), (0.6, 0.65)), rows((0.5, 0.56), (0.6, 0.64)), rows((0.5, 0.54), (0.7, 0.6))
+
+    assert (is_flat(*moved, 10), pregame_outweighs(0, *moved, 10)) == (False, False)
+    assert (is_flat(*cancelled, 10), pregame_outweighs(0, *cancelled, 10)) == (False, True)
+    assert (is_flat(*flat, 10), pregame_outweighs(0, *flat, 10)) == (True, False)
+    assert is_flat(*rows((0.52, 0.57), (0.52, 0.57)), 10) is False  # exactly 5 points, whatever the float noise

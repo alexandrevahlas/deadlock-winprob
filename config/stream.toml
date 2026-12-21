@@ -23,10 +23,19 @@ overlay_rejuv = false
 team_names = ["Amber", "Sapphire"]
 
 # Team logos, as file names in frontend/assets/ (for example ["amber.png", "sapphire.png"]). Empty
-# shows the team's initial in a circle.
+# shows the team's name alone. Teams registered on the panel bring their own.
 team_logos = ["", ""]
 
-# An icon for a card header, as a file name in frontend/assets/, for example
-# "Walker Down" = "walker.png" ("Mid Boss Down", "Shrine Down", "End of Lanes", "Rejuvenator Buff",
-# ...). A header without one shows no icon.
+# The icon beside each card header, as a file name in frontend/assets/. The files are not in the repo
+# (`winprob fetch-icons` saves Valve's). A header with no file, or not listed here, shows no icon.
 [icons]
+"Walker Down" = "walker.svg"
+"Base Guardian Down" = "guardian.svg"
+"Shrine Down" = "shrine.png"
+"Hidden King Down" = "hidden_king.png"  # a "Patron Down" card shows the Patron that fell
+"Archmother Down" = "archmother.png"
+"Mid Boss Down" = "mid_boss.png"
+"Mid Boss Stolen" = "mid_boss.png"
+"Rejuvenator Buff Recap" = "rejuvenator.svg"
+"Unstable Rift" = "rift.svg"
+"End of Lanes" = "guardian.svg"  # the phase that ends when the lane Guardians fall
