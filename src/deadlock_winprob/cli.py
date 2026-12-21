@@ -1,4 +1,5 @@
-"""`winprob`: find a live match, watch it, check readiness, fetch the card icons, and report a session."""
+"""`winprob`: find a live match, watch it, follow one in the viewer, check readiness, fetch the card icons, and
+report a session."""
 
 import argparse
 import sys
@@ -15,6 +16,8 @@ from deadlock_winprob.model import load
 from deadlock_winprob.session_report import official, report
 from deadlock_winprob.stream_server import ASSETS
 from deadlock_winprob.swings import load_config
+from deadlock_winprob.viewer import PORT as VIEWER_PORT
+from deadlock_winprob.viewer import run_viewer
 from deadlock_winprob.watch import RECORDINGS, WatchError, watch
 
 
@@ -60,6 +63,18 @@ def cmd_watch(args: argparse.Namespace) -> int:
         watch(match_id, args.model, port=args.port, open_pages=not args.no_browser, pregame=args.pregame)
     except WatchError as error:
         print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_viewer(args: argparse.Namespace) -> int:
+    if args.recording and not args.recording.is_file():
+        print(f"error: no recording at {args.recording}", file=sys.stderr)
+        return 1
+    try:
+        run_viewer(args.port, not args.no_browser, args.recording, args.speed, args.pregame)
+    except OSError as error:
+        print(f"error: could not serve the viewer on port {args.port}: {error}", file=sys.stderr)
         return 1
     return 0
 
@@ -111,6 +126,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     w.add_argument("--no-browser", action="store_true")
     w.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
     w.set_defaults(run=cmd_watch)
+    v = commands.add_parser("viewer", help="open a page that follows a match by its id, with nothing on stream")
+    v.add_argument("--port", type=int, default=VIEWER_PORT)
+    v.add_argument("--no-browser", action="store_true")
+    v.add_argument("--recording", type=Path, help="play a recording made by `winprob watch` instead of a live match")
+    v.add_argument("--speed", type=float, default=1.0, help="with --recording")
+    v.add_argument("--pregame", action="store_true", help="with --recording: the pre-game rating edge (Night Shift games only)")
+    v.set_defaults(run=cmd_viewer)
     d = commands.add_parser("doctor", help="check everything a live session needs")
     d.set_defaults(run=cmd_doctor)
     i = commands.add_parser("fetch-icons", help="optional: download the card icons that are missing (they already ship with the repo)")

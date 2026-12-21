@@ -1,0 +1,126 @@
+"""A match followed in the viewer: its spoiler delay, its file, and how it always ends."""
+
+import json
+import threading
+
+import pytest
+
+from deadlock_winprob.model import Model
+from deadlock_winprob.swings import load_config
+from deadlock_winprob.viewer_session import Roster, Session, load_session, run_feed, saved_sessions
+from viewer_feed import match_feed
+
+HEADER = {"type": "match", "match_id": 5, "opened_at": 1.0, "state": "live", "teams": ["", ""]}
+
+
+def tick(t):
+    return {"type": "tick", "t_s": t, "p_team0": 0.5}
+
+
+def test_messages_wait_for_the_spoiler_delay_the_end_included(tmp_path):
+    session = Session(HEADER, tmp_path, delay_s=30)
+    session.publish(tick(1), now=100)
+    session.publish({"type": "end", "winner": 0}, now=110)
+    assert session.release(now=129) == []
+    assert session.release(now=131) == [tick(1)]
+    assert session.shown == [tick(1)]
+    assert session.release(now=141) == [{"type": "end", "winner": 0}]
+
+
+def test_a_saved_match_opens_again_with_every_message(tmp_path):
+    session = Session(HEADER, tmp_path, delay_s=600)
+    session.publish(tick(1), now=0)
+    session.publish(tick(2), now=1)
+    session.close()
+    assert saved_sessions(tmp_path) == [{"match_id": 5, "opened_at": 1.0, "name": "5.jsonl"}]
+    again = load_session(tmp_path / "5.jsonl")
+    assert again.header["state"] == "saved"
+    assert again.shown == [tick(1), tick(2)]
+
+
+def test_a_line_cut_off_by_a_crash_is_left_out(tmp_path):
+    path = tmp_path / "5.jsonl"
+    path.write_text(json.dumps(HEADER) + "\n" + json.dumps(tick(1)) + '\n{"type": "ti')
+    assert load_session(path).shown == [tick(1)]
+
+
+def test_a_match_that_never_streamed_leaves_no_file(tmp_path):
+    session = Session(HEADER, tmp_path)
+    session.publish({"type": "end", "error": "lost"}, now=0)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_following_a_match_twice_keeps_both_files(tmp_path):
+    for _ in range(2):
+        session = Session(HEADER, tmp_path)
+        session.publish(tick(1), now=0)
+        session.close()
+    assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_teams_picked_during_or_after_a_match_are_kept_with_it(tmp_path):
+    session = Session(dict(HEADER), tmp_path)
+    session.publish(tick(1), now=0)
+    session.set_teams(["Cloud9", "Leviathan"])
+    session.publish(tick(2), now=1)
+    session.close()
+    again = load_session(tmp_path / "5.jsonl")
+    assert again.header["teams"] == ["Cloud9", "Leviathan"]
+    assert again.shown == [tick(1), tick(2)]
+    again.set_teams(["Leviathan", ""])
+    assert load_session(tmp_path / "5.jsonl").header["teams"] == ["Leviathan", ""]
+
+
+@pytest.mark.parametrize(("failure", "text"), [(OSError("refused"), "The live feed was lost: refused"), (KeyError("x"), "stopped before the end")])
+def test_a_feed_that_breaks_ends_the_match_instead_of_freezing_it(failure, text):
+    def broken():
+        yield from list(match_feed(20))[:-1]
+        raise failure
+
+    seen = []
+    try:
+        run_feed(broken(), Model("constant"), load_config(), None, Roster({}), threading.Event(), seen.append)
+    except KeyError:
+        pass  # a bug still reaches the terminal, after the page was told
+    assert seen[-2]["type"] == "tick"
+    assert seen[-1]["type"] == "end" and text in seen[-1]["error"]
+
+
+def test_a_name_with_a_unicode_line_separator_does_not_cut_the_saved_match(tmp_path):
+    session = Session(dict(HEADER), tmp_path)
+    roster = {"type": "roster", "players": [{"team": 0, "name": "a\u2028b\u2029c\u0085d", "hero": "Haze"}]}
+    session.publish(roster, now=0)
+    session.publish(tick(1), now=0)
+    session.close()
+    assert load_session(tmp_path / "5.jsonl").shown == [roster, tick(1)]
+
+
+def test_a_file_cut_inside_a_letter_opens_and_keeps_the_teams_picked_later(tmp_path):
+    path = tmp_path / "5.jsonl"
+    whole = json.dumps(HEADER) + "\n" + json.dumps(tick(1)) + "\n"
+    path.write_bytes(whole.encode() + '{"type": "roster", "players": [{"name": "É'.encode()[:-1])
+    session = load_session(path)
+    assert session.shown == [tick(1)]
+    session.set_teams(["Cloud9", ""])
+    assert load_session(path).header["teams"] == ["Cloud9", ""]
+
+
+def test_a_full_disk_stops_the_saving_and_not_the_match(tmp_path, capsys):
+    class Full:
+        closed = False
+
+        def write(self, text):
+            raise OSError(28, "No space left on device")
+
+        def close(self):
+            raise OSError(28, "No space left on device")
+
+    session = Session(dict(HEADER), tmp_path)
+    session.publish(tick(1), now=0)
+    session.file = Full()
+    session.publish(tick(2), now=0)
+    session.publish(tick(3), now=0)
+    session.publish({"type": "end", "winner": 0}, now=0)
+    assert session.release(now=0) == [tick(1), {"type": "unsaved"}, tick(2), tick(3), {"type": "end", "winner": 0}]
+    assert session.stop.is_set()
+    assert "no longer saved" in capsys.readouterr().err

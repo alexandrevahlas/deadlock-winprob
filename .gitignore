@@ -1,5 +1,6 @@
 data/
-models/
+models/*
+!models/model.json
 .env
 .venv/
 __pycache__/
