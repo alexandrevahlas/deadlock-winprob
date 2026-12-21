@@ -4,6 +4,7 @@ import argparse
 import sys
 import time
 import urllib.error
+from http.client import HTTPException
 from pathlib import Path
 
 from deadlock_winprob import doctor
@@ -73,7 +74,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def cmd_fetch_icons(args: argparse.Namespace) -> int:
     try:
         new = fetch_icons(fetch, ASSETS)
-    except OSError as error:  # URLError is one, and so are a timeout and a dropped connection
+    except (OSError, HTTPException) as error:  # no answer, a timeout, or a download cut midway
         print(f"error: could not fetch the icons: {getattr(error, 'reason', error)}", file=sys.stderr)
         return 1
     print(f"saved in {ASSETS}: {', '.join(new)}" if new else "every icon is already there")

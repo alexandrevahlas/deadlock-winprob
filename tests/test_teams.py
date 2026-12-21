@@ -6,6 +6,7 @@ import json
 import shutil
 import socket
 import subprocess
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,20 @@ def test_a_team_list_that_cannot_be_saved_changes_nothing_and_says_why(tmp_path,
     assert [(m["error"], list(m["teams"])) for m in sent] == [("disk full", ["Évol"])] * 2
 
 
+def test_a_write_cut_midway_leaves_the_old_team_list_whole(tmp_path, monkeypatch):
+    s, write = server(tmp_path), Path.write_text
+    add(s, "Évol")
+
+    def cut(path: Path, text: str) -> None:
+        write(path, text[:5])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_text", cut)
+    add(s, "Another", logo=None)
+
+    assert list(load_teams(tmp_path / "teams.json")) == ["Évol"]
+
+
 @pytest.mark.parametrize("damaged", ["", '{"a": ', "[]"])
 def test_a_damaged_team_list_is_set_aside_and_the_server_still_starts(tmp_path, damaged):
     (tmp_path / "teams.json").write_text(damaged)
@@ -219,18 +234,27 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
     assert refused == 403
 
 
-def test_the_panel_page_lists_the_teams_and_sends_a_pick():
+def teams_message(*names: str, error: str = "") -> dict:
+    return {"type": "teams", "teams": {name: "" for name in names}, "error": error}
+
+
+def panel(steps: list[dict]) -> dict:
+    """What the panel page shows and sends with Évol and Zed registered, then after each step."""
     if (node := shutil.which("node")) is None:
         pytest.skip("node is not installed")
-    messages = [StreamSettings(team_names=["Évol", "Typed"]).public(), {"type": "teams", "teams": {"Évol": "e.png", "Zed": ""}, "error": ""}]
+    messages = [StreamSettings(team_names=["Évol", "Typed"]).public(), teams_message("Évol", "Zed")]
     run = subprocess.run(
         [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend" / "panel.html"],
-        input=json.dumps({"messages": messages, "pick": [1, "Zed"], "add": "New Team"}),
+        input=json.dumps({"messages": messages, "pick": [1, "Zed"], "add": "New Team", "steps": steps}),
         capture_output=True,
         text=True,
         check=True,
     )
-    shown = json.loads(run.stdout)
+    return json.loads(run.stdout)
+
+
+def test_the_panel_page_lists_the_teams_and_sends_a_pick():
+    shown = panel(steps=[])
 
     assert shown["options"] == [["", "Évol", "Zed"]] * 2 and shown["selected"] == ["Évol", ""]
     assert shown["listed"] == ["Évol", "Zed"]
@@ -238,6 +262,22 @@ def test_the_panel_page_lists_the_teams_and_sends_a_pick():
         {"cmd": "pick_team", "value": {"side": 1, "name": "Zed"}},
         {"cmd": "add_team", "value": {"name": "New Team"}},
     ]
+
+
+def test_the_panel_says_why_a_team_was_not_added_or_removed_and_clears_once_it_was():
+    failed = [{"message": teams_message("Évol", "Zed", error=error)} for error in ("disk full", "read only")]
+    steps = [failed[0], {"remove": "Zed"}, failed[1], {"remove": "Zed"}, {"message": teams_message("Évol")}]
+
+    # "New Team" was sent before the steps: its error shows, and the typed name stays for a retry.
+    assert panel(steps)["forms"] == [[text, "New Team"] for text in ("disk full", "disk full", "read only", "read only", "")]
+    assert panel([{"message": teams_message("Évol", "Zed", "New Team")}])["forms"] == [["", ""]]
+
+
+def test_another_panels_change_leaves_this_panels_form_and_error():
+    done, too_big = {"message": teams_message("Évol", "Zed", "New Team")}, "a logo must be a file of up to 2 MB"
+    steps = [done, {"add": "Zed", "logo_bytes": MAX_LOGO_BYTES + 1}, {"message": teams_message("Évol", "Zed")}, {"message": teams_message(error="disk full")}]
+
+    assert panel(steps)["forms"] == [["", ""]] + [[too_big, "Zed"]] * 3
 
 
 # Icons
@@ -257,7 +297,7 @@ def test_fetching_icons_saves_the_missing_ones_and_keeps_those_already_there(tmp
     assert fetch_icons(get, tmp_path) == []
 
 
-@pytest.mark.parametrize("failure", [TimeoutError("timed out"), ConnectionResetError("reset")])
+@pytest.mark.parametrize("failure", [TimeoutError("timed out"), ConnectionResetError("reset"), IncompleteRead(b"half")])
 def test_a_failed_icon_fetch_is_one_error_line(monkeypatch, capsys, tmp_path, failure):
     def fail(url: str) -> bytes:
         raise failure

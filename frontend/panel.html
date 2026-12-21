@@ -308,7 +308,7 @@ function renderTeams() {
         label.textContent = name;
         remove.textContent = "remove";
         remove.setAttribute("aria-label", "remove " + name);
-        remove.onclick = () => send("remove_team", name);
+        remove.onclick = () => sendTeam("remove_team", name, name);
         li.className = "row";
         li.append(slot, label, remove);
         return li;
@@ -316,30 +316,37 @@ function renderTeams() {
 }
 
 const MAX_LOGO_BYTES = 2000000;  // the server refuses a larger one too
-let adding = null;  // the team this panel sent, until the server answers
+let asked = null;  // the team command this panel sent, until the server answers
+
+function sendTeam(cmd, name, value) {
+    asked = {cmd, name};
+    send(cmd, value);
+}
 
 async function addTeam() {
     const name = document.getElementById("team-name"), logo = document.getElementById("team-logo");
     const status = document.getElementById("team-status"), file = logo.files[0];
-    adding = name.value.trim();
-    if (!adding) status.textContent = "a team needs a name";
+    const team = name.value.trim();
+    if (!team) status.textContent = "a team needs a name";
     else if (file && file.size > MAX_LOGO_BYTES) status.textContent = "a logo must be a file of up to 2 MB";
-    else if (!file) send("add_team", {name: name.value});
+    else if (!file) sendTeam("add_team", team, {name: team});
     else {
         let text = "";
         for (const byte of new Uint8Array(await file.arrayBuffer())) text += String.fromCharCode(byte);
-        send("add_team", {name: name.value, file: file.name, data: btoa(text)});
+        sendTeam("add_team", team, {name: team, file: file.name, data: btoa(text)});
     }
 }
 
 function teamsChanged(message) {
-    // Every panel gets this message; only the one that sent the team shows the error or clears its form.
+    // Every panel gets this message; only the one that asked shows the error or clears its form.
     teams = message.teams;
     renderTeams();
-    if (!adding || !(message.error || registeredTeams().includes(adding))) return;
-    adding = null;
+    if (!asked) return;
+    const added = asked.cmd === "add_team", done = registeredTeams().includes(asked.name) === added;
+    if (!message.error && !done) return;
+    asked = null;
     document.getElementById("team-status").textContent = message.error;
-    if (!message.error) document.getElementById("team-name").value = document.getElementById("team-logo").value = "";
+    if (added && !message.error) document.getElementById("team-name").value = document.getElementById("team-logo").value = "";
 }
 
 function renderSettings() {

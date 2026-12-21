@@ -1,5 +1,6 @@
 // Runs the panel page's own script against a stand-in page and socket: plays the messages given on
-// stdin, picks a team, adds one, and prints the team controls and the commands sent. Used by
+// stdin, picks a team, adds one, and prints the team controls and the commands sent. Then takes the
+// steps given (add or remove a team, or a message) and prints the form after each. Used by
 // test_teams.py; needs only node.
 const fs = require("fs");
 const vm = require("vm");
@@ -44,4 +45,14 @@ picks[input.pick[0]].onchange();
 get("team-name").value = input.add;
 get("add-team").onclick();
 const listed = get("team-list").children.map((li) => li.children[1].textContent);
-console.log(JSON.stringify({options, selected, listed, sent}));
+const forms = (input.steps ?? []).map((step) => {
+    if (step.message) socket.onmessage({data: JSON.stringify(step.message)});
+    if (step.remove) get("team-list").children.find((li) => li.children[1].textContent === step.remove).children[2].onclick();
+    if (step.add) {
+        get("team-name").value = step.add;
+        get("team-logo").files = step.logo_bytes ? [{size: step.logo_bytes}] : [];
+        get("add-team").onclick();
+    }
+    return [get("team-status").textContent, get("team-name").value];
+});
+console.log(JSON.stringify({options, selected, listed, sent, forms}));
