@@ -30,7 +30,7 @@ from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_ev
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, night_shift_ratings
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, night_shift_ratings
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
@@ -146,7 +146,7 @@ class Viewer:
         if pregame and listed:
             ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
         elif pregame:
-            header["ratings_note"] = "Player ratings stay off: the public match list could not be checked."
+            header["ratings_note"] = LIST_UNREADABLE
         header["ratings"] = ratings is not None
         if recording is not None:
             events = paced(read_recording(recording), speed)

@@ -89,7 +89,7 @@ def pipeline(
         team_names = names()
         if "t_s" in row:
             tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
-            yield {**tick, "pregame": True} if ratings is not None else tick
+            yield {**tick, "pregame": True} if ratings is not None and ratings.applied else tick
             if previous is not None and (happened := second_events(previous["features"], row["features"])):
                 yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
             previous = row

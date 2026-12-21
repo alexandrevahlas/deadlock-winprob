@@ -6,12 +6,15 @@ import json
 import subprocess
 import threading
 import urllib.error
+import urllib.request
 
 import pytest
 
-from deadlock_winprob import doctor
+from deadlock_winprob import doctor, watch as watch_module
 from deadlock_winprob.delivery import encode, pipeline
 from deadlock_winprob.live_events import read_recording
+from deadlock_winprob.model import Model, save
+from deadlock_winprob.pregame import NightShiftRatings, Ratings
 from deadlock_winprob.watch import WatchError, ensure_container, recorded, spectate_logged, spectates_left
 from live_fixtures import hero_killed, pawn, stream
 from swing_fixtures import fitted_model
@@ -84,6 +87,78 @@ def test_a_match_that_cannot_be_spectated_says_it_may_be_over_or_private(tmp_pat
 
     with pytest.raises(WatchError, match="over or private"):
         spectate_logged(7, now=0.0, log=tmp_path / "s.jsonl", get_url=gone)
+
+
+# The pre-game ratings of `watch --pregame`
+
+
+@pytest.fixture
+def ratings_used(tmp_path, monkeypatch):
+    """Runs `watch` on match 5 with everything around it faked; gives the ratings it plays the match
+    with. active is the public match list, or the error that reading it gives."""
+    (tmp_path / "ratings.json").write_text(json.dumps({"k": 0.3, "half_life_days": None, "players": {str(i): [1.0, 0] for i in range(12)}}))
+    save(Model("constant"), tmp_path / "model.json")
+
+    def go(active, pregame=True):
+        used = []
+
+        def urlopen(request, timeout):
+            if isinstance(active, Exception):
+                raise active
+            return io.BytesIO(json.dumps(active).encode())
+
+        async def serve_match(events, model, config, settings, port, notes, ratings):
+            used.append(ratings)
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        monkeypatch.setattr(watch_module, "serve_match", serve_match)
+        monkeypatch.setattr(watch_module, "ensure_container", lambda: None)
+        monkeypatch.setattr(watch_module, "spectate_logged", lambda *args: "https://broadcast")
+        monkeypatch.setattr(watch_module, "RECORDINGS", tmp_path / "recordings")
+        monkeypatch.setattr(watch_module, "STOP_WAIT_S", 0)
+        monkeypatch.setattr(watch_module, "DEFAULT_RATINGS", tmp_path / "ratings.json", raising=False)
+        monkeypatch.setattr(watch_module, "DEFAULT_HISTORY", tmp_path / "none.json", raising=False)
+        watch_module.watch(5, tmp_path / "model.json", open_pages=False, pregame=pregame)
+        return used[0]
+
+    return go
+
+
+def test_pregame_leaves_a_public_match_alone_and_says_so(ratings_used, capsys):
+    assert ratings_used([{"match_id": 5, "match_mode_parsed": "Ranked"}]) is None
+    assert "in the public list (Ranked), so player ratings stay off" in capsys.readouterr().out
+
+
+def test_pregame_stays_off_when_the_public_list_cannot_be_read(ratings_used, capsys):
+    assert ratings_used(urllib.error.URLError("offline")) is None
+    assert "the public match list could not be checked" in capsys.readouterr().out
+
+
+def test_pregame_stays_off_when_the_ratings_file_is_damaged_and_names_it(ratings_used, tmp_path, capsys):
+    (tmp_path / "ratings.json").write_text('{"k": 0.3, "play')
+
+    assert ratings_used([]) is None
+    assert f"{tmp_path / 'ratings.json'} cannot be read" in capsys.readouterr().out
+
+
+def test_pregame_rates_an_unlisted_match_once_enough_of_its_players_are_known(ratings_used):
+    ratings = ratings_used([{"match_id": 6, "match_mode_parsed": "Ranked"}])
+
+    assert ratings.edge(range(6), range(100, 106), 0) == 1.0
+    assert ratings.edge(range(5), range(100, 107), 0) == 0.0
+
+
+def test_the_panel_says_pregame_odds_are_on_only_while_ratings_are_applied():
+    def flags(ratings):
+        return {m.get("pregame", False) for m in pipeline(stream(until=20.0), MODEL, LOOSE, ratings=ratings) if m["type"] == "tick"}
+
+    assert flags(None) == flags(NightShiftRatings()) == {False}  # none of its players is known
+    assert flags(Ratings()) == {True}
+
+
+def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_used, capsys):
+    assert ratings_used(AssertionError("not needed"), pregame=False) is None
+    assert "ratings" not in capsys.readouterr().out
 
 
 # 6. Doctor
