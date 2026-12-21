@@ -22,7 +22,7 @@ from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings
-from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, gained, points
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, is_flat
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -71,22 +71,6 @@ def second_events(previous: dict[str, Any], current: dict[str, Any]) -> list[dic
     return out
 
 
-def is_flat(before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
-    """True when the game itself moved by less than half the swing threshold, which only a recap can.
-    Its card shows the current % without the change: before the pre-game edge has faded, the shown %
-    may have moved for no reason in the game."""
-    return abs(points(before["p_team0"], after["p_team0"])) < threshold_pts / 2
-
-
-def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
-    """True when the game moved, but the shown probability (with the fading pre-game edge) went
-    against the team the card credits, or moved it by less than half the swing threshold. Such a
-    card stays on the panel."""
-    if "p_shown" not in after or is_flat(before, after, threshold_pts):
-        return False
-    return gained(team, before["p_shown"], after["p_shown"]) < threshold_pts / 2
-
-
 def pipeline(
     events: Iterable[RawEvent],
     model: Model,
@@ -129,9 +113,7 @@ def pipeline(
 
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
     card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team)
-    on_air, held = swing.on_air, swing.held
-    if on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts):
-        on_air, held = False, "pre-game edge"
+    if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1
         edge_pts = sign * 100 * (
             (swing.after_row["p_shown"] - swing.before_row["p_shown"]) - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
@@ -144,8 +126,8 @@ def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[
         "t_s": swing.end_s,
         "before": swing.before_row.get("p_shown", swing.before),
         "after": swing.after_row.get("p_shown", swing.after),
-        "on_air": on_air,
-        "held": held,
+        "on_air": swing.on_air,
+        "held": swing.held,
         "flat": is_flat(swing.before_row, swing.after_row, config.threshold_pts),
         "trigger": swing.trigger,
         "card": card,
@@ -175,8 +157,8 @@ class DelayBuffer:
 
 
 class Gate:
-    """Decides which messages go towards the overlay. Swings held by the detector (cooldown, a recap
-    that covers them) never do. In manual mode an on-air swing waits until send(id), and drop(id)
+    """Decides which messages go towards the overlay. Swings held by the detector (see
+    SwingDetector.held) never do. In manual mode an on-air swing waits until send(id), and drop(id)
     discards it."""
 
     def __init__(self, mode: str = "auto") -> None:

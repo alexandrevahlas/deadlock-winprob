@@ -543,3 +543,64 @@ def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes
     swings = detect_swings(rows(p, events=(260, 279, 282), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
     assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, False, "cooldown")]
+
+
+# What the module's review found (2026-12-21)
+
+
+def test_a_card_held_for_the_pre_game_edge_does_not_start_the_cooldown():
+    p = steps((0, 0.50), (200, 0.60), (230, 0.75))
+    feed = [{**r, "p_shown": 0.50 if r["t_s"] < 230 else 0.75} for r in rows(p, events=(200, 230))]
+    feed[0]["p_shown"] = 0.51  # the fading edge hid the first change from viewers
+
+    swings = detect_swings(feed, CONFIG)
+
+    assert [(s.end_s, s.held) for s in swings] == [(220, "pre-game edge"), (250, None)]
+
+
+def test_a_rift_recap_does_not_wait_for_the_fight_after_the_one_it_was_secured_in():
+    p = steps((0, 0.50), (210, 0.65))
+
+    swings = detect_swings(rows(p, events=tuple(range(200, 390, 10)), rifts=rift_info(200, 310, 0, [2814, 0])), CONFIG)
+
+    assert [(s.trigger, s.end_s, s.held) for s in swings] == [(None, 319, "in Rift"), ("Rift", 330, None)]
+
+
+def test_a_buff_recap_waits_for_the_fight_the_buff_ended_in_but_not_for_the_next():
+    p = steps((0, 0.50), (600, 0.70))
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(p, events=tuple(range(370, 620, 10)), mid_bosses=info, stop=700), CONFIG)
+
+    assert [(s.trigger, s.end_s, s.before, s.after) for s in swings] == [("Rejuv push", 489, 0.50, 0.50), (None, 609, 0.50, 0.70)]
+
+
+def test_the_end_of_lanes_card_does_not_wait_for_fights_in_a_row():
+    feed = rows(lambda t: 0.50, events=tuple(range(830, 1100, 10)), start=700, stop=1150)
+
+    assert [(s.trigger, s.end_s) for s in detect_swings(feed, LANING)] == [("End of lanes", 949)]
+
+
+def test_a_rift_recap_the_game_ends_before_stays_on_the_panel():
+    feed = rows(step(0.50, 0.70, 295), rifts=rift_info(200, 290, 0, [2814, 0]), stop=300)
+
+    swings = detect_swings([*feed, {"end": True, "winner": 0}], CONFIG)
+
+    assert [(s.trigger, s.end_s, s.team, s.on_air, s.held) for s in swings] == [("Rift", 300, 0, False, "game over")]
+
+
+def test_a_rift_recap_during_a_rejuvenator_buff_is_held():
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+
+    swings = detect_swings(rows(lambda t: 0.50, mid_bosses=info, rifts=rift_info(200, 250, 0, [2814, 0])), CONFIG)
+
+    assert [(s.trigger, s.end_s, s.held) for s in swings] == [("Rift", 270, "in Rejuv push"), ("Rejuv push", 384, None)]
+
+
+def test_two_minutes_run_from_a_mid_boss_card_and_never_cut_its_settle_wait():
+    p = steps((0, 0.50), (310, 0.62), (340, 0.75))
+    changes = {310: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+
+    swings = detect_swings(rows(p, events=tuple(range(200, 460, 10)), changes=changes, stop=520), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s) for s in swings] == [("Mid Boss", 200, 330), (None, 331, 450)]

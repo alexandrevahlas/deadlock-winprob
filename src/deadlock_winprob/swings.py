@@ -13,11 +13,11 @@ kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the
 A slow drift with no fight is never a swing.
 
 Three recaps are made whatever the change: the end of the laning phase and a Rejuvenator buff when it
-ends, once no fight is going on, and a rift once a team secures it (see rift_swing).
+ends, once the fight going on is over, and a rift once a team secures it (see rift_swing).
 
-Not every swing goes on air; the others stay on the caster panel with the reason (see held). The
-first card on air is the end of lanes, a Rejuvenator buff gets one card, its recap, and two cards are
-at least cooldown_s apart.
+Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
+airs before the end of lanes, a Rejuvenator buff gets one card, its recap, and two cards are at
+least cooldown_s apart.
 """
 
 import tomllib
@@ -70,7 +70,7 @@ class Swing:
     before: float  # P(Team0 wins) at the baseline
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
-    held: str | None = None  # why it stays off the overlay: "laning", "in Rejuv push", "in Rift", "cooldown" or "game over"
+    held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
     trigger: str | None = None  # "Mid Boss" or a recap; None at a fight's end
     team: int | None = None  # the team that took the trigger
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
@@ -100,6 +100,27 @@ def gained(team: int, before: float, after: float) -> float:
     return change if team == 0 else -change
 
 
+def is_flat(before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
+    """True when the game itself moved by less than half the swing threshold, which only a recap can.
+    Its card shows the current % without the change: before the pre-game edge has faded, the shown %
+    may have moved for no reason in the game."""
+    return abs(points(before["p_team0"], after["p_team0"])) < threshold_pts / 2
+
+
+def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
+    """True when the game moved, but the shown probability (with the fading pre-game edge) went
+    against the team the card credits, or moved it by less than half the swing threshold. Such a
+    card stays on the panel."""
+    if "p_shown" not in after or is_flat(before, after, threshold_pts):
+        return False
+    return gained(team, before["p_shown"], after["p_shown"]) < threshold_pts / 2
+
+
+def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
+    """A fight measured from the row `base`. all_rows runs from its start, whatever cards moved its base."""
+    return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None}
+
+
 class SwingDetector:
     """Feed runner rows one at a time, in order; each call returns the swings that fire there."""
 
@@ -113,6 +134,7 @@ class SwingDetector:
         self.pushes_done: set[int] = set()
         self.first_row: dict[str, Any] | None = None
         self.lanes_done = False
+        self.lanes_recap: dict[str, Any] = {}  # see waits
         self.rift: dict[str, Any] | None = None  # a secured rift waiting for its fight to end
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
@@ -129,50 +151,50 @@ class SwingDetector:
         laning, in_buff = not self.lanes_done, bool(self.pushes)
         if previous is not None and is_event(previous["features"], row["features"]):
             if self.fight is None:
-                self.fight = {
-                    "base": previous,
-                    "rows": [previous],
-                    "all_rows": [previous],  # from the fight's start, whatever cards moved its base
-                    "last_s": t_s,
-                    "mid_boss_s": None,
-                }
+                self.fight = new_fight(previous, t_s)
             self.fight["last_s"] = t_s
             if mid_boss_killed(previous["features"], row["features"]) and self.fight["mid_boss_s"] is None:
                 self.fight["mid_boss_s"] = t_s
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
-        rift_start = self.rift["base"]["t_s"] + 1 if self.rift is not None and self.rift["in_fight"] else None
+        in_rift = self.rift is not None and self.rift["fight"] is not None
         swings += [self.rift_swing(row), self.lanes_swing(row)]
-        return [self.decided(swing, laning, in_buff, rift_start) for swing in swings if swing is not None]
+        return [self.decided(swing, laning, in_buff, in_rift) for swing in swings if swing is not None]
 
-    def decided(self, swing: Swing, laning: bool, in_buff: bool, rift_start: int | None) -> Swing:
-        held = self.held(swing, laning, in_buff, rift_start)
+    def decided(self, swing: Swing, laning: bool, in_buff: bool, in_rift: bool) -> Swing:
+        held = self.held(swing, laning, in_buff, in_rift)
+        team = 0 if swing.after >= swing.before else 1
+        if held is None and pregame_outweighs(team, swing.before_row, swing.after_row, self.config.threshold_pts):
+            held = "pre-game edge"
         if held is None:
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
 
-    def held(self, swing: Swing, laning: bool, in_buff: bool, rift_start: int | None) -> str | None:
-        """Why a swing stays off the overlay, or None. laning and in_buff are the state before its second."""
+    def held(self, swing: Swing, laning: bool, in_buff: bool, in_rift: bool) -> str | None:
+        """Why a swing stays off the overlay, or None. laning and in_buff are the state before its
+        second; in_rift is whether a rift secured during a fight waits for its recap."""
         if swing.trigger == "End of lanes":
             return None
         if laning:
             return "laning"
         if in_buff and swing.trigger not in ("Mid Boss", "Rejuv push"):
             return "in Rejuv push"
-        if rift_start is not None and swing.trigger is None and swing.start_s >= rift_start:
+        if in_rift and swing.trigger is None:
             return "in Rift"
         if self.last_on_air_s is not None and swing.end_s - self.last_on_air_s < self.config.cooldown_s:
             return "cooldown"
         return None
 
     def unfinished(self) -> list[Swing]:
-        """The fight and the Rejuvenator buff the game ended in: for the panel only, as the overlay
-        would show them over the victory screen."""
+        """The fight, the Rejuvenator buff and the rift the game ended in: for the panel only, as the
+        overlay would show them over the victory screen."""
         swings = []
         if self.fight is not None:
             swings.append(self.fight_end_swing(self.previous))
         for push in self.pushes.values():
             swings.append(self.recap_swing(push, self.previous))
+        if self.rift is not None:
+            swings.append(self.rift_recap(self.rift, self.previous))
         return [replace(swing, on_air=False, held="game over") for swing in swings if swing is not None]
 
     def note_rift(self, row: dict[str, Any]) -> None:
@@ -187,7 +209,13 @@ class SwingDetector:
                 continue  # not secured in this second, or secured before the stream was joined
             base = self.fight["all_rows"][0] if self.fight is not None else self.recent[-2]
             rows = list(self.fight["all_rows"]) if self.fight is not None else [base, row]
-            self.rift = {"key": key, "base": base, "rows": rows, "in_fight": self.fight is not None}
+            self.rift = {"key": key, "base": base, "rows": rows, "fight": self.fight}
+
+    def waits(self, recap: dict[str, Any]) -> bool:
+        """Whether a recap still waits for the fight that was going on when it was first due. It does
+        not wait for a later one, so fights in a row cannot put it off for minutes."""
+        fight = recap.setdefault("fight", self.fight)
+        return fight is not None and fight is self.fight
 
     def rift_swing(self, row: dict[str, Any]) -> Swing | None:
         """The rift recap, for the team the runner credits with it (the one with the most rift
@@ -198,9 +226,12 @@ class SwingDetector:
             return None
         if row is not rift["rows"][-1]:
             rift["rows"].append(row)
-        if row["t_s"] < rift["key"][1] + self.config.quiet_s or (rift["in_fight"] and self.fight is not None):
+        if row["t_s"] < rift["key"][1] + self.config.quiet_s or self.waits(rift):
             return None
         self.rift = None
+        return self.rift_recap(rift, row)
+
+    def rift_recap(self, rift: dict[str, Any], row: dict[str, Any]) -> Swing:
         base = rift["base"]
         now = [r for r in row.get("rifts") or [] if (r["appeared_s"], r["secured_s"]) == rift["key"]]
         return Swing(
@@ -217,13 +248,13 @@ class SwingDetector:
 
     def lanes_swing(self, row: dict[str, Any]) -> Swing | None:
         """The end of the laning phase: once lanes_end_guardians lane Guardians are down, never
-        before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once no fight is
-        going on. A stream joined after the laning phase ended has none."""
+        before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once the
+        fight going on is over. A stream joined after the laning phase ended has none."""
         if self.first_row is None:
             self.first_row = row
             self.lanes_done = self.lanes_over(row)  # they ended before the stream was joined
             return None
-        if self.lanes_done or self.fight is not None or not self.lanes_over(row):
+        if self.lanes_done or not self.lanes_over(row) or self.waits(self.lanes_recap):
             return None
         self.lanes_done = True
         return Swing(
@@ -258,7 +289,7 @@ class SwingDetector:
         if quiet:
             self.fight = None
         elif swing is not None or abs(points(fight["base"]["p_team0"], row["p_team0"])) < self.config.threshold_pts:
-            fight["base"], fight["rows"] = row, [row]
+            self.fight = new_fight(row, fight["last_s"])
         return swing  # past max_fight_s, a change not yet held for hold_s is measured again next second
 
     def lanes_over(self, row: dict[str, Any]) -> bool:
@@ -269,7 +300,7 @@ class SwingDetector:
 
     def push_swing(self, row: dict[str, Any]) -> Swing | None:
         """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out
-        or its revives are used), sent only once no fight is going on."""
+        or its revives are used), sent only once the fight going on is over."""
         t_s, out = row["t_s"], None
         for boss in row.get("mid_bosses") or []:
             key = boss["killed_s"]
@@ -286,7 +317,7 @@ class SwingDetector:
             push["rows"].append(row)
             push["team"] = boss["claimed_by"]
             ended = boss["window_end_s"] is not None and t_s >= boss["window_end_s"]
-            if ended and self.fight is None and out is None and boss["claimed_by"] is not None:
+            if ended and not self.waits(push) and out is None and boss["claimed_by"] is not None:
                 self.pushes_done.add(key)
                 out = self.recap_swing(self.pushes.pop(key), row)
         return out

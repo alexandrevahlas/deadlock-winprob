@@ -212,12 +212,23 @@ def test_a_mid_boss_card_has_the_rejuv_split_as_a_stat_not_in_its_header():
     assert card["stats"][-1] == {"label": "Rejuvs", "values": [1, 2], "text": ["1", "2"]}
 
 
+def test_a_mid_boss_card_has_no_objectives_row():
+    before, after = steal_rows(pickups=[1, 2])
+    after["features"] = with_change(after["features"], walkers_1=2)
+
+    card = make_card(MODEL, before, after, start_s=1191, names=NAMES, trigger="Mid Boss")
+
+    labels = [s["label"] for s in card["stats"]]
+    assert "Rejuvs" in labels and "Objectives" not in labels
+
+
 def test_a_fight_names_lane_guardians_only_when_they_are_the_biggest_cause():
     before = even_state(343)
     after = with_change(even_state(420), guardians_1=2, kill_diff=1)
     lost_kills = {"Guardian": 15.0, "Soul lead": 4.5, "Time": -2.4, "Team fight": -4.9}  # match 157348296 at 7:00
 
     assert named_cause(lost_kills, 1, before, after) == "Guardian"
+    assert named_cause({**lost_kills, "Pre-game edge": 16.0}, 1, before, after) == "Guardian"  # not a game event
     assert named_cause({"Team fight": 4.0, "Guardian": 3.0}, 1, before, with_change(after, kill_diff=-3)) == "Team fight"
 
 

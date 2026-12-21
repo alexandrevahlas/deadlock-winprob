@@ -222,7 +222,7 @@ function renderSwings() {
         status.className = "held";
         if (swing.held === "laning") status.textContent = "held: before the end of lanes";
         else if (swing.held === "cooldown") status.textContent = "held: cooldown";
-        else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it
+        else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it, or the game ended
         else if (pending.has(swing.id)) {
             status.textContent = "waiting";
             const go = document.createElement("button");
