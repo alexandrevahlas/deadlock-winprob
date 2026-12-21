@@ -8,10 +8,9 @@ import json
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
-import lightgbm as lgb
 import numpy as np
 from scipy.optimize import minimize, minimize_scalar
 from scipy.special import expit, logit
@@ -20,6 +19,9 @@ from sklearn.isotonic import IsotonicRegression
 from deadlock_winprob.features import HERO_SLOTS, NO_HERO, PER_TEAM_COUNTS
 from deadlock_winprob.metrics import bootstrap_indices, log_loss
 from deadlock_winprob.training_data import split_matches
+
+if TYPE_CHECKING:
+    import lightgbm as lgb  # imported where it is used: the shipped model does not need it
 
 FeatureRow = dict[str, Any]  # features(state) output
 TrainingRow = dict[str, Any]  # a row of data/train.parquet: ids, features and team0_won
@@ -229,9 +231,11 @@ def _swap_hero_levels(levels: np.ndarray) -> np.ndarray:
     return np.hstack([_swap_levels(levels[:, :n]), -levels[:, n:]])
 
 
-def _fit_lightgbm(rows: list[TrainingRow], validation: list[TrainingRow] | None, heroes: tuple[int, ...] = ()) -> lgb.Booster:
+def _fit_lightgbm(rows: list[TrainingRow], validation: list[TrainingRow] | None, heroes: tuple[int, ...] = ()) -> "lgb.Booster":
     """Monotone gradient boosting, trained on every row and its team-swapped copy. Hero signs have
     no forced direction."""
+    import lightgbm as lgb
+
     params = {
         "objective": "binary",
         "learning_rate": 0.05,
@@ -465,6 +469,8 @@ def load(path: Path) -> Model:
         raise ValueError(f"{path} was saved by an incompatible version")
     fitted = data["fitted"]
     if data["kind"] == "lightgbm":
+        import lightgbm as lgb
+
         fitted = {"booster": lgb.Booster(model_str=fitted["booster"]), "heroes": fitted["heroes"]}
     return Model(data["kind"], fitted, data["calibrator"], data["info"])
 

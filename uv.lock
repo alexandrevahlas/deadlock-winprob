@@ -119,6 +119,7 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "websockets" },
 ]
 
@@ -134,6 +135,7 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
+    { name = "scipy", specifier = ">=1.18.1" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 

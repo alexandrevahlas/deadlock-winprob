@@ -20,7 +20,7 @@ from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
-from deadlock_winprob.pregame import load_ratings
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, NightShiftRatings, night_shift_ratings
 from deadlock_winprob.stream_server import serve_match
 from deadlock_winprob.swings import load_config
 
@@ -70,7 +70,12 @@ def ensure_container(run: Run = run_command) -> None:
 def spectates_last_hour(now: float, log: Path = SPECTATE_LOG) -> list[float]:
     if not log.exists():
         return []
-    times = [json.loads(line)["time"] for line in log.read_text().splitlines() if line.strip()]
+    times = []
+    for line in log.read_text().splitlines():
+        try:
+            times.append(json.loads(line)["time"])
+        except ValueError:
+            continue  # cut off by a crash
     return [t for t in times if now - t < 3600]
 
 
@@ -102,8 +107,9 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
 
 def log_spectate(match_id: int, now: float, log: Path) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
+    cut = log.exists() and not log.read_bytes().endswith(b"\n")  # a crash left half a line
     with log.open("a") as f:
-        f.write(json.dumps({"match_id": match_id, "time": now}) + "\n")
+        f.write(("\n" if cut else "") + json.dumps({"match_id": match_id, "time": now}) + "\n")
 
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
@@ -128,6 +134,24 @@ def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, clos
             closed.set()
 
 
+def pregame_ratings(match_id: int) -> NightShiftRatings | None:
+    """The player ratings of a Night Shift game. For any other match None, and why is printed."""
+    from deadlock_winprob.broadcasts import public_modes  # here, since broadcasts imports this module
+
+    try:
+        mode = public_modes().get(match_id)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        print(LIST_UNREADABLE)
+        return None
+    try:
+        ratings, note = night_shift_ratings(match_id, mode, DEFAULT_HISTORY, DEFAULT_RATINGS)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        ratings, note = None, f"Player ratings stay off: {DEFAULT_RATINGS} cannot be read, make it again (README, Pre-game ratings)."
+    if note:
+        print(note)
+    return ratings
+
+
 def watch(
     match_id: int,
     model_path: Path = DEFAULT_MODEL,
@@ -136,12 +160,12 @@ def watch(
     open_pages: bool = True,
     pregame: bool = False,
 ) -> Path:
-    """Watch a match. pregame adds the pre-game rating edge: for Night Shift games only, since the
-    ratings come from tournament results."""
+    """Watch a match. pregame adds the pre-game rating edge, to Night Shift games only."""
     ensure_container()
     if not model_path.exists():
         raise WatchError(f"no model at {model_path}: run `uv run python -m deadlock_winprob.train_model` first.")
     model = load(model_path)
+    ratings = pregame_ratings(match_id) if pregame else None
     broadcast = spectate_logged(match_id, time.time())
     recording = RECORDINGS / f"{match_id}.jsonl.gz"
     if recording.exists():
@@ -153,7 +177,7 @@ def watch(
     if open_pages:
         threading.Timer(1.0, lambda: [webbrowser.open(f"http://localhost:{port}/{page}.html") for page in ("panel", "overlay")]).start()
     try:
-        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes, load_ratings() if pregame else None))
+        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes, ratings))
     except KeyboardInterrupt:
         pass
     finally:

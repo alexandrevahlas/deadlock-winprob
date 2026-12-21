@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 
 DEFAULT_SERVER = "http://localhost:3000"
@@ -27,6 +28,7 @@ SUBSCRIBED_ENTITIES = (
 )
 RECONNECT_WAIT_S = 5.0
 MAX_RECONNECTS = 20
+STEADY_S = 60.0  # a connection that delivered events for this long gives the reconnects back
 # A broadcast that has not produced an event after this many attempts is given up on.
 MAX_START_ATTEMPTS = 3
 START_RETRY_WAIT_S = 60.0
@@ -83,23 +85,29 @@ def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> st
 
 def live_events(url: str, max_reconnects: int = MAX_RECONNECTS) -> Iterator[RawEvent]:
     """Events from the server until `end`. A dropped connection is retried; the server then resends
-    a full snapshot, and the state tracker reports the missing ticks as a gap."""
+    a full snapshot, and the state tracker reports the missing ticks as a gap. The limit is on
+    reconnects in a row: short drops over a long match do not add up."""
     attempts = 0
     streamed = False
     while True:
         attempts += 1
         try:
             with urllib.request.urlopen(url, timeout=120) as response:
-                lines = (line.decode("utf-8") for line in response)
+                lines = (line.decode("utf-8", "replace") for line in response)  # the last one can be cut inside a character
+                first_event_at = None
                 for event in parse_sse(lines):
                     streamed = True
+                    now = time.monotonic()
+                    first_event_at = now if first_event_at is None else first_event_at
+                    if now - first_event_at >= STEADY_S:
+                        attempts = 1
                     yield event
                     if event.name == "end":
                         return
             problem = "the stream closed before end"
         except urllib.error.HTTPError as error:
             problem = f"HTTP {error.code} {error.reason}"
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        except (OSError, HTTPException) as error:  # HTTPException: cut inside a chunk
             problem = str(error)
         if attempts >= (max_reconnects + 1 if streamed else MAX_START_ATTEMPTS):
             raise GaveUp(f"gave up after {attempts} attempts: {problem}")

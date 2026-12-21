@@ -8,6 +8,9 @@ export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 // Never 0% or 100%: the model is not certain before the Core falls.
 export const percents = (p) => { const a = Math.min(99, Math.max(1, Math.round(100 * p))); return [a, 100 - a]; };
 
+// Said for as long as a delay holds everything back, the same whether the match is on or not.
+export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay is ${seconds} seconds, or the broadcast has not started.`;
+
 // An event of the feed in words, to go after the team's name.
 export function eventAction({ what, count }) {
   if (what === "kill") return `got ${count === 1 ? "a kill" : `${count} kills`}`;

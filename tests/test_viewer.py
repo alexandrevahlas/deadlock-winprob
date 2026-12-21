@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 import socket
 import subprocess
@@ -9,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -419,6 +421,129 @@ def test_stop_answers_the_same_when_the_match_ended_behind_the_delay(files):
     with_pages(viewer, play)
 
 
+def restarted(files):
+    """The viewer started again on the same files."""
+    return viewer_for(files, Api())
+
+
+def listed(viewer):
+    return [m["name"] for m in viewer.home_message()["saved"]]
+
+
+def opens(viewer, name):
+    viewer.open_saved(name)
+    return viewer.session is not None
+
+
+def test_the_spoiler_delay_is_kept_over_a_restart(files):
+    viewer = viewer_for(files, Api())
+    assert viewer.delay_s == 0
+    viewer.set_delay(600)
+    viewer.set_delay("nan")
+
+    assert restarted(files).delay_s == 600
+
+
+def test_a_result_still_behind_the_delay_stays_hidden_after_a_restart(files):
+    viewer = viewer_for(files, Api())
+    own_file = files.sessions / "158000001.jsonl"
+
+    async def play(page):
+        await page.send("delay", value=600)
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: viewer.session and viewer.session.stop.is_set())
+        await page.read(0.6)
+
+    with_pages(viewer, play)
+    os.utime(own_file, (0, 0))  # the time its end was seen counts, not the file's
+
+    again = restarted(files)
+    assert listed(again) == [] and not opens(again, own_file.name)
+    again.closed[own_file] -= 601
+    assert listed(again) == [own_file.name] and opens(again, own_file.name)
+
+
+def test_a_match_cut_by_a_crash_is_hidden_until_the_delay_after_its_last_message(files):
+    files.sessions.mkdir()
+    own_file = files.sessions / "158000001.jsonl"
+    own_file.write_text('{"type": "match", "match_id": 158000001, "opened_at": 1.0}\n{"type": "tick", "t_s": 1, "p_team0": 0.5}\n')
+    viewer_for(files, Api()).set_delay(600)
+
+    assert listed(restarted(files)) == [] and not opens(restarted(files), own_file.name)
+    os.utime(own_file, (time.time() - 601,) * 2)
+    assert listed(restarted(files)) == [own_file.name] and opens(restarted(files), own_file.name)
+
+
+def test_picking_teams_on_an_old_match_does_not_hide_it_again(files):
+    files.sessions.mkdir()
+    old = files.sessions / "158000001.jsonl"  # saved before closing times were kept
+    old.write_text('{"type": "match", "match_id": 158000001, "opened_at": 1.0}\n{"type": "end", "winner": 0}\n')
+    os.utime(old, (time.time() - 5000,) * 2)
+    viewer = viewer_for(files, Api())
+    viewer.set_delay(600)
+    assert opens(viewer, old.name)
+    viewer.set_teams(["Cloud9", "Leviathan"])
+
+    assert '"Cloud9"' in old.read_text()
+    assert listed(viewer) == listed(restarted(files)) == [old.name]
+
+
+def test_the_sample_match_is_never_held_by_the_spoiler_delay(files):
+    files.samples.mkdir()
+    sample = files.samples / "157337251.jsonl"  # a fresh clone writes it just now
+    sample.write_bytes((SAMPLES / sample.name).read_bytes())
+    viewer = viewer_for(files, Api())
+    viewer.set_delay(600)
+
+    assert listed(viewer) == [sample.name] and opens(viewer, sample.name)
+
+
+def test_the_closing_time_of_a_deleted_match_is_dropped(files):
+    for match_id in (158000001, 158000002):
+        follow(viewer_for(files, Api()), {"cmd": "open", "match_id": match_id})
+    assert {path.name for path in restarted(files).closed} == {"158000001.jsonl", "158000002.jsonl"}
+    (files.sessions / "158000001.jsonl").unlink()
+    restarted(files).set_delay(5)
+
+    assert {path.name for path in restarted(files).closed} == {"158000002.jsonl"}
+
+
+def test_a_match_followed_again_after_its_file_was_deleted_is_hidden_again(files):
+    own_file = files.sessions / "158000001.jsonl"
+    follow(viewer_for(files, Api()), {"cmd": "open", "match_id": 158000001})
+    own_file.unlink()
+    viewer = viewer_for(files, Api(), endless)
+    viewer.closed[own_file] = time.time() - 5000
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(own_file.exists)
+        await page.send("delay", value=600)  # saves the settings while the match runs
+        await page.until(lambda: {"type": "delay", "delay_s": 600} in page.told)
+
+    with_pages(viewer, play)
+    assert listed(restarted(files)) == [] and not opens(restarted(files), own_file.name)
+
+
+def test_a_clock_set_back_does_not_hide_a_match_for_ever(files):
+    follow(viewer_for(files, Api()), {"cmd": "open", "match_id": 158000001})
+    viewer = restarted(files)
+    viewer.set_delay(600)
+    viewer.closed[files.sessions / "158000001.jsonl"] = time.time() + 30 * 86400
+
+    assert listed(viewer) == ["158000001.jsonl"]
+
+
+@pytest.mark.parametrize("content", ["", "{", "[]", '{"delay_s": "x", "closed": 3}', '{"delay_s": NaN}', '{"delay_s": 1' + "0" * 400 + "}"])
+def test_a_damaged_settings_file_does_not_stop_the_viewer(files, content):
+    viewer_for(files, Api()).set_delay(600)
+    for path in files.sessions.iterdir():
+        path.write_text(content)
+    viewer = restarted(files)
+
+    assert viewer.delay_s == 0 and listed(viewer) == []
+
+
 def test_a_match_whose_file_broke_off_stays_behind_its_delay_too(files):
     viewer = viewer_for(files, Api(), endless)
     own_file = files.sessions / "158000001.jsonl"
@@ -534,6 +659,21 @@ def test_a_public_list_that_cannot_be_read_keeps_the_ratings_off(files):
     header, seen = follow(viewer_for(files, NoList()), {"cmd": "open", "match_id": 158000001, "pregame": True})
     assert header["ratings"] is False and "could not be checked" in header["ratings_note"]
     assert {m["p_team0"] for m in seen if m["type"] == "tick"} == {0.5}
+
+
+@pytest.mark.parametrize("cut", ["/matches/active", "/live/urls"])
+def test_a_list_cut_midway_does_not_stop_a_match_from_opening(files, cut):
+    class CutList(Api):
+        def __call__(self, url):
+            if url.endswith(cut):
+                raise IncompleteRead(b"[{")
+            return super().__call__(url)
+
+    api = CutList()
+    header, seen = follow(viewer_for(files, api), {"cmd": "open", "match_id": 158000001, "pregame": True})
+    assert seen[-1]["type"] == "end" and header["error"] is None
+    assert header["ratings"] is (cut != "/matches/active")  # without the public list the ratings stay off
+    assert api.spectated == 1
 
 
 def test_a_listed_match_without_a_mode_keeps_the_ratings_off(files):

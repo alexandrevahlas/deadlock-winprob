@@ -21,9 +21,10 @@ class Check:
     name: str
     ok: bool
     message: str
+    note: bool = False  # something to know that stops nothing
 
     def line(self) -> str:
-        return f"{'OK  ' if self.ok else 'FIX '} {self.name}: {self.message}"
+        return f"{'NOTE' if self.note else 'OK  ' if self.ok else 'FIX '} {self.name}: {self.message}"
 
 
 def check_container(run: Run) -> Check:
@@ -58,6 +59,13 @@ def check_file(name: str, path: Path, fix: str) -> Check:
     return Check(name, True, f"{path} present") if path.exists() else Check(name, False, f"{path} missing: {fix}")
 
 
+def check_heroes(path: Path) -> Check:
+    if path.exists():
+        return Check("heroes", True, f"{path} present")
+    message = f"{path} missing: the viewer and `winprob find` fetch it; run `winprob find --top` to have it before you are offline"
+    return Check("heroes", True, message, note=True)
+
+
 def check_quota(now: float, log: Path = SPECTATE_LOG) -> Check:
     left = spectates_left(now, log)
     return Check("spectate", left > 0, f"{left} of 6 spectates left this hour" + ("" if left else ": wait, or watch a recording"))
@@ -82,7 +90,7 @@ def checks(
         check_container(run),
         check_image(run, patch),
         check_file("model", model, "run `uv run python -m deadlock_winprob.train_model`"),
-        check_file("heroes", heroes, "run `winprob find --top` once to cache hero names"),
+        check_heroes(heroes),
         check_quota(time.time() if now is None else now, spectate_log),
         check_disk(free_bytes),
     ]

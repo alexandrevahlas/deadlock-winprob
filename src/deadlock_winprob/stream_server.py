@@ -13,9 +13,10 @@ import asyncio
 import json
 import math
 import threading
-import urllib.error
 import time
-from collections.abc import Callable, Iterable
+import traceback
+import urllib.error
+from collections.abc import Callable, Iterable, Iterator
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,7 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
+        self.swung_at: dict[str, float] = {}  # swing id -> when it came, for the cards waiting in manual mode
         self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
@@ -102,9 +104,11 @@ class StreamServer:
         elif message["type"] == "swing":
             self.last_card = message
         broadcast(self.panels, encode(message))
+        now = time.monotonic()
         for passed in self.gate.offer(message):
-            self.delay.push(passed, time.monotonic())
+            self.delay.push(passed, now)
         if message["type"] == "swing" and message["id"] in self.gate.pending():
+            self.swung_at[message["id"]] = now
             self.send_pending()
 
     def send_pending(self) -> None:
@@ -156,13 +160,14 @@ class StreamServer:
         cmd, value = message.get("cmd"), message.get("value")
         if cmd == "send":
             for passed in self.gate.send(str(value)):
-                self.delay.push(passed, time.monotonic())
+                self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
                 self.decisions[passed["id"]] = "sent"
             self.send_pending()
         elif cmd == "drop":
             if str(value) in self.gate.pending():
                 self.decisions[str(value)] = "dropped"
             self.gate.drop(str(value))
+            self.swung_at.pop(str(value), None)
             self.send_pending()
         elif cmd == "mode":
             self.gate.set_mode(str(value))
@@ -287,6 +292,16 @@ def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str
     return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes())
 
 
+def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """The messages, then an end message with the reason if they fail, whatever the failure."""
+    try:
+        yield from messages
+    except Exception as error:
+        traceback.print_exc()
+        reason = error if isinstance(error, (GaveUp, OSError)) else repr(error)
+        yield {"type": "end", "error": f"live feed lost: {reason}"}
+
+
 def feed(
     server: StreamServer,
     loop: asyncio.AbstractEventLoop,
@@ -298,11 +313,8 @@ def feed(
     """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
     fails, the panel and overlay get an end message with the error instead of a frozen number."""
     try:
-        try:
-            for message in pipeline(events, model, config, server.names, ratings):
-                loop.call_soon_threadsafe(server.publish, message)
-        except (GaveUp, urllib.error.URLError, OSError) as error:
-            loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
+        for message in until_lost(pipeline(events, model, config, server.names, ratings)):
+            loop.call_soon_threadsafe(server.publish, message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping
 

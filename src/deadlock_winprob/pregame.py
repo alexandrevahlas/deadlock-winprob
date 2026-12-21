@@ -44,6 +44,7 @@ DEFAULT_RATINGS = PREGAME / "ratings.json"
 # On 2026-12-21, 91 public matches had at most 4 rated players of 12, and 148 of the last 150 Night
 # Shift games had at least 7.
 MIN_RATED = 6
+LIST_UNREADABLE = "Player ratings stay off: the public match list could not be checked."
 DAY_S = 86400
 
 
@@ -123,6 +124,8 @@ def sigmoid(z: float) -> float:
 
 class Ratings:
     """Player ratings in logit units, updated one game at a time."""
+
+    applied = True  # NightShiftRatings: False while they leave the match alone
 
     def __init__(self, k: float = RATING_K, half_life_days: float = HALF_LIFE_DAYS) -> None:
         self.k = k
@@ -270,6 +273,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "fetch":
         print(f"{fetch_history(args.history)} games saved to {args.history}")
+    elif not args.history.exists():
+        raise SystemExit(f"error: no history at {args.history}: run `uv run python -m deadlock_winprob.pregame fetch` first")
     else:
         games = read_history(args.history)
         save_ratings(build_ratings(games), args.ratings)
