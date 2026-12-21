@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from deadlock_winprob.features import GameState
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import End, Gap, timeline
@@ -122,6 +124,22 @@ def test_the_patron_counts_at_its_boss_killed_when_its_health_never_shows_1():
 
     assert [result[t].team0.patrons for t in (39, 40, 49)] == [0, 1, 1]
     assert result[49].team1.patrons == 0
+    assert items[-1] == End(winner=0)
+
+
+@pytest.mark.parametrize("last_health", [66, 5, 1])
+def test_a_patron_at_health_0_right_after_its_first_phase_does_not_end_the_match(last_health: int):
+    kind, index, lane = next(b for b in buildings(3) if b[0] == "boss_tier3")
+    changes = {
+        40.0: [building(kind, 40.0, index, 3, lane, last_health), boss_killed(40.0, 3, 9, killer=101)],
+        40.25: [building(kind, 40.25, index, 3, lane, 0)],
+        40.5: [building(kind, 40.5, index, 3, lane, 0)],
+        45.0: [building(kind, 45.0, index, 3, lane, 13800)],
+        50.25: [building(kind, 50.25, index, 3, lane, 0)],  # the Core
+    }
+    items = list(timeline(stream(changes, until=90.0)))
+
+    assert max(s.t_s for s in items if isinstance(s, GameState)) == 49
     assert items[-1] == End(winner=0)
 
 

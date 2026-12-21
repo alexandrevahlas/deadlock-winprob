@@ -32,7 +32,9 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
 - The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
   while the game rules say paused.
 - A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
-  as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls.
+  as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls. The Core stands at full
+  health 13.5 s after its Patron's boss_killed (10 of 10 recorded matches), so a 0 before its health
+  has risen again is still the first phase.
 - More than 64 missing ticks between two tick_end events is a gap: the seconds in it are not
   written, and a Gap is reported instead.
 """
@@ -152,6 +154,7 @@ class Tracker:
     entity_types: dict[int, str] = field(default_factory=dict)
     last_tick: dict[int, int] = field(default_factory=dict)
     destroyed: set[int] = field(default_factory=set)
+    between_phases: set[int] = field(default_factory=set)  # Patrons killed, whose Core does not stand yet
     base_guardian_kills: Counter[tuple[int, int]] = field(default_factory=Counter)
     mid_boss_kills: Counter[int] = field(default_factory=Counter)
     mid_boss_claims: Counter[int] = field(default_factory=Counter)
@@ -216,11 +219,14 @@ class Tracker:
         was_destroyed = index in self.destroyed
         if entity_type == "player_pawn" and index not in self.entities and fields.get("health") == 0:
             self.dead.add(index)  # already dead when the stream was joined
+        if fields.get("health", 0) > self.entities.get(index, {}).get("health", 0):
+            self.between_phases.discard(index)
         self.entities[index] = {**self.entities.get(index, {}), **fields}
         self.entity_types[index] = entity_type
         if entity_type in BUILDINGS and fields.get("health", 1 << 30) <= BUILDINGS[entity_type][2]:
             self.destroyed.add(index)
-        if entity_type == "boss_tier3" and was_destroyed and fields.get("health") == 0:
+        core_can_fall = was_destroyed and index not in self.between_phases
+        if entity_type == "boss_tier3" and core_can_fall and fields.get("health") == 0:
             # The Patron's second phase, the Core, after its first phase ended: the match is over.
             self.winner = 1 if self.entities[index].get("team") == TEAM0 else 0
         if entity_type == "player_pawn" and "health" in fields:
@@ -245,9 +251,9 @@ class Tracker:
         if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
             self.base_guardian_kills[(owner, objective)] += 1
         elif owner in (TEAM0, TEAM1) and objective == PATRON_OBJECTIVE:
-            self.destroyed.update(
-                i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner
-            )
+            patrons = [i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner]
+            self.destroyed.update(patrons)
+            self.between_phases.update(patrons)
         elif owner == MID_BOSS_TEAM:
             killer = self.team_of(data.get("killer"))
             self.mid_bosses.append(MidBoss(killed_s=second, killed_by=killer if killer in (TEAM0, TEAM1) else None))
