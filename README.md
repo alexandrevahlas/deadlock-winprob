@@ -166,3 +166,7 @@ The full list is kept with each report.
 - Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled fonts keep their own SIL Open Font License.
