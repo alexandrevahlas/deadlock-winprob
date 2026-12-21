@@ -25,7 +25,7 @@ from deadlock_winprob.swings import load_config
 
 CONTAINER = "live-events-patched"
 IMAGE = "live-events-patched:local"
-RECORDINGS = Path("recordings")
+RECORDINGS = Path(__file__).resolve().parents[2] / "recordings"  # the same from any folder, so spectates are counted once
 SPECTATE_LOG = RECORDINGS / "spectates.jsonl"
 SPECTATES_PER_HOUR = 6
 STOP_WAIT_S = 10

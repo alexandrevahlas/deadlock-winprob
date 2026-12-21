@@ -17,7 +17,7 @@ ACTIVE_URL = "https://api.deadlock-api.com/v1/matches/active"
 HEROES_URL = "https://api.deadlock-api.com/v1/assets/heroes"
 VANITY_URL = "https://steamcommunity.com/id/{name}?xml=1"
 STEAM_ID64_BASE = 76561197960265728
-HEROES_CACHE = Path("data/heroes.json")
+HEROES_CACHE = Path(__file__).resolve().parents[2] / "data" / "heroes.json"
 STREAMERS = Path("streamers.toml")
 NORMAL_GAME_MODE = 1  # Street Brawl and other modes are left out
 

@@ -34,7 +34,7 @@ from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timelin
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, add_prior, load_ratings, prior_logit, ratings_for_recording
 
-DEFAULT_MODEL = Path("models/model.json")
+DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "model.json"
 
 
 def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None) -> Iterator[dict[str, Any]]:
