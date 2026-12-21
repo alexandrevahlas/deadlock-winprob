@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 
 DEFAULT_SERVER = "http://localhost:3000"
@@ -90,7 +91,8 @@ def live_events(url: str, max_reconnects: int = MAX_RECONNECTS) -> Iterator[RawE
         attempts += 1
         try:
             with urllib.request.urlopen(url, timeout=120) as response:
-                lines = (line.decode("utf-8") for line in response)
+                lines = (line.decode("utf-8", "replace") for line in response)  # the last one can be cut inside a character
+                first_event_at = None
                 for event in parse_sse(lines):
                     streamed = True
                     yield event
@@ -99,7 +101,7 @@ def live_events(url: str, max_reconnects: int = MAX_RECONNECTS) -> Iterator[RawE
             problem = "the stream closed before end"
         except urllib.error.HTTPError as error:
             problem = f"HTTP {error.code} {error.reason}"
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        except (OSError, HTTPException) as error:  # HTTPException: cut inside a chunk
             problem = str(error)
         if attempts >= (max_reconnects + 1 if streamed else MAX_START_ATTEMPTS):
             raise GaveUp(f"gave up after {attempts} attempts: {problem}")

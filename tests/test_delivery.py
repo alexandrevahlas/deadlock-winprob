@@ -1,6 +1,10 @@
 """Delay buffer, manual mode and replay determinism (brief tests 5, 6 and 7)."""
 
 import json
+import time
+from http.client import IncompleteRead
+
+import pytest
 
 from deadlock_winprob.delivery import DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
 from deadlock_winprob.swings import SwingConfig
@@ -194,6 +198,35 @@ def test_a_lost_feed_reaches_the_panel_as_an_end_with_the_error():
     feed(server, NowLoop(), lost(), MODEL, LOOSE)
 
     assert server.history[-1] == {"type": "end", "error": "live feed lost: gave up after 5 attempts"}
+
+
+@pytest.mark.parametrize("failure", [IncompleteRead(b""), KeyError("net_worth"), RuntimeError("a bug")], ids=repr)
+def test_any_failure_of_the_feed_ends_the_panel_and_the_overlay(capsys, failure):
+    from deadlock_winprob.stream_server import StreamServer, feed
+
+    def broken():
+        yield from fight_stream()[:50]
+        raise failure
+
+    server = StreamServer(StreamSettings(delay_s=30))
+    feed(server, NowLoop(), broken(), MODEL, LOOSE)
+
+    assert server.history[-1]["type"] == "end"
+    assert server.history[-1]["error"].startswith("live feed lost: ")
+    assert server.delay.release(float("inf"))[-1] == server.history[-1]
+    assert "Traceback" in capsys.readouterr().err
+
+
+def test_a_server_that_is_stopping_ends_the_feed_quietly(capsys):
+    from deadlock_winprob.stream_server import StreamServer, feed
+
+    class ClosedLoop:
+        def call_soon_threadsafe(self, callback, *args):
+            raise RuntimeError("Event loop is closed")
+
+    feed(StreamServer(StreamSettings()), ClosedLoop(), fight_stream(), MODEL, LOOSE)
+
+    assert capsys.readouterr().err == ""
 
 
 def test_the_timeline_gets_every_kill_and_objective_with_its_change():

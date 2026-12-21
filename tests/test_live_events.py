@@ -1,9 +1,12 @@
 import io
 import json
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import suppress
 from itertools import count
 from pathlib import Path
 
@@ -118,6 +121,54 @@ def test_a_server_that_keeps_closing_the_stream_is_given_up_on(monkeypatch: pyte
         list(live_events("http://localhost:3000/x"))
 
     assert server.calls == MAX_START_ATTEMPTS
+
+
+# A real server that is cut, chunked as the live-events server sends its stream.
+
+
+def chunk(body: bytes) -> bytes:
+    return b"%x\r\n%s\r\n" % (len(body), body)
+
+
+TICK = b'event: tick_end\ndata: {"tick":1}\n\n'
+NAME = 'event: player_controller_entity_update\ndata: {"steam_name":"\u00c9'.encode()
+CUTS = {
+    "between chunks": chunk(TICK),
+    "inside a chunk": chunk(TICK) + chunk(TICK * 9)[:30],
+    "inside a chunk size": chunk(TICK) + b"1",
+    "inside a character": chunk(TICK) + chunk(NAME[:-1]) + b"0\r\n\r\n",
+}
+
+
+@pytest.fixture
+def cut_server():
+    """Starts a server on a free port that answers each connection with the next body, then closes it."""
+    listeners = []
+
+    def start(bodies: list[bytes]) -> str:
+        listener = socket.create_server(("127.0.0.1", 0))
+        listeners.append(listener)
+
+        def answer() -> None:
+            for body in bodies:
+                with suppress(OSError), listener.accept()[0] as connection:  # the test may be over
+                    connection.recv(65536)
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" + body)
+
+        threading.Thread(target=answer, daemon=True).start()
+        return f"http://127.0.0.1:{listener.getsockname()[1]}/x"
+
+    yield start
+    for listener in listeners:
+        listener.close()
+
+
+@pytest.mark.parametrize("cut", CUTS)
+def test_a_stream_cut_anywhere_is_followed_again(cut_server, monkeypatch: pytest.MonkeyPatch, cut):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    url = cut_server([CUTS[cut], chunk(TICK) + chunk(b"event: end\ndata: end\n\n") + b"0\r\n\r\n"])
+
+    assert [e.name for e in live_events(url)] == ["tick_end", "tick_end", "end"]
 
 
 def test_a_match_that_never_streams_leaves_no_recording(tmp_path: Path):
