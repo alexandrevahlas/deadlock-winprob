@@ -46,6 +46,10 @@ BUCKETS = {"0-10 min": (0, 600), "10-20 min": (600, 1200), "20-30 min": (1200, 1
 DECIDES = "10-30 min"
 FITTED = [i for i, knot in enumerate(KNOTS_S) if knot < 2400]  # the slope is 1 from 40 min
 
+# A player's rank: as in training where the Ranked mode exists, else the team's average_badge.
+RANK = """CASE WHEN match_mode = 'Ranked' THEN player_rank_initial_display_rank
+               WHEN team = 'Team0' THEN average_badge_team0 ELSE average_badge_team1 END"""
+
 Slopes = dict[str, np.ndarray]  # bucket -> the slope on all rows, then on each bootstrap draw
 
 
@@ -75,14 +79,12 @@ def files_with(manifest: dict[str, Any], match_ids: list[int]) -> list[tuple[str
 
 
 def control_matches(con: duckdb.DuckDBPyConnection, url: str, count: int) -> list[int]:
-    """High-rank public matches of a dump file, picked by a hash of the id. A team's rank is its
-    average_badge while the file has no Ranked mode, and as in training once it has."""
-    rank = """CASE WHEN match_mode = 'Ranked' THEN player_rank_initial_display_rank
-                   WHEN team = 'Team0' THEN average_badge_team0 ELSE average_badge_team1 END"""
+    """High-rank matches of a dump file, picked by a hash of the id: Ranked ones where the file has that
+    mode, else Unranked ones."""
     kept = ", ".join(c for c in dump.FILTER_COLUMNS if c not in ("match_mode", "player_rank_initial_display_rank"))
     con.execute(
         f"""CREATE TABLE public_rows AS
-            SELECT {kept}, match_mode::VARCHAR AS real_mode, 'Ranked' AS match_mode, {rank} AS player_rank_initial_display_rank
+            SELECT {kept}, match_mode::VARCHAR AS real_mode, 'Ranked' AS match_mode, {RANK} AS player_rank_initial_display_rank
             FROM '{url}' WHERE game_mode = 'Normal' AND match_mode IN ('Ranked', 'Unranked')"""
     )
     (ranked,) = con.execute("SELECT count(DISTINCT match_id) FROM public_rows WHERE real_mode = 'Ranked' AND player_rank_initial_display_rank > 0").fetchone()
@@ -133,8 +135,7 @@ def build(out: Path, match_ids: list[int]) -> dict[str, dict[str, int]]:
         f"""CREATE TABLE all_players AS
             SELECT {kept}, account_id, timezone('UTC', start_time) AS start_time, match_mode::VARCHAR AS real_mode,
                    match_id IN (SELECT unnest({sorted(match_ids)})) AS night_shift,
-                   CASE WHEN match_mode = 'Ranked' THEN player_rank_initial_display_rank
-                        WHEN team = 'Team0' THEN average_badge_team0 ELSE average_badge_team1 END AS player_rank_initial_display_rank
+                   {RANK} AS player_rank_initial_display_rank
             FROM read_parquet('{out}/[0-9]*.parquet')
             QUALIFY row_number() OVER (PARTITION BY match_id, account_id ORDER BY created_at DESC) = 1"""
     )
@@ -219,10 +220,13 @@ class Sample:
         """The logit with the correction in use."""
         return self.z * (time_basis(self.t) @ np.array(NIGHT_SHIFT_SLOPES))
 
+    def log_loss(self, z: np.ndarray) -> np.ndarray:
+        """Log loss of each row for the logit z."""
+        return np.logaddexp(0, z) - self.y * z
+
     def log_loss_gain(self) -> tuple[float, float, float]:
         """Log loss the correction saves per row, with its 95% interval over groups."""
-        loss = lambda z: np.logaddexp(0, z) - self.y * z  # noqa: E731
-        saved = loss(self.z) - loss(self.corrected())
+        saved = self.log_loss(self.z) - self.log_loss(self.corrected())
         n = len(self.groups)
         total, count = np.bincount(self.group, saved, n), np.bincount(self.group, minlength=n)
         draws = (self.draws @ total) / (self.draws @ count)
@@ -255,9 +259,15 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
     edges = dict(zip((g.match_id for g in games), walk_forward(games)))
     period = periods(out)
     ns_rows, control_rows = (read_rows(out / f"{name}_rows.parquet") for name in ("night_shift", "control"))
-    night_shift = lambda rows: Sample(rows, model, lambda m: series[m], edges)  # noqa: E731
-    public = lambda rows: Sample(rows, model, str, {}, seed=1)  # noqa: E731
-    month = lambda r: f"{r['start_time']:%Y-%m}"  # noqa: E731
+
+    def night_shift(rows: list[TrainingRow]) -> Sample:
+        return Sample(rows, model, lambda match_id: series[match_id], edges)
+
+    def public(rows: list[TrainingRow]) -> Sample:
+        return Sample(rows, model, str, {}, seed=1)
+
+    def month(row: TrainingRow) -> str:
+        return f"{row['start_time']:%Y-%m}"
 
     samples = {}
     for name, modes in (("all months (decides)", ("Unranked", "Ranked")), ("before Ranked", ("Unranked",)), ("Ranked", ("Ranked",))):
@@ -311,8 +321,8 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "|---|---|---|---|",
         *(f"| {b} | {with_interval(ns_all[b])} | {with_interval(control_all[b])} | {with_interval(ns_all[b] - control_all[b], '+')} |" for b in BUCKETS if b != DECIDES),
         "",
-        f"The control goes from Unranked to Ranked without moving much: {switch['Unranked'][0]:.2f} in {sides['Unranked'][0]} to {sides['Unranked'][-1]}, "
-        f"{switch['Ranked'][0]:.2f} in {sides['Ranked'][0]} to {sides['Ranked'][-1]}. The gap, {moved:.2f}, is {'under' if moved < effect[0] / 2 else 'NOT under'} half of the difference ({effect[0] / 2:.2f}).",
+        f"Where the control goes from Unranked to Ranked, its slope goes from {switch['Unranked'][0]:.2f} ({sides['Unranked'][0]} to {sides['Unranked'][-1]}) "
+        f"to {switch['Ranked'][0]:.2f} ({sides['Ranked'][0]} to {sides['Ranked'][-1]}). The gap, {moved:.2f}, is {'under' if moved < effect[0] / 2 else 'NOT under'} half of the difference ({effect[0] / 2:.2f}).",
         "",
         "## Test of the correction",
         "",
@@ -326,7 +336,7 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "|---|---|---|---|---|---|",
     ]
     for name, sample in ((f"{test.matches} newer games (decides)", test), (f"{seen.matches} known games, looked at before", seen)):
-        loss = np.mean(np.logaddexp(0, sample.z) - sample.y * sample.z)
+        loss = sample.log_loss(sample.z).mean()
         gain, low, high = sample.log_loss_gain()
         ece = [expected_calibration_error(sample.y, expit(z)) for z in (sample.z, sample.corrected())]
         lines.append(f"| {name} | {len(sample.groups)} | {loss:.4f} | {gain:+.4f} [{low:+.3f}, {high:+.3f}] | {ece[0]:.3f} | {ece[1]:.3f} |")
@@ -338,7 +348,7 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "",
         "## Limits",
         "",
-        "- The size comes from games on older patches and has a wide interval. The test shows that it helps, not that it is the best size.",
+        "- The size comes from games on older patches and has a wide interval. A gain on the newer games says that it helps, not that it is the best size.",
         "- Slopes go back to 1 at 40 min because very few games last that long; the odds stay somewhat cautious there.",
         "- The values are frozen. The next check is on the first events of January 2027.",
     ]

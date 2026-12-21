@@ -143,8 +143,8 @@ class SwingDetector:
             self.start_again()  # a gap or the end
             return out
         t_s = row["t_s"]
-        if self.first_row is not None and ("night_shift" in row) != ("night_shift" in self.first_row):
-            # The Night Shift correction starts in this second and moves the odds on its own.
+        if self.first_row is not None and row.get("night_shift") != self.first_row.get("night_shift"):
+            # The Night Shift odds start in this second, or count more players: they move on their own.
             self.start_again()
             self.first_row = None
         self.recent = [*self.recent, row][-self.config.hold_s :]

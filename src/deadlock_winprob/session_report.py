@@ -13,6 +13,7 @@ from deadlock_winprob.find_match import fetch
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import metadata_players
 from deadlock_winprob.model import Model
+from deadlock_winprob.pregame import aired_ratings
 from deadlock_winprob.stream_server import describe_offset
 from deadlock_winprob.swings import SwingConfig
 from deadlock_winprob.swings_report import cause_matches, clock, fight_facts
@@ -32,7 +33,7 @@ def official(match_id: int, saved: Path, get: Callable[[str], bytes] = fetch) ->
 
 
 def report(match_id: int, recording: Path, notes: Path, model: Model, config: SwingConfig, info: dict[str, Any] | None) -> str:
-    messages = list(pipeline(read_recording(recording), model, config))
+    messages = list(pipeline(read_recording(recording), model, config, ratings=aired_ratings(recording)))
     ticks = [m for m in messages if m["type"] == "tick"]
     swings = [m for m in messages if m["type"] == "swing"]
     end = next((m for m in messages if m["type"] == "end"), {})

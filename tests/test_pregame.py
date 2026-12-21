@@ -13,6 +13,7 @@ from deadlock_winprob.pregame import (
     FADE_S,
     DlnsGame,
     Ratings,
+    aired_ratings_file,
     build_ratings,
     combine,
     load_ratings,
@@ -238,7 +239,7 @@ def test_a_replayed_dlns_game_is_rated_only_from_the_games_before_it(tmp_path: P
     saved = tmp_path / "ratings.json"
     save_ratings(build_ratings(games), saved)  # knows both results
 
-    replayed = ratings_for_recording(tmp_path / "152343093-1766000000.jsonl.gz", path, saved)
+    replayed = ratings_for_recording(tmp_path / "152343093-1766000000.jsonl.gz", path)
     g = games[1]
 
     assert replayed.edge(g.team0, g.team1, g.start_time) == pytest.approx(walk_forward(games)[1])
@@ -300,16 +301,15 @@ def test_a_replay_without_pregame_equals_the_model_even_with_a_ratings_file(tmp_
     from deadlock_winprob.live_events import write_recording
     from deadlock_winprob.model import save
 
-    ratings_file = tmp_path / "ratings.json"
-    save_ratings(rated(), ratings_file)
     recording = tmp_path / "157000000.jsonl.gz"
+    save_ratings(rated(), aired_ratings_file(recording))
     write_recording(with_accounts(stream(until=20.0), ACCOUNTS), recording)
     model_file = tmp_path / "model.json"
     save(MODEL, model_file)
 
     plain, pregame = tmp_path / "plain.jsonl", tmp_path / "pregame.jsonl"
     live_runner.replay(recording, model_file, plain, fast=True)
-    live_runner.replay(recording, model_file, pregame, fast=True, ratings_path=ratings_file)
+    live_runner.replay(recording, model_file, pregame, fast=True, pregame=True)
 
     rows = [json.loads(line) for line in plain.read_text().splitlines()]
     assert all("prior_logit" not in r for r in rows)

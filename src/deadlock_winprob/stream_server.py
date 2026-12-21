@@ -29,7 +29,7 @@ from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSetting
 from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
+from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
@@ -348,7 +348,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
-    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
+    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame")
     parser.add_argument("--port", type=int, default=8765)
     return parser.parse_args()
 
@@ -358,7 +358,10 @@ def main() -> None:
     ratings = None
     if args.recording:
         events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
-        ratings = ratings_for_recording(args.recording, ratings=args.ratings) if args.pregame else None
+        if args.pregame:
+            ratings = ratings_for_recording(args.recording)
+            if ratings is None:
+                print(UNKNOWN_RECORDING)
     else:
         if args.pregame:
             ratings, note = live_night_shift_ratings(args.match_id, ratings=args.ratings)

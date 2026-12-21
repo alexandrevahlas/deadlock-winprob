@@ -79,3 +79,12 @@ def test_a_delay_typed_without_pressing_set_is_sent_before_the_match_is_opened()
     script = (PAGE / "app.js").read_text()
     follow = script[script.index('$("open-form").addEventListener') : script.index("const sendDelay")]
     assert follow.index("reportValidity()") < follow.index("sendDelay();") < follow.index('send("open"')
+
+
+def test_the_pages_use_the_night_shift_flag_of_each_second():
+    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.html").read_text()
+    assert "p: m.p_team0, nightShift: m.pregame === true })" in app
+    assert "const before = minuteAgo(ticks);" in app
+    assert 'else if (m.type === "ratings") match.ratings = m.applied;' in app
+    assert "lessCalibrated({ mode: header.mode, nightShift: ratings })" in app and "const { header, ratings, rejuv } = match;" in app
+    assert 'message.pregame ? "Night Shift odds on" : "Night Shift odds off"' in panel

@@ -20,7 +20,7 @@ from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, live_night_shift_ratings
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, aired_ratings_file, live_night_shift_ratings, save_ratings
 from deadlock_winprob.stream_server import serve_match
 from deadlock_winprob.swings import load_config
 
@@ -155,6 +155,8 @@ def watch(
     if recording.exists():
         recording = RECORDINGS / f"{match_id}-{int(time.time())}.jsonl.gz"
     notes = RECORDINGS / f"{match_id}.notes.jsonl"
+    if ratings is not None:
+        save_ratings(ratings, aired_ratings_file(recording))  # for the session report and replays
     stop, closed = threading.Event(), threading.Event()
     events = recorded(live_events(broadcast_events_url(broadcast, server)), recording, stop, closed)
     print(f"recording to {recording}, notes to {notes}; Ctrl-C stops")
@@ -167,5 +169,7 @@ def watch(
     finally:
         stop.set()
         closed.wait(STOP_WAIT_S)
+        if not recording.exists():
+            aired_ratings_file(recording).unlink(missing_ok=True)
     print(f"stopped; recording kept at {recording}")
     return recording

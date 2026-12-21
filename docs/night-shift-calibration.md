@@ -26,7 +26,7 @@ All months, by game time, with the player ratings that a Night Shift game shows 
 | 20-30 min | 1.52 [1.34, 1.73] | 1.12 [1.08, 1.15] | +0.40 [+0.22, +0.62] |
 | 30+ min | 1.37 [1.16, 1.72] | 1.02 [0.98, 1.07] | +0.35 [+0.13, +0.71] |
 
-The control goes from Unranked to Ranked without moving much: 1.09 in 2026-05 to 2026-07, 1.12 in 2026-08 to 2026-10. The gap, 0.03, is under half of the difference (0.20).
+Where the control goes from Unranked to Ranked, its slope goes from 1.09 (2026-05 to 2026-07) to 1.12 (2026-08 to 2026-10). The gap, 0.03, is under half of the difference (0.20).
 
 ## Test of the correction
 
@@ -49,6 +49,6 @@ The favourite on the 125 newer games:
 
 ## Limits
 
-- The size comes from games on older patches and has a wide interval. The test shows that it helps, not that it is the best size.
+- The size comes from games on older patches and has a wide interval. A gain on the newer games says that it helps, not that it is the best size.
 - Slopes go back to 1 at 40 min because very few games last that long; the odds stay somewhat cautious there.
 - The values are frozen. The next check is on the first events of January 2027.

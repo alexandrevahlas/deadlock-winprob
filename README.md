@@ -68,7 +68,7 @@ At 0:00 the model already knows the heroes. Player ratings add who plays them: e
 
 The model learned from ranked matches and is too cautious on Night Shift games, where a lead is turned into a win more often. There its logit, the player ratings included, is multiplied by 1.20 at 3 minutes, 1.42 at 10, 1.29 at 20, 1.32 at 30 and 1 from 40 minutes on, linear in between ([how it was measured](docs/night-shift-calibration.md)).
 
-Both are on only with `--pregame`, and only for a match that is not in the public list and has at least 6 players with a Night Shift rating. Once on, they stay on for the match.
+Both are on only with `--pregame`, and only for a match that is not in the public list and has at least 6 players with a Night Shift rating. Once on, they stay on for the match. A recording gets them only if it was watched with them, or is in the Night Shift history. The public list holds the top 200 matches, so a public match outside it with 6 rated players would be taken for a Night Shift game: use `--pregame` for Night Shift games only.
 
 ### Live feed
 
@@ -209,7 +209,7 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 - The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
 - On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
 - The % is calibrated on ranked games. On Night Shift games it was too cautious: favourites above 60% between 10 and 30 minutes were shown at 78% and won 84%. A correction for those games alone was fitted on 512 of them and gains 0.015 [0.005, 0.025] log loss on 125 newer ones. Its values are frozen until the first events of January 2027 check them. Other organised games get no correction.
-- Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
+- The player ratings were checked on 111 games before the start and 45 during the game: intervals are wide. Their fade time (10 minutes) has no held-out check.
 - Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays, and five inputs meant for fights (health, Rejuvenator, rift, urn, souls on living heroes), did not beat the current model on validation matches.
 - Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.
 - A stream joined late misses Mid Boss and Base Guardian kills that happened before the join. Spectating is rate limited to 6 matches per hour per IP.

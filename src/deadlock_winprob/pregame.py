@@ -47,10 +47,12 @@ DLNS_STATS_PAGE = "https://dlns-stats.co.uk/db/matches/latest/paged?page={page}&
 PREGAME = Path(__file__).resolve().parents[2] / "data" / "pregame"
 DEFAULT_HISTORY = PREGAME / "dlns_games.json"
 DEFAULT_RATINGS = PREGAME / "ratings.json"
-# On 2026-12-21, 91 public matches had at most 4 rated players of 12, and 148 of the last 150 Night
-# Shift games had at least 7.
+# 148 of the last 150 Night Shift games had at least 7 rated players of 12. No number tells the two
+# apart for certain: of 3,362 high-rank public matches since August 2026, 52 had 6 or more, and one 10.
+# So a live match must also be missing from the public list, and a recording known to be Night Shift.
 MIN_RATED = 6
 LIST_UNREADABLE = "Night Shift odds stay off: the public match list could not be checked."
+UNKNOWN_RECORDING = "Night Shift odds stay off: this recording was not watched with them and is not in the Night Shift history."
 # The model is too cautious on Night Shift games: its logit is multiplied by these at 3, 10, 20, 30,
 # 40 and 50 min (model.KNOTS_S), linear in between. Tested in docs/night-shift-calibration.md and
 # frozen since; the first events of January 2027 are the next check.
@@ -208,7 +210,7 @@ def add_prior(p_model: float, prior: float) -> float:
 
 def combine(p_model: float, edge: float, t_s: float, fade_s: float = FADE_S) -> float:
     """P(Team0 wins): the live model's probability with the faded rating edge added to its logit.
-    Used by live, replay and the report alike."""
+    Without the Night Shift correction: the fade was chosen before it."""
     return add_prior(p_model, prior_logit(edge, t_s, fade_s))
 
 
@@ -222,23 +224,33 @@ def build_ratings(games: list[DlnsGame], before: int | None = None) -> Ratings:
     return ratings
 
 
-def ratings_for_match(match_id: int, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> Ratings | None:
-    """Ratings to replay a match with: for a game in the DLNS history, only the games before it, so a
-    replay never knows its own result or later ones; for any other match, the saved ratings."""
-    if history.exists():
-        games = read_history(history)
-        start = next((g.start_time for g in games if g.match_id == match_id), None)
-        if start is not None:
-            return build_ratings(games, before=start)
-    return load_ratings(ratings)
+def ratings_before(match_id: int, history: Path = DEFAULT_HISTORY) -> Ratings | None:
+    """Ratings from the games before a game of the DLNS history, so a replay never knows its own result
+    or later ones; None for a match that is not in it."""
+    games = read_history(history) if history.exists() else []
+    start = next((g.start_time for g in games if g.match_id == match_id), None)
+    return None if start is None else build_ratings(games, before=start)
 
 
-def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY, ratings: Path = DEFAULT_RATINGS) -> "NightShiftRatings | None":
-    """Night Shift ratings for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz. The
-    public match list says nothing about an old match, so only its players tell what it was."""
+def aired_ratings_file(recording: Path) -> Path:
+    """Where `watch` keeps the ratings a match was shown with, next to its recording."""
+    return recording.with_name(recording.name.removesuffix(".jsonl.gz") + ".night-shift.json")
+
+
+def aired_ratings(recording: Path) -> "NightShiftRatings | None":
+    """The ratings a watched match was shown with, None if it was shown without Night Shift odds."""
+    saved = load_ratings(aired_ratings_file(recording))
+    return None if saved is None else NightShiftRatings.of(saved)
+
+
+def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY) -> "NightShiftRatings | None":
+    """Night Shift ratings for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz: those
+    it was shown with, else those of the games before it if it is in the DLNS history. None for any
+    other: nothing says that it was a Night Shift game."""
     match = re.match(r"\d+", recording.name)
-    loaded = ratings_for_match(int(match.group()), history, ratings) if match else load_ratings(ratings)
-    return None if loaded is None else NightShiftRatings.of(loaded)
+    aired = aired_ratings(recording)
+    earlier = ratings_before(int(match.group()), history) if aired is None and match else None
+    return aired if earlier is None else NightShiftRatings.of(earlier)
 
 
 class NightShiftRatings(Ratings):
@@ -277,7 +289,7 @@ def night_shift_ratings(
     """Ratings for a match, or None and why not. mode is its mode in the public list, None if unlisted."""
     if mode not in (None, "PrivateLobby"):
         return None, f"This match is in the public list ({mode}), so Night Shift odds stay off."
-    loaded = ratings_for_match(match_id, history, ratings)
+    loaded = ratings_before(match_id, history) or load_ratings(ratings)
     if loaded is None:
         return None, "Night Shift odds stay off: no ratings file yet (README, Pre-game ratings)."
     return NightShiftRatings.of(loaded), ""

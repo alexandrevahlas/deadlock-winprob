@@ -11,13 +11,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from deadlock_winprob import live_runner, stream_server
+from deadlock_winprob import live_runner, session_report, stream_server
 from deadlock_winprob.attribution import causes
 from deadlock_winprob.cards import PREGAME_CAUSE, card_causes
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import write_recording
 from deadlock_winprob.model import load, swap_features
-from deadlock_winprob.pregame import MIN_RATED, NightShiftRatings, fade, logit, night_shift_model, night_shift_ratings, sigmoid
+from deadlock_winprob.pregame import MIN_RATED, NightShiftRatings, aired_ratings_file, fade, logit, night_shift_model, night_shift_ratings, save_ratings, sigmoid
 from deadlock_winprob.swings import SwingConfig, SwingDetector, detect_swings
 from live_fixtures import controllers, end, entity, event, hero_killed, snapshot, stream, ticks
 from swing_fixtures import rows as rows_of
@@ -187,6 +187,14 @@ def test_once_on_it_stays_on_for_the_match():
     assert used.applied
 
 
+def test_the_edge_follows_a_player_who_is_replaced_once_all_are_back():
+    used = ratings()
+    before = used.edge(STRONG, WEAK, 0)
+
+    assert used.edge(STRONG[:3], (), 0) == before
+    assert used.edge((*STRONG[:5], 901), WEAK, 0) == pytest.approx(before - 0.5 / 6)
+
+
 def test_the_panel_is_told_when_it_is_on():
     def ticks_of(known: int) -> set:
         messages = pipeline(with_rosters(stream(until=5.0)), MODEL, LOOSE, ratings=ratings(known))
@@ -251,6 +259,15 @@ def test_a_rift_under_way_makes_no_recap():
     assert starts(around) == []
 
 
+def test_players_who_arrive_after_the_sixth_move_the_odds_without_a_card():
+    """The odds count 8 players from SWITCH_S on and all 12 from 20 s later, in the middle of a fight."""
+    made = rows_of(step(0.60, 0.80, SWITCH_S + 20), events=(SWITCH_S + 10, SWITCH_S + 25))
+    around = [{**r, "night_shift": 8 if r["t_s"] < SWITCH_S + 20 else 12} for r in made]
+
+    assert starts([{**r, "night_shift": 12} for r in made]) == [(None, SWITCH_S + 10, 0.60)]
+    assert starts(around) == []
+
+
 @pytest.mark.parametrize("gap", [False, True])
 def test_the_end_of_lanes_is_measured_from_the_jump(gap: bool):
     """Also when the sixth player is first seen after a reconnect."""
@@ -279,19 +296,56 @@ def test_a_late_sixth_player_gives_no_card_and_no_line_in_the_timeline():
     assert not [m for m in messages if m["type"] == "swing" and m["start_s"] <= 20]
 
 
-# Replays of public recordings
+# Replays: only recordings known to be Night Shift games
 
 
-def test_a_public_recording_replayed_with_pregame_gives_the_same_rows(tmp_path: Path):
-    recording, saved = tmp_path / "157000000.jsonl.gz", tmp_path / "ratings.json"
-    write_recording(with_rosters(fight_stream(), tuple(range(901, 907)), tuple(range(911, 917))), recording)
-    saved.write_text(json.dumps(ratings().to_json()))
+def recorded(tmp_path: Path, aired: bool) -> Path:
+    """A recording whose 12 players all have a rating, watched with the Night Shift odds or without."""
+    recording = tmp_path / "157000000.jsonl.gz"
+    write_recording(with_rosters(fight_stream()), recording)
+    if aired:
+        save_ratings(ratings(), aired_ratings_file(recording))
+    return recording
+
+
+@pytest.mark.parametrize("aired", [False, True])
+def test_a_replay_with_pregame_changes_only_a_recording_known_to_be_night_shift(tmp_path: Path, capsys, aired: bool):
+    """Public recording 157279687 has 7 rated players: the players alone cannot tell."""
+    recording = recorded(tmp_path, aired)
     plain, asked = tmp_path / "plain.jsonl", tmp_path / "asked.jsonl"
 
     live_runner.replay(recording, SHIPPED, plain, fast=True)
-    live_runner.replay(recording, SHIPPED, asked, fast=True, ratings_path=saved)
+    live_runner.replay(recording, SHIPPED, asked, fast=True, pregame=True)
 
-    assert asked.read_bytes() == plain.read_bytes()
+    assert (asked.read_bytes() != plain.read_bytes()) == aired
+    assert ("not in the Night Shift history" in capsys.readouterr().err) == (not aired)
+
+
+@pytest.mark.parametrize("aired", [False, True])
+def test_the_server_replays_with_pregame_only_what_is_known_to_be_night_shift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aired: bool):
+    recording, played = recorded(tmp_path, aired), []
+
+    async def serve_match(events, model, config, settings, port, ratings):
+        played.append(list(pipeline(events, model, config, ratings=ratings)))
+
+    monkeypatch.setattr(stream_server, "serve_match", serve_match)
+    for more in ([], ["--pregame"]):
+        monkeypatch.setattr("sys.argv", ["stream_server", "--recording", str(recording), "--speed", "1000000", *more])
+        stream_server.main()
+
+    assert (played[0] != played[1]) == aired
+
+
+@pytest.mark.parametrize("aired", [False, True])
+def test_the_session_report_lists_the_cards_that_aired(tmp_path: Path, aired: bool):
+    recording = recorded(tmp_path, aired)
+    shown = pipeline(with_rosters(fight_stream()), MODEL, LOOSE, ratings=ratings() if aired else None)
+    cards = [" / ".join(m["card"]["lines"]) for m in shown if m["type"] == "swing"]
+
+    text = session_report.report(157000000, recording, tmp_path / "none", MODEL, LOOSE, None)
+
+    assert cards
+    assert [line.split(" | ")[1] for line in text.splitlines() if line.startswith("| ") and " held (" in line or " | yes | " in line] == cards
 
 
 # Every live path asks the public match list first
@@ -357,35 +411,6 @@ def test_every_live_path_uses_the_night_shift_odds_on_an_unlisted_match(live_pat
 
 def test_without_pregame_a_live_path_reads_no_list(live_path):
     assert live_path(AssertionError("not needed")) is None
-
-
-@pytest.mark.parametrize("teams, on", [((tuple(range(901, 907)), tuple(range(911, 917))), False), ((STRONG, WEAK), True)])
-def test_the_server_replays_a_public_recording_with_pregame_as_without(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, teams, on: bool):
-    recording, saved = tmp_path / "157000000.jsonl.gz", tmp_path / "ratings.json"
-    write_recording(with_rosters(fight_stream(), *teams), recording)
-    saved.write_text(json.dumps(ratings().to_json()))
-    played = []
-
-    async def serve_match(events, model, config, settings, port, ratings):
-        played.append(list(pipeline(events, model, config, ratings=ratings)))
-
-    monkeypatch.setattr(stream_server, "serve_match", serve_match)
-    for more in ([], ["--pregame", "--ratings", str(saved)]):
-        monkeypatch.setattr("sys.argv", ["stream_server", "--recording", str(recording), "--speed", "1000000", *more])
-        stream_server.main()
-
-    assert (played[0] != played[1]) == on
-
-
-def test_a_night_shift_recording_replayed_with_pregame_is_corrected(tmp_path: Path):
-    recording, saved, out = tmp_path / "157000000.jsonl.gz", tmp_path / "ratings.json", tmp_path / "out.jsonl"
-    write_recording(with_rosters(fight_stream()), recording)
-    saved.write_text(json.dumps(ratings().to_json()))
-
-    live_runner.replay(recording, SHIPPED, out, fast=True, ratings_path=saved)
-
-    rows = [json.loads(line) for line in out.read_text().splitlines()]
-    assert all("night_shift" in r for r in rows if "t_s" in r)
 
 
 def test_the_shipped_model_holds_no_correction():
