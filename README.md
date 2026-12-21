@@ -4,7 +4,9 @@ Live win probability for Deadlock esports broadcasts, built for Deadlock Night S
 
 A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When a fight, an objective or a Mid Boss moves that probability by 10 points or more, a small card appears on stream ("Sapphire 58% → 78%, Walker down") and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
 
-<img src="docs/images/swing-card.png" width="608" alt="Swing card, Walker Down at 28:05: Amber goes from 32% to 59%, with each side's kills and souls gained">
+<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes and the two Patrons, each with both teams' win probability before and after">
+
+The cards come from two recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The two Patron cards are made up. The Deadlock icons belong to Valve and the team logos to their teams; neither ships with the code.
 
 The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
 
@@ -99,10 +101,6 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-The caster panel 15 seconds after the card at the top of this page, on the same recorded match. Under each swing are its largest causes in the team's favour:
-
-<img src="docs/images/caster-panel.png" width="800" alt="Caster panel at 28:20: win probability curve, stream controls, and the list of swings with their causes">
-
 Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's name alone and no icon. Teams that play often can be registered once on the panel, with a logo, and then picked for each side from a dropdown; the list stays in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
@@ -156,7 +154,7 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 | `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
 | `server/live-events.patch` | the live-events server patch |
-| `docs/` | reports, the pictures above and the Night Shift match ids |
+| `docs/` | reports, the README picture and the Night Shift match ids |
 
 ## Known limits
 
