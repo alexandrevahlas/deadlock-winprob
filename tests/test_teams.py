@@ -210,7 +210,8 @@ def test_an_svg_logo_opened_as_a_page_runs_no_script(tmp_path):
 
 def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_websites(tmp_path, monkeypatch):
     monkeypatch.setattr(stream_server, "TEAMS_FILE", tmp_path / "teams.json")
-    monkeypatch.setattr(stream_server, "STARTING_TEAMS", None)
+    (tmp_path / "starting.json").write_text('{"Cloud9": "cloud9.webp"}')
+    monkeypatch.setattr(stream_server, "STARTING_TEAMS", tmp_path / "starting.json")
     monkeypatch.setattr(stream_server, "ASSETS", tmp_path / "assets")
     with socket.socket() as free:
         free.bind(("localhost", 0))
@@ -226,7 +227,7 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
         running = asyncio.create_task(stream_server.serve_match([], None, None, StreamSettings(), port))
         await asyncio.sleep(0.3)
         async with connect(url) as one, connect(url) as two:
-            assert (await next_teams(one))["teams"] == (await next_teams(two))["teams"] == {}
+            assert (await next_teams(one))["teams"] == (await next_teams(two))["teams"] == {"Cloud9": "cloud9.webp"}
             await one.send(json.dumps({"cmd": "add_team", "value": {"name": "Évol", "file": "a.png", "data": logo}}))
             seen = [await next_teams(one), await next_teams(two)]
             async with connect(url) as late:
@@ -242,8 +243,8 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
     monkeypatch.setattr(stream_server, "feed", lambda *args: None)
     seen, refused = asyncio.run(session())
 
-    assert [list(m["teams"]) for m in seen] == [["Évol"]] * 3
-    assert list(load_teams(tmp_path / "teams.json")) == ["Évol"]
+    assert [list(m["teams"]) for m in seen] == [["Cloud9", "Évol"]] * 3
+    assert list(load_teams(tmp_path / "teams.json")) == ["Cloud9", "Évol"]
     assert refused == 403
 
 
