@@ -9,6 +9,7 @@ one GameState per second.
 """
 
 import bz2
+import io
 import json
 import threading
 import urllib.parse
@@ -104,22 +105,10 @@ def decompress(data: bytes, path: Path) -> None:
     tmp = path.with_suffix(".tmp")
     with tmp.open("wb") as out:
         if data.startswith(ZSTD_MAGIC):
-            zstandard.ZstdDecompressor().copy_stream(_Reader(data), out)
+            zstandard.ZstdDecompressor().copy_stream(io.BytesIO(data), out)
         else:
             out.write(bz2.decompress(data))
     tmp.rename(path)
-
-
-@dataclass
-class _Reader:
-    data: bytes
-    position: int = 0
-
-    def read(self, size: int = -1) -> bytes:
-        end = len(self.data) if size < 0 else self.position + size
-        chunk = self.data[self.position : end]
-        self.position += len(chunk)
-        return chunk
 
 
 def replay_events(file_name: str, server: str = REPLAY_SERVER) -> Iterator[RawEvent]:

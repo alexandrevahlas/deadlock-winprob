@@ -28,7 +28,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 
 The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
 
-Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [training data](docs/training-data.md).
+Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [replay parity](docs/replay-parity.md), [training data](docs/training-data.md).
 
 ## How it works
 
@@ -161,9 +161,24 @@ uv run python -m deadlock_winprob.live_runner record <match_id>     # recordings
 uv run python -m deadlock_winprob.live_runner replay <recording> --fast
 uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz --metadata-dir <dir>   # docs/live-parity.md
 uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir <dir>          # docs/swings-report.md
+uv run python -m deadlock_winprob.replay_parity --new 10             # docs/replay-parity.md
 ```
 
 `live_runner` prints one JSON line per second: game time, features, `p_team0`, and the Mid Boss, rift and Soul Urn state shown on stream. Missing ticks give a gap row, and the last row holds the winner once a Core falls. The parity and swings reports read official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
+
+`replay_parity` reads full match replays, which Valve deletes after about 30 days, through the live code and compares them with the training rows. It needs a second build of the live-events server that can read replay files. In the deadlock-api checkout above, with `live-events.patch` already applied:
+
+```
+git apply /path/to/deadlock-winprob/server/replay-events.patch
+docker build -f live-events/Dockerfile -t live-events-replay:local .
+```
+
+Then, from this repository:
+
+```
+mkdir -p data/replay/files
+docker run -d --name live-events-replay -p 3100:3000 -v "$PWD/data/replay/files:/replays:ro" live-events-replay:local
+```
 
 ## Repository layout
 
@@ -178,7 +193,9 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 | `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
 | `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
+| `replays.py`, `replay_parity.py` | full match replays through the live code, and their parity check |
 | `server/live-events.patch` | the live-events server patch |
+| `server/replay-events.patch` | adds a route that reads replay files, on top of the first patch |
 | `docs/` | reports, the README picture and the Night Shift match ids |
 
 ## Known limits
@@ -186,7 +203,7 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 - The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
 - On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
 - Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
-- Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays is in progress.
+- Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of 2,944 full match replays gave no gain, and neither did inputs meant for fights: no gain above about 0.005 for any of the five fight inputs, against 0.018 from heroes and respawn (validation log loss).
 - Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.
 - A stream joined late misses Mid Boss and Base Guardian kills that happened before the join. Spectating is rate limited to 6 matches per hour per IP.
 - The logistic sees team differences, so it cannot tell six alive against five from two against one; LightGBM can, but did not do better.
