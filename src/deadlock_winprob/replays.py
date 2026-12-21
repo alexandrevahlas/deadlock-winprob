@@ -23,7 +23,7 @@ import zstandard
 
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import SUBSCRIBED_ENTITIES, RawEvent, parse_sse
-from deadlock_winprob.live_state import End, Gap, timeline
+from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
 
 REPLAY_URL = "http://replay{cluster_id}.valve.net/1422450/{match_id}_{salt}.dem.bz2"
 REPLAY_SERVER = "http://localhost:3100"
@@ -191,11 +191,37 @@ def _keep_last_updates(events: list[RawEvent]) -> list[RawEvent]:
     return kept
 
 
+def fight_state(tracker: Tracker, t_s: int) -> dict[str, Any]:
+    """What a fight looks like at t_s, to measure new inputs on. Not features: an input that
+    earns its place moves to features()."""
+    out: dict[str, Any] = {"t_s": t_s}
+    boss = tracker.mid_bosses[-1].info() if tracker.mid_bosses else None
+    secured = [r for r in tracker.rifts if r.secured_s is not None]
+    urn = tracker.urns[-1] if tracker.urns and tracker.urns[-1].returned_s is None else None
+    for side, team in enumerate((TEAM0, TEAM1)):
+        controllers = {
+            i: e for i, e in tracker.entities.items() if tracker.entity_types[i] == "player_controller" and e.get("team") == team
+        }
+        pawns = [i for i, e in tracker.entities.items() if tracker.entity_types[i] == "player_pawn" and e.get("team") == team]
+        owners = [controllers.get(tracker.controller_of(i, controllers), {}) for i in pawns]
+        rejuv = boss is not None and boss["claimed_by"] == side and boss["window_end_s"] is not None and t_s < boss["window_end_s"]
+        out[f"net_worths_{side}"] = [o.get("net_worth") for o in owners]
+        out[f"alive_{side}"] = [i not in tracker.dead for i in pawns]
+        out[f"healths_{side}"] = [tracker.entities[i].get("health") for i in pawns]
+        out[f"max_healths_{side}"] = [tracker.entities[i].get("max_health") for i in pawns]
+        out[f"rejuv_active_{side}"] = rejuv
+        out[f"rejuv_revives_used_{side}"] = boss["revives_used"] if rejuv else 0
+        out[f"last_rift_s_{side}"] = max((r.secured_s for r in secured if r.secured_by == team), default=None)
+        out[f"has_urn_{side}"] = urn is not None and urn.team == team
+    return out
+
+
 @dataclass
 class ReplayStates:
-    """Features of every second of a replay, and how the replay ended."""
+    """Features and fight state of every second of a replay, and how the replay ended."""
 
     seconds: dict[int, dict[str, Any]] = field(default_factory=dict)
+    fights: dict[int, dict[str, Any]] = field(default_factory=dict)
     gaps: list[tuple[int, int]] = field(default_factory=list)
     winner: int | None = None
     error: str | None = None
@@ -204,9 +230,11 @@ class ReplayStates:
 def replay_states(events: Iterable[RawEvent]) -> ReplayStates:
     """Run replay events through the live timeline and the shared feature function."""
     out = ReplayStates()
-    for item in timeline(last_update_per_second(replay_clock(events))):
+    tracker = Tracker()
+    for item in timeline(last_update_per_second(replay_clock(events)), tracker):
         if isinstance(item, GameState):
             out.seconds[item.t_s] = features(item)
+            out.fights[item.t_s] = fight_state(tracker, item.t_s)
         elif isinstance(item, Gap):
             out.gaps.append((item.from_s, item.to_s))
         elif isinstance(item, End):

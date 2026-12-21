@@ -11,12 +11,12 @@ from pathlib import Path
 import duckdb
 import zstandard
 
-from deadlock_winprob.build_replay_data import drop_reason, job_order, match_rows, parity, remove
+from deadlock_winprob.build_replay_data import drop_reason, job_order, match_rows, parity, remove, write_fights
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import timeline
 from deadlock_winprob.replays import ReplayStates, decompress, last_update_per_second, read_salts, replay_clock, replay_states, replay_url
-from live_fixtures import building, buildings, controller, hero_killed, pawn, stream
+from live_fixtures import MID_BOSS_TEAM, building, buildings, controller, event, hero_killed, pawn, stream, tick_of
 
 GAME_START_S = 82.0  # game_start_time of the fixture's game rules
 
@@ -193,6 +193,33 @@ def test_oldest_matches_come_first_with_validation_matches_mixed_in_early():
     assert sorted(order) == list(range(20))
     assert order[:6] == [0, 1, 15, 2, 3, 17]
     assert order[6:] == [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19]
+
+
+# Fight state: what new inputs are measured on.
+
+
+def test_fight_state_holds_only_what_is_known_at_each_second():
+    changes = a_fight()
+    changes[12.5] = [event("boss_killed", tick=tick_of(12.5), objective_team=MID_BOSS_TEAM, objective_id=28, killer=101)]
+    changes[14.5] = [event("rejuv_status", tick=tick_of(14.5), user_team=2, status=4)]
+    changes[20.5] = [event("team_msg", tick=tick_of(20.5), team_event=3, team=3, killfeed_gold=1500)]
+
+    fights = replay_states(as_replay(stream(changes, until=250.0))).fights
+
+    assert [sum(fights[t]["alive_1"]) for t in (9, 11, 24, 26)] == [6, 5, 5, 6]
+    assert [fights[t]["rejuv_active_0"] for t in (12, 14, 193, 194)] == [False, True, True, False]
+    assert not any(f["rejuv_active_1"] for f in fights.values())
+    assert [fights[t]["last_rift_s_1"] for t in (19, 20, 100)] == [None, 20, 20]
+    assert fights[9]["net_worths_0"][0] == 1000 + 7 * 39
+
+
+def test_fight_state_is_written_one_row_per_second(tmp_path: Path):
+    states = replay_states(as_replay(stream(a_fight(), until=20.0)))
+    write_fights(duckdb.connect(), states, tmp_path / "1.parquet")
+
+    rows = duckdb.sql(f"SELECT t_s, alive_1, net_worths_0 FROM read_parquet('{tmp_path / '1.parquet'}')").fetchall()
+
+    assert rows == [(t, f["alive_1"], f["net_worths_0"]) for t, f in sorted(states.fights.items())]
 
 
 STOPPED_RUN = """

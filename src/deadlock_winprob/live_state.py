@@ -305,7 +305,7 @@ class Tracker:
         self.mid_boss_claims[team] += 1
         self.last_claim_s[team] = max(boss.killed_s, self.last_claim_s.get(team, boss.killed_s))
 
-    def _controller_of(self, pawn: int, controllers: dict[int, dict[str, Any]]) -> int | None:
+    def controller_of(self, pawn: int, controllers: dict[int, dict[str, Any]]) -> int | None:
         """The controller of a pawn: the pawn's controller field, else the only controller with its hero.
 
         The pawn's controller field is the reliable link; a controller's pawn field can point
@@ -340,7 +340,7 @@ class Tracker:
         died_s = {}  # controller index -> second of its hero's current death
         for i in pawns:
             if i in self.dead and i in self.died_s:
-                controller = self._controller_of(i, controllers)
+                controller = self.controller_of(i, controllers)
                 if controller is not None:
                     died_s[controller] = self.died_s[i]
         return TeamState(

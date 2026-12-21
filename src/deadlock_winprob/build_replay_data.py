@@ -5,8 +5,9 @@ Usage:
 
 Needs the live-events server built with server/live-events.patch, with data/replay/files mounted
 as /replays (see the README). Matches are taken oldest first, since Valve deletes replays after
-about 30 days. Each match is written to data/replay/rows/<match_id>.parquet, or logged in
-data/replay/matches.jsonl when it is dropped, so a stopped run picks up where it left off.
+about 30 days. Each match is written to data/replay/rows/<match_id>.parquet, with its fight state
+in data/replay/fights/, or logged in data/replay/matches.jsonl when it is dropped, so a stopped run
+picks up where it left off. The replay salts come from data/replay/salts.parquet when it is there, else from the dump.
 Replay files are deleted once read.
 """
 
@@ -14,6 +15,7 @@ import argparse
 import json
 import os
 import shutil
+import tempfile
 import threading
 import time
 import urllib.error
@@ -46,6 +48,14 @@ PARITY_FIELDS = (
     "barrack_bosses_0", "barrack_bosses_1", "shrines_0", "shrines_1", "patrons_0", "patrons_1",
     "mid_boss_claims_0", "mid_boss_claims_1", "mid_boss_kills_0", "mid_boss_kills_1",
 )  # fmt: skip
+FIGHT_COLUMNS = {"t_s": "INTEGER"} | {
+    f"{name}_{side}": kind
+    for name, kind in (
+        ("net_worths", "INTEGER[]"), ("alive", "BOOLEAN[]"), ("healths", "INTEGER[]"), ("max_healths", "INTEGER[]"),
+        ("rejuv_active", "BOOLEAN"), ("rejuv_revives_used", "INTEGER"), ("last_rift_s", "INTEGER"), ("has_urn", "BOOLEAN"),
+    )
+    for side in (0, 1)
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -104,6 +114,19 @@ def match_rows(states: ReplayStates, dump_rows: list[dict[str, Any]]) -> list[di
     return [{**base, **features} for t_s, features in sorted(states.seconds.items()) if t_s >= 0]
 
 
+def write_fights(con: duckdb.DuckDBPyConnection, states: ReplayStates, path: Path) -> None:
+    """One row of fight state per second from 0 on."""
+    rows = [fight for t_s, fight in sorted(states.fights.items()) if t_s >= 0]
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+        f.writelines(json.dumps(row) + "\n" for row in rows)
+    columns = ", ".join(f"'{name}': '{kind}'" for name, kind in FIGHT_COLUMNS.items())
+    con.execute(
+        f"""COPY (SELECT * FROM read_json('{f.name}', format = 'newline_delimited', columns = {{{columns}}}) ORDER BY t_s)
+            TO '{path}' (FORMAT parquet, COMPRESSION zstd)"""
+    )
+    Path(f.name).unlink()
+
+
 def drop_reason(states: ReplayStates, team0_won: int) -> str | None:
     """Why a replay's rows cannot be used, or None."""
     if states.error is not None:
@@ -154,6 +177,7 @@ def build_match(job: Job) -> dict[str, Any]:
     rows = match_rows(states, job.dump_rows)
     out = job.data_dir / "replay" / "rows" / f"{job.match_id}.parquet"
     tmp = out.with_suffix(".tmp")
+    write_fights(duckdb.connect(), states, job.data_dir / "replay" / "fights" / f"{job.match_id}.parquet")
     write_parquet(duckdb.connect(), rows, tmp)
     tmp.rename(out)
     return {**record, "rows": len(rows)}
@@ -192,7 +216,7 @@ def done_matches(data_dir: Path) -> set[int]:
 def main() -> None:
     args = parse_args()
     data_dir: Path = args.data_dir
-    for sub in ("rows", "files"):
+    for sub in ("rows", "fights", "files"):
         (data_dir / "replay" / sub).mkdir(parents=True, exist_ok=True)
     for stale in (data_dir / "replay" / "files").iterdir():  # left by a run that was stopped
         remove(stale)
@@ -209,7 +233,9 @@ def main() -> None:
             rows_by_match.setdefault(row["match_id"], []).append(row)
             split_ids.setdefault(split, set()).add(row["match_id"])
     done = done_matches(data_dir)
-    salts = read_salts(con, salt_urls(dump.fetch_json(dump.MANIFEST_URL)), rows_by_match)
+    salts_file = data_dir / "replay" / "salts.parquet"
+    urls = [str(salts_file)] if salts_file.exists() else salt_urls(dump.fetch_json(dump.MANIFEST_URL))
+    salts = read_salts(con, urls, rows_by_match)
     train_starts = {m: rows[0]["start_time"] for m, rows in rows_by_match.items() if m in split_ids.get("train", set())}
     _, validation = split_matches(train_starts, VALIDATION_FRACTION) if train_starts else (set(), set())
     starts = {m: rows[0]["start_time"] for m, rows in rows_by_match.items() if m in salts and m not in done}
