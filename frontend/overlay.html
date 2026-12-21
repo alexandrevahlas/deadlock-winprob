@@ -31,6 +31,7 @@ function image(file, className) {
     const img = element("img", className);
     img.src = "/assets/" + encodeURIComponent(file);
     img.alt = "";
+    img.onerror = () => { img.style.visibility = "hidden"; };  // no broken-image box on air; its place stays
     return img;
 }
 
@@ -172,7 +173,7 @@ function render() {
 }
 
 function connect() {
-    const socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/overlay");
+    const socket = new WebSocket("ws://" + location.host + "/overlay");
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
         if (message.type === "settings") settings = message;

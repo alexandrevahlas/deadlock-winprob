@@ -71,10 +71,10 @@ def test_a_long_header_shrinks_until_it_really_fits():
 
 def test_a_flat_recap_shows_the_percent_without_the_change():
     flat = play({**swing(before=0.90, after=0.79), "trigger": "Rejuv push", "flat": True})
-    moved = play({**swing(before=0.52, after=0.57), "trigger": "Rejuv push", "flat": False})
+    moved = play({**swing(before=0.52, after=0.58), "trigger": "Rejuv push", "flat": False})
 
     assert flat["card"] and flat["pct"] == ["79%", "21%"] and flat["change"] == []
-    assert moved["change"] == ["52% → 57%48% → 43%"]
+    assert moved["change"] == ["52% → 58%48% → 42%"]
 
 
 @pytest.mark.parametrize(
@@ -83,6 +83,12 @@ def test_a_flat_recap_shows_the_percent_without_the_change():
 )
 def test_one_logo_keeps_a_place_on_both_sides_and_none_keeps_no_place(logos, places):
     assert play(swing(before=0.4, after=0.6), team_logos=logos)["logo_files"] == places
+
+
+def test_an_image_whose_file_is_missing_leaves_an_empty_place():
+    shown = play(swing(before=0.4, after=0.6), team_logos=["a.png", "missing.png"], icons={"Team Fight": "missing.svg"})
+
+    assert shown["hidden"] == ["/assets/missing.png", "/assets/missing.svg"]
 
 
 def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():

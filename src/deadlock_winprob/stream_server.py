@@ -118,25 +118,28 @@ class StreamServer:
     def teams_message(self, error: str = "") -> dict[str, Any]:
         return {"type": "teams", "teams": self.teams, "error": error}
 
-    def change_teams(self, teams: dict[str, str]) -> None:
-        self.teams = teams
-        if self.teams_file:
-            save_teams(teams, self.teams_file)
-        broadcast(self.panels, encode(self.teams_message()))
-
-    def add_team(self, value: dict[str, Any]) -> None:
-        """Register a team, or give a registered one a new logo. Without a file it keeps the logo it has."""
-        name = clean_name(value.get("name", ""))
+    def change_teams(self, change: Callable[[], dict[str, str]]) -> None:
+        """Save the changed list and send it to the panels, or the old one with the reason it failed."""
+        error = ""
         try:
-            if not name:
-                raise ValueError("a team needs a name")
-            logo = save_logo(str(value["file"]), str(value.get("data", "")), self.assets) if value.get("file") else self.teams.get(name, "")
-        except (ValueError, OSError) as error:
-            broadcast(self.panels, encode(self.teams_message(str(error))))
-            return
-        self.change_teams({**self.teams, name: logo})
-        if name in self.settings.team_names:
-            self.set_names(self.settings.team_names)
+            teams = change()
+            if self.teams_file:
+                save_teams(teams, self.teams_file)
+            self.teams = teams
+        except (ValueError, OSError) as failure:
+            error = str(failure)
+        broadcast(self.panels, encode(self.teams_message(error)))
+
+    def with_team(self, name: str, value: dict[str, Any]) -> dict[str, str]:
+        """The list with this team registered. Without a file it keeps the logo it has, in the list or on stream."""
+        if not name:
+            raise ValueError("a team needs a name")
+        if value.get("file"):
+            logo = save_logo(str(value["file"]), str(value.get("data", "")), self.assets)
+        else:
+            on_stream = dict(zip(self.settings.team_names, self.settings.team_logos))
+            logo = self.teams.get(name, on_stream.get(name, ""))
+        return {**self.teams, name: logo}
 
     def set_names(self, names: list[str]) -> None:
         """Both team names, each with its registered logo. A new name that is not registered has none:
@@ -181,9 +184,12 @@ class StreamServer:
             names[value["side"]] = value["name"]
             self.set_names(names)
         elif cmd == "add_team" and isinstance(value, dict):
-            self.add_team(value)
+            name = clean_name(value.get("name"))
+            self.change_teams(lambda: self.with_team(name, value))
+            if name in self.settings.team_names:
+                self.set_names(self.settings.team_names)
         elif cmd == "remove_team" and value in self.teams:
-            self.change_teams({name: logo for name, logo in self.teams.items() if name != value})
+            self.change_teams(lambda: {name: logo for name, logo in self.teams.items() if name != value})
         elif cmd == "overlay_rejuv":
             self.settings.overlay_rejuv = bool(value)
             self.send_settings()
@@ -249,9 +255,10 @@ class StreamServer:
 
 
 def allowed_origins(port: int) -> list[str | None]:
-    """Who may open a WebSocket: our own pages (an OBS browser source is one, with the same address),
-    served or opened as files, and programs, which send no Origin. Any other website open in the browser could otherwise send panel commands and save files."""
-    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}", "file://", None]
+    """Who may open a WebSocket: our own pages (an OBS browser source is one, with the same address)
+    and programs, which send no Origin. Any other website open in the browser could otherwise send
+    panel commands and save files."""
+    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}", None]
 
 
 def static_page(connection: ServerConnection, request: Request) -> Response | None:
@@ -308,7 +315,7 @@ async def serve_match(
     notes: Path | None = None,
     ratings: Ratings | None = None,
 ) -> None:
-    server = StreamServer(settings, notes, teams_file=TEAMS_FILE)
+    server = StreamServer(settings, notes, teams_file=TEAMS_FILE, assets=ASSETS)
     loop = asyncio.get_running_loop()
     async with serve(
         server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES

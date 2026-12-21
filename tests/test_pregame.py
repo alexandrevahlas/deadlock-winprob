@@ -429,3 +429,4 @@ def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not()
     assert (is_flat(*moved, 10), pregame_outweighs(0, *moved, 10)) == (False, False)
     assert (is_flat(*cancelled, 10), pregame_outweighs(0, *cancelled, 10)) == (False, True)
     assert (is_flat(*flat, 10), pregame_outweighs(0, *flat, 10)) == (True, False)
+    assert is_flat(*rows((0.52, 0.57), (0.52, 0.57)), 10) is False  # exactly 5 points, whatever the float noise

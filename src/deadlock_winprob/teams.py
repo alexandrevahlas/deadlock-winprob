@@ -14,16 +14,27 @@ MAX_NAME = 24
 
 
 def clean_name(name: object) -> str:
-    return str(name).strip()[:MAX_NAME]
+    return str(name or "").strip()[:MAX_NAME].strip()
 
 
 def load_teams(path: Path) -> dict[str, str]:
-    return json.loads(path.read_text()) if path.is_file() else {}
+    """The registered teams. A damaged file is set aside: it must not stop the stream from starting."""
+    if not path.is_file():
+        return {}
+    try:
+        return {str(name): str(logo) for name, logo in json.loads(path.read_text()).items()}
+    except (ValueError, AttributeError):
+        aside = path.with_suffix(".damaged.json")
+        path.replace(aside)
+        print(f"warning: the team list could not be read; it is now {aside} and the list starts empty")
+        return {}
 
 
 def save_teams(teams: dict[str, str], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(teams, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    new = path.with_suffix(".new.json")  # then renamed, so a failed write leaves the old list whole
+    new.write_text(json.dumps(teams, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    new.replace(path)
 
 
 def save_logo(file_name: str, data: str, folder: Path) -> str:

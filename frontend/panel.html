@@ -273,6 +273,7 @@ function fillLogo(slot, file) {
     const img = document.createElement("img");
     if (file) img.src = "/assets/" + encodeURIComponent(file);
     img.alt = "";
+    img.onerror = () => slot.replaceChildren();
     slot.replaceChildren(...(file ? [img] : []));
 }
 
@@ -315,11 +316,13 @@ function renderTeams() {
 }
 
 const MAX_LOGO_BYTES = 2000000;  // the server refuses a larger one too
+let adding = null;  // the team this panel sent, until the server answers
 
 async function addTeam() {
     const name = document.getElementById("team-name"), logo = document.getElementById("team-logo");
     const status = document.getElementById("team-status"), file = logo.files[0];
-    if (!name.value.trim()) status.textContent = "a team needs a name";
+    adding = name.value.trim();
+    if (!adding) status.textContent = "a team needs a name";
     else if (file && file.size > MAX_LOGO_BYTES) status.textContent = "a logo must be a file of up to 2 MB";
     else if (!file) send("add_team", {name: name.value});
     else {
@@ -330,11 +333,13 @@ async function addTeam() {
 }
 
 function teamsChanged(message) {
+    // Every panel gets this message; only the one that sent the team shows the error or clears its form.
     teams = message.teams;
-    document.getElementById("team-status").textContent = message.error;
-    const name = document.getElementById("team-name");
-    if (!message.error && registeredTeams().includes(name.value.trim())) name.value = document.getElementById("team-logo").value = "";
     renderTeams();
+    if (!adding || !(message.error || registeredTeams().includes(adding))) return;
+    adding = null;
+    document.getElementById("team-status").textContent = message.error;
+    if (!message.error) document.getElementById("team-name").value = document.getElementById("team-logo").value = "";
 }
 
 function renderSettings() {
@@ -369,7 +374,7 @@ document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
 
 function connect() {
-    socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/panel");
+    socket = new WebSocket("ws://" + location.host + "/panel");
     socket.onopen = () => {
         connection("connected", "on");
         ticks = []; swings = []; events = []; pending = new Set();

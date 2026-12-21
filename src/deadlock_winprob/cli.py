@@ -73,7 +73,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def cmd_fetch_icons(args: argparse.Namespace) -> int:
     try:
         new = fetch_icons(fetch, ASSETS)
-    except urllib.error.URLError as error:
+    except OSError as error:  # URLError is one, and so are a timeout and a dropped connection
         print(f"error: could not fetch the icons: {getattr(error, 'reason', error)}", file=sys.stderr)
         return 1
     print(f"saved in {ASSETS}: {', '.join(new)}" if new else "every icon is already there")
