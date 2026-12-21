@@ -60,6 +60,7 @@ def main() -> None:
 
     raw_dir = args.data_dir / "raw"
     big_days = dump.big_patch_days()
+    updates = dump.game_updates(big_days)
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     dump.load_extensions(con)
@@ -71,9 +72,9 @@ def main() -> None:
         files = [str(raw_dir / f"{view}_{p}.parquet") for p in partitions]
         con.execute(f"CREATE VIEW {view} AS SELECT {utc} FROM read_parquet({files})")
     selection = select_matches(con, "filters", min_badge=args.min_badge, patch_start=max(big_days))
-    ranked = keep_after(training_rows(con, selection.main, big_days), newest_seen)
+    ranked = keep_after(training_rows(con, selection.main, big_days, updates), newest_seen)
     dlns = dlns_ids(args.docs_dir / "dlns-match-ids.csv")
-    lobby = keep_after(training_rows(con, selection.private_lobby & dlns, big_days), newest_seen)
+    lobby = keep_after(training_rows(con, selection.private_lobby & dlns, big_days, updates), newest_seen)
     if not ranked:
         print("No ranked match newer than the test set passed the filters.")
         return
