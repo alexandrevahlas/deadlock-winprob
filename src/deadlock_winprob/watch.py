@@ -70,7 +70,12 @@ def ensure_container(run: Run = run_command) -> None:
 def spectates_last_hour(now: float, log: Path = SPECTATE_LOG) -> list[float]:
     if not log.exists():
         return []
-    times = [json.loads(line)["time"] for line in log.read_text().splitlines() if line.strip()]
+    times = []
+    for line in log.read_text().splitlines():
+        try:
+            times.append(json.loads(line)["time"])
+        except ValueError:
+            continue  # cut off by a crash
     return [t for t in times if now - t < 3600]
 
 
@@ -102,8 +107,9 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
 
 def log_spectate(match_id: int, now: float, log: Path) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
+    cut = log.exists() and not log.read_bytes().endswith(b"\n")  # a crash left half a line
     with log.open("a") as f:
-        f.write(json.dumps({"match_id": match_id, "time": now}) + "\n")
+        f.write(("\n" if cut else "") + json.dumps({"match_id": match_id, "time": now}) + "\n")
 
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:

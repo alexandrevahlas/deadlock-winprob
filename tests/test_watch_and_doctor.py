@@ -89,6 +89,17 @@ def test_a_match_that_cannot_be_spectated_says_it_may_be_over_or_private(tmp_pat
         spectate_logged(7, now=0.0, log=tmp_path / "s.jsonl", get_url=gone)
 
 
+def test_a_spectate_log_cut_by_a_crash_keeps_counting(tmp_path):
+    log = tmp_path / "spectates.jsonl"
+    spectate_logged(1, now=1000.0, log=log, get_url=lambda m: "https://broadcast")
+    with log.open("a") as f:
+        f.write('{"match_id": 2, "ti')
+
+    assert spectates_left(1500.0, log) == 5
+    spectate_logged(3, now=1500.0, log=log, get_url=lambda m: "https://broadcast")
+    assert spectates_left(1500.0, log) == 4
+
+
 # The pre-game ratings of `watch --pregame`
 
 
@@ -164,6 +175,15 @@ def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_u
 # 6. Doctor
 
 
+def test_missing_hero_names_are_a_note_and_not_a_failure(ready, tmp_path):
+    docker = run_docker(done(stdout="true\n"), done(stdout=ready["label"]))
+    checks = results(ready, docker, heroes=tmp_path / "missing-heroes.json")
+
+    assert all(c.ok for c in checks.values())
+    assert "winprob find --top" in checks["heroes"].message
+    assert checks["heroes"].line().startswith("NOTE")
+
+
 @pytest.fixture
 def ready(tmp_path):
     patch = tmp_path / "live-events.patch"
@@ -198,7 +218,6 @@ def test_doctor_is_all_ok_when_everything_is_ready(ready):
         ("old image", "image", "another patch"),
         ("no label", "image", "rebuild with --label"),
         ("no model", "model", "train_model"),
-        ("no heroes", "heroes", "winprob find --top"),
         ("quota used", "spectate", "0 of 6"),
         ("disk full", "disk", "free some space"),
     ],
@@ -215,8 +234,6 @@ def test_doctor_reports_each_failure_with_what_to_do(ready, tmp_path, case, name
         image = done(stdout="<no value>")
     elif case == "no model":
         changes["model"] = tmp_path / "missing.json"
-    elif case == "no heroes":
-        changes["heroes"] = tmp_path / "missing-heroes.json"
     elif case == "quota used":
         ready["spectate_log"].write_text("".join(json.dumps({"match_id": 1, "time": 9_000.0 + i}) + "\n" for i in range(6)))
     elif case == "disk full":

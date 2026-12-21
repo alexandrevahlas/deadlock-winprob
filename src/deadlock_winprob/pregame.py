@@ -273,6 +273,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "fetch":
         print(f"{fetch_history(args.history)} games saved to {args.history}")
+    elif not args.history.exists():
+        raise SystemExit(f"error: no history at {args.history}: run `uv run python -m deadlock_winprob.pregame fetch` first")
     else:
         games = read_history(args.history)
         save_ratings(build_ratings(games), args.ratings)

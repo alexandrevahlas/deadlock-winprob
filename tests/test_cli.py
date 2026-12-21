@@ -1,5 +1,7 @@
-"""winprob find and watch print one clear line when a player cannot be looked up."""
+"""The commands print one clear line when something is missing or cannot be looked up."""
 
+import subprocess
+import sys
 import urllib.error
 
 import pytest
@@ -28,3 +30,22 @@ def test_a_failed_player_lookup_is_one_error_line_not_a_traceback(monkeypatch, c
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("error: ") and len(err.strip().splitlines()) == 1
+
+
+def test_a_session_report_without_a_recording_is_one_error_line(monkeypatch, capsys, tmp_path):
+    def refuse(*args):
+        raise AssertionError("nothing to fetch without a recording")
+
+    monkeypatch.setattr(cli, "official", refuse)
+    recording = tmp_path / "5.jsonl.gz"
+
+    assert cli.cmd_session_report(cli.parse_args(["session-report", "5", "--recording", str(recording)])) == 1
+    assert capsys.readouterr().err == f"error: no recording at {recording}\n"
+
+
+def test_ratings_before_the_history_is_fetched_say_what_to_run(tmp_path):
+    command = [sys.executable, "-m", "deadlock_winprob.pregame", "ratings", "--history", str(tmp_path / "none.json")]
+    result = subprocess.run([*command, "--ratings", str(tmp_path / "ratings.json")], capture_output=True, text=True)
+
+    assert result.returncode == 1
+    assert "deadlock_winprob.pregame fetch" in result.stderr and "Traceback" not in result.stderr

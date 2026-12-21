@@ -98,6 +98,9 @@ def cmd_fetch_icons(args: argparse.Namespace) -> int:
 
 def cmd_session_report(args: argparse.Namespace) -> int:
     recording = args.recording or RECORDINGS / f"{args.match_id}.jsonl.gz"
+    if not recording.is_file():
+        print(f"error: no recording at {recording}", file=sys.stderr)
+        return 1
     info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
     text = report(args.match_id, recording, RECORDINGS / f"{args.match_id}.notes.jsonl", load(args.model), load_config(), info)
     out = args.out or Path("planning/reviews") / f"session-{args.match_id}.md"
