@@ -62,7 +62,7 @@ def main() -> None:
     big_days = dump.big_patch_days()
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
-    con.execute("INSTALL httpfs; LOAD httpfs;")
+    dump.load_extensions(con)
     for partition in partitions:
         print(f"partition {partition}", flush=True)
         dump.cache_partition(con, manifest, partition, raw_dir)

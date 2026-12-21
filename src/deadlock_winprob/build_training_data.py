@@ -212,7 +212,7 @@ def main() -> None:
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     con.execute(f"SET temp_directory = '{raw_dir / 'tmp'}'")
-    con.execute("INSTALL httpfs; LOAD httpfs;")
+    dump.load_extensions(con)
     for i, partition in enumerate(partitions, 1):
         print(f"partition {partition} ({i}/{len(partitions)})", flush=True)
         dump.cache_partition(con, manifest, partition, raw_dir)

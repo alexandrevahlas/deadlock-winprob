@@ -1,6 +1,6 @@
 # deadlock-winprob
 
-A live win probability engine for Deadlock esports broadcasts. A model trained on match data from the deadlock-api Parquet dumps estimates, at any moment of a match, the probability that each team wins. It is evaluated on calibration as well as accuracy, so that a displayed 70% means the team wins about 70% of the time. During a broadcast the same feature code that was used for training reads the live event stream from the deadlock-api live-events server and updates the estimate as the match unfolds.
+A live win probability engine for Deadlock esports broadcasts. A model trained on match data from the deadlock-api dumps estimates, at any moment of a match, the probability that each team wins. It is evaluated on calibration as well as accuracy, so that a displayed 70% means the team wins about 70% of the time. During a broadcast the same feature code that was used for training reads the live event stream from the deadlock-api live-events server and updates the estimate as the match unfolds.
 
 ## Setup
 
@@ -75,6 +75,6 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 
 ## Data sources
 
-- Match data: the [deadlock-api](https://deadlock-api.com) Parquet dumps and patch list.
+- Match data: the [deadlock-api](https://deadlock-api.com) match dumps and patch list.
 - Deadlock Night Shift match ids (docs/dlns-match-ids.csv): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Deadlock Night Shift history for the pre-game ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
