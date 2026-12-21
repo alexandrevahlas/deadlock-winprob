@@ -6,7 +6,7 @@ A calibrated model reads the game state every second from Valve's spectator feed
 
 <img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes, Shrine and Patron, each with both teams' win probability before and after">
 
-The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams; neither ships with the code.
+The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams.
 
 The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
 
@@ -101,7 +101,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's name alone and no icon. Teams that play often can be registered once on the panel, with a logo, and then picked for each side from a dropdown; the list stays in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
+Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons are in `frontend/assets/`; without an image a card shows the team's name alone and no icon. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
 
@@ -174,8 +174,10 @@ The full list is kept with each report.
 - Live feed: [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events), MIT licensed, with the patch in `server/`.
 - Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
+- Objective icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
+- Team logos: each team's own, from its page on [edl.gg](https://edl.gg).
 - Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled fonts keep their own SIL Open Font License.
+MIT, see [LICENSE](LICENSE). The bundled fonts keep their own SIL Open Font License. The license does not cover the Deadlock icons, which belong to Valve, or the team logos, which belong to their teams.

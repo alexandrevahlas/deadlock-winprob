@@ -1,5 +1,6 @@
 """The team list: each team's name and logo file, registered once on the caster panel and then picked
-for a side. Kept as {name: logo file} in data/teams.json, with the logos in frontend/assets/."""
+for a side. Kept as {name: logo file} in data/teams.json, with the logos in frontend/assets/. Until the
+list is changed on the panel it is the one in config/teams.json."""
 
 import base64
 import binascii
@@ -7,7 +8,9 @@ import hashlib
 import json
 from pathlib import Path
 
-TEAMS_FILE = Path(__file__).resolve().parents[2] / "data" / "teams.json"
+ROOT = Path(__file__).resolve().parents[2]
+TEAMS_FILE = ROOT / "data" / "teams.json"
+STARTING_TEAMS = ROOT / "config" / "teams.json"
 IMAGE_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg"}
 MAX_LOGO_BYTES = 2_000_000
 MAX_NAME = 24
@@ -17,17 +20,19 @@ def clean_name(name: object) -> str:
     return str(name or "").strip()[:MAX_NAME].strip()
 
 
-def load_teams(path: Path) -> dict[str, str]:
-    """The registered teams. A damaged file is set aside: it must not stop the stream from starting."""
+def load_teams(path: Path, starting: Path | None = None) -> dict[str, str]:
+    """The registered teams, or the starting ones if no list was saved yet. A damaged file is set
+    aside: it must not stop the stream from starting."""
+    first = json.loads(starting.read_text()) if starting else {}
     if not path.is_file():
-        return {}
+        return first
     try:
         return {str(name): str(logo) for name, logo in json.loads(path.read_text()).items()}
     except (ValueError, AttributeError):
         aside = path.with_suffix(".damaged.json")
         path.replace(aside)
-        print(f"warning: the team list could not be read; it is now {aside} and the list starts empty")
-        return {}
+        print(f"warning: the team list could not be read; it is now {aside} and the list starts over")
+        return first
 
 
 def save_teams(teams: dict[str, str], path: Path) -> None:
