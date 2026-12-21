@@ -6,6 +6,7 @@ import json
 import shutil
 import socket
 import subprocess
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,10 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from websockets.exceptions import InvalidStatus
 
-from deadlock_winprob import stream_server
+from deadlock_winprob import cli, stream_server
 from deadlock_winprob.cards import HEADERS, icon_name
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
+from deadlock_winprob.icons import ICONS, fetch_icons
 from deadlock_winprob.stream_server import StreamServer, allowed_origins, asset
 from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, STARTING_TEAMS, load_teams
 
@@ -295,6 +297,37 @@ def test_another_panels_change_leaves_this_panels_form_and_error():
 
 
 # Icons
+
+
+def test_fetching_icons_saves_the_missing_ones_and_keeps_those_already_there(tmp_path):
+    (tmp_path / "walker.svg").write_bytes(b"mine")
+    asked = []
+
+    def get(url: str) -> bytes:
+        asked.append(url)
+        return b"valve"
+
+    assert set(fetch_icons(get, tmp_path)) == set(ICONS) - {"walker.svg"}
+    assert (tmp_path / "walker.svg").read_bytes() == b"mine" and (tmp_path / "rift.svg").read_bytes() == b"valve"
+    assert len(asked) == len(ICONS) - 1 and all(url.startswith("https://") for url in asked)
+    assert fetch_icons(get, tmp_path) == []
+
+
+@pytest.mark.parametrize("failure", [TimeoutError("timed out"), ConnectionResetError("reset"), IncompleteRead(b"half")])
+def test_a_failed_icon_fetch_is_one_error_line(monkeypatch, capsys, tmp_path, failure):
+    def fail(url: str) -> bytes:
+        raise failure
+
+    monkeypatch.setattr(cli, "fetch", fail)
+    monkeypatch.setattr(cli, "ASSETS", tmp_path)
+
+    assert cli.cmd_fetch_icons(cli.parse_args(["fetch-icons"])) == 1
+    assert capsys.readouterr().err == f"error: could not fetch the icons: {failure}\n"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_every_fetched_icon_is_named_in_the_stream_settings():
+    assert set(ICONS) <= set(load_stream_settings().icons.values())
 
 
 def test_the_shipped_icons_are_set_for_headers_that_cards_use():

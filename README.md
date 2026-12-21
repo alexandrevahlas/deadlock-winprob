@@ -23,7 +23,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | 32 of the 33 causes the match data can confirm match it; 1 to 6 cards per 10 minutes |
+| Swing cards (8 recorded matches) | 43 of the 44 causes the match data can confirm match it; 1 to 8 cards per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
@@ -92,6 +92,7 @@ uv run winprob doctor                       # Docker, image, model, hero names, 
 uv run winprob find --top                   # the live matches with the highest match score
 uv run winprob find --player <name>         # Steam id, profile URL, vanity name or a name in streamers.toml
 uv run winprob watch <match_id>             # add --pregame for Night Shift games
+uv run winprob fetch-icons                  # optional: download missing card icons (they already ship)
 uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
 ```
 
