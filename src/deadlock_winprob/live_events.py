@@ -28,6 +28,7 @@ SUBSCRIBED_ENTITIES = (
 )
 RECONNECT_WAIT_S = 5.0
 MAX_RECONNECTS = 20
+STEADY_S = 60.0  # a connection that delivered events for this long gives the reconnects back
 # A broadcast that has not produced an event after this many attempts is given up on.
 MAX_START_ATTEMPTS = 3
 START_RETRY_WAIT_S = 60.0
@@ -84,7 +85,8 @@ def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> st
 
 def live_events(url: str, max_reconnects: int = MAX_RECONNECTS) -> Iterator[RawEvent]:
     """Events from the server until `end`. A dropped connection is retried; the server then resends
-    a full snapshot, and the state tracker reports the missing ticks as a gap."""
+    a full snapshot, and the state tracker reports the missing ticks as a gap. The limit is on
+    reconnects in a row: short drops over a long match do not add up."""
     attempts = 0
     streamed = False
     while True:
@@ -95,6 +97,10 @@ def live_events(url: str, max_reconnects: int = MAX_RECONNECTS) -> Iterator[RawE
                 first_event_at = None
                 for event in parse_sse(lines):
                     streamed = True
+                    now = time.monotonic()
+                    first_event_at = now if first_event_at is None else first_event_at
+                    if now - first_event_at >= STEADY_S:
+                        attempts = 1
                     yield event
                     if event.name == "end":
                         return
