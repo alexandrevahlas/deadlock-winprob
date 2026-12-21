@@ -8,8 +8,8 @@ caster panel are saved here as team-*, which git ignores.
 
 These files are not covered by the repo's license:
 
-- walker.svg, guardian.svg, mid_boss.png, rejuvenator.svg and rift.svg belong to Valve. Copied from
-  the deadlock-api assets.
+- walker.svg, guardian.svg, mid_boss.png, rejuvenator.svg, rift.svg, team_fight.svg and
+  souls.svg belong to Valve. Copied from the deadlock-api assets.
 - hidden_king.png and archmother.png belong to Valve. Copied from the Deadlock wiki.
 - buff_enjoyers.png, cloud9.webp and leviathan.webp belong to their teams. Copied from edl.gg and
   scaled down to 512 pixels.
