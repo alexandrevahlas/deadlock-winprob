@@ -1,5 +1,7 @@
 import bz2
+import io
 import json
+import urllib.request
 from pathlib import Path
 
 import duckdb
@@ -9,23 +11,8 @@ import zstandard
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import timeline
-from deadlock_winprob.replays import decompress, read_salts, replay_clock, replay_states, replay_url, salt_urls
-from live_fixtures import building, buildings, controller, hero_killed, pawn, stream
-
-GAME_START_S = 82.0  # game_start_time of the fixture's game rules
-
-
-def as_replay(events: list[RawEvent]) -> list[RawEvent]:
-    """The same stream as the server sends it from a replay file: every tick_end early by the
-    game rules' game_start_time."""
-    out = []
-    for event in events:
-        if event.name == "tick_end":
-            data = json.loads(event.data)
-            data["game_time"] -= GAME_START_S
-            event = RawEvent(event.name, json.dumps(data), event.received)
-        out.append(event)
-    return out
+from deadlock_winprob.replays import decompress, download, read_salts, replay_clock, replay_states, replay_url, salt_urls
+from live_fixtures import GAME_START_S, as_replay, building, buildings, controller, hero_killed, pawn, stream
 
 
 def live_seconds(events: list[RawEvent]) -> dict[int, dict]:
@@ -125,3 +112,30 @@ def test_zstd_and_bzip2_replays_are_both_written_out(tmp_path: Path):
     assert (tmp_path / "a.dem").read_bytes() == payload
     assert (tmp_path / "b.dem").read_bytes() == payload
     assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("size, parts", [(1000, 8), (1001, 8), (3, 8), (1000, 1)])
+def test_a_download_in_parts_gives_the_whole_file(monkeypatch: pytest.MonkeyPatch, size: int, parts: int):
+    payload = bytes(i % 251 for i in range(size))
+    monkeypatch.setattr(urllib.request, "urlopen", ranged(payload, size))
+
+    assert download("http://x", parts) == payload
+
+
+def test_a_download_shorter_than_announced_is_refused(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(urllib.request, "urlopen", ranged(b"x" * 90, size=100))
+
+    with pytest.raises(OSError, match="90 bytes, expected 100"):
+        download("http://x", 4)
+
+
+def ranged(payload: bytes, size: int):
+    """urlopen for a server that answers ranged requests on a file it says has `size` bytes."""
+
+    def urlopen(request: urllib.request.Request, timeout: float):
+        start, end = map(int, request.get_header("Range").removeprefix("bytes=").split("-"))
+        response = io.BytesIO(payload[start : end + 1])
+        response.headers = {"Content-Range": f"bytes {start}-{end}/{size}"}
+        return response
+
+    return urlopen

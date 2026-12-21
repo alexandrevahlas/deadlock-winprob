@@ -40,12 +40,25 @@ from deadlock_winprob.replays import (
 )
 
 Row = dict[str, Any]
+Pairs = dict[int, list[tuple[Row, Row]]]  # shift in seconds -> (replay row, dump row)
 
 ID_COLUMNS = ("match_id", "start_time", "patch", "game_update", "team0_won", "team0_hero_ids", "team1_hero_ids")
 COUNTS = (
     "heroes_alive", "guardians", "walkers", "barrack_bosses", "shrines", "patrons", "mid_boss_claims", "mid_boss_kills",
 )  # fmt: skip
+TIMES = ("respawn_wait_s", "since_mid_boss_claim_s")
 SHIFTS_S = range(-3, 4)
+
+KNOWN_DIFFERENCES = """## Known differences
+
+- Kills: the dump's per-player kills do not always add up to the other team's deaths, while live kills
+  do, so the kill difference is the input that differs most often.
+- Mid Boss steals: the dump dates every claim at the kill. Live gives the claim to the team that made
+  the kill and moves it when the other team picks up the last Rejuvenator, a few seconds later. Live is
+  right for the second it shows. A training row that falls between the kill and the pickup already knows
+  about the steal, a small look-ahead. The claims differ in the number of rows shown above.
+- Whole seconds: the dump keeps whole seconds, so a death, respawn or building close to a second
+  boundary can land one second apart.""".splitlines()
 
 
 def match_rows(states: ReplayStates, dump_rows: list[Row]) -> list[Row]:
@@ -99,15 +112,15 @@ def read_match(match_id: int, url: str, dump_rows: list[Row], replay_dir: Path, 
 
 
 def dropped_matches(replay_dir: Path) -> dict[int, str]:
-    """Matches that could not be compared, with the reason."""
+    """Matches that could not be compared, with the reason. A match's last line counts."""
     log = replay_dir / "matches.jsonl"
     records = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    return {r["match_id"]: r["dropped"] for r in records if r["dropped"]}
+    latest = {r["match_id"]: r["dropped"] for r in records}
+    return {match_id: reason for match_id, reason in latest.items() if reason}
 
 
-def newest_unread(rows_by_match: dict[int, list[Row]], done: set[int], count: int) -> list[int]:
-    unread = [m for m in rows_by_match if m not in done]
-    return sorted(unread, key=lambda m: (rows_by_match[m][0]["start_time"], m), reverse=True)[:count]
+def newest(rows_by_match: dict[int, list[Row]], count: int) -> list[int]:
+    return sorted(rows_by_match, key=lambda m: (rows_by_match[m][0]["start_time"], m), reverse=True)[:count]
 
 
 def add_matches(dump_rows: list[Row], count: int, replay_dir: Path, server: str) -> None:
@@ -117,11 +130,12 @@ def add_matches(dump_rows: list[Row], count: int, replay_dir: Path, server: str)
     done = {int(p.stem) for p in (replay_dir / "rows").glob("*.parquet")} | set(dropped_matches(replay_dir))
     con = duckdb.connect()
     dump.load_extensions(con)
-    salts = read_salts(con, salt_urls(dump.fetch_manifest()), rows_by_match)
+    unread = [m for m in rows_by_match if m not in done]
+    salts = read_salts(con, salt_urls(dump.fetch_manifest()), unread)
     (replay_dir / "files").mkdir(parents=True, exist_ok=True)
     (replay_dir / "rows").mkdir(parents=True, exist_ok=True)
     with (replay_dir / "matches.jsonl").open("a") as log:
-        for match_id in newest_unread({m: r for m, r in rows_by_match.items() if m in salts}, done, count):
+        for match_id in newest({m: rows_by_match[m] for m in salts}, count):
             try:
                 reason = read_match(match_id, replay_url(match_id, *salts[match_id]), rows_by_match[match_id], replay_dir, server)
             except (OSError, HTTPException) as error:  # a dropped connection: not logged, so the next run tries again
@@ -138,8 +152,9 @@ def read_rows(con: duckdb.DuckDBPyConnection, sql: str) -> list[Row]:
     return [dict(zip(names, values)) for values in result.fetchall()]
 
 
-def paired_rows(con: duckdb.DuckDBPyConnection, replay_rows: str, dump_files: list[Path]) -> dict[int, list[tuple[Row, Row]]]:
-    """For each shift, every dump row with its replay's row that many seconds later."""
+def paired_rows(con: duckdb.DuckDBPyConnection, replay_rows: str, dump_files: list[Path]) -> tuple[Pairs, int]:
+    """For each shift, every dump row with its replay's row that many seconds later. Also the
+    number of dump rows without a replay row at the same second."""
     files = ", ".join(f"'{path}'" for path in dump_files)
     con.execute(f"CREATE OR REPLACE TEMP VIEW replay AS SELECT * FROM read_parquet('{replay_rows}')")
     con.execute(
@@ -151,18 +166,18 @@ def paired_rows(con: duckdb.DuckDBPyConnection, replay_rows: str, dump_files: li
         f"""CREATE OR REPLACE TEMP TABLE shifted AS
             SELECT match_id, t_s + shift AS t_s, shift FROM official, range({SHIFTS_S.start}, {SHIFTS_S.stop}) s(shift)"""
     )
-    pairs: dict[int, list[tuple[Row, Row]]] = {shift: [] for shift in SHIFTS_S}
+    pairs: Pairs = {shift: [] for shift in SHIFTS_S}
     for row in read_rows(con, "SELECT replay.*, shift FROM replay JOIN shifted USING (match_id, t_s) ORDER BY match_id, t_s, shift"):
         shift = row.pop("shift")
         pairs[shift].append((row, official[row["match_id"], row["t_s"] - shift]))
-    return pairs
+    return pairs, len(official) - len(pairs[0])
 
 
 def counts_equal(a: Row, b: Row) -> bool:
     return all(a[f"{name}_{side}"] == b[f"{name}_{side}"] for name in COUNTS for side in (0, 1))
 
 
-def best_shifts(pairs: dict[int, list[tuple[Row, Row]]]) -> dict[int, int]:
+def best_shifts(pairs: Pairs) -> dict[int, int]:
     """For each match, the shift at which the souls differ least: 0 when both clocks agree."""
     gaps: dict[int, dict[int, list[int]]] = {}
     for shift, rows in pairs.items():
@@ -172,20 +187,19 @@ def best_shifts(pairs: dict[int, list[tuple[Row, Row]]]) -> dict[int, int]:
     return {m: min(by_shift, key=lambda s: (float(np.mean(by_shift[s])), abs(s))) for m, by_shift in gaps.items()}
 
 
-def compare(pairs: dict[int, list[tuple[Row, Row]]], model: Model) -> dict[str, Any]:
+def compare(pairs: Pairs, model: Model) -> dict[str, Any]:
     same_second = pairs[0]
     close = {(b["match_id"], b["t_s"]) for shift in (-1, 0, 1) for a, b in pairs[shift] if counts_equal(a, b)}
-    differing = [(a, b) for a, b in same_second if not counts_equal(a, b)]
     replay, official = [a for a, _ in same_second], [b for _, b in same_second]
     with_official_kills = [{**a, "kill_diff": b["kill_diff"]} for a, b in same_second]
     p, p_official, p_kills = (np.array(model.predict_rows(rows)) for rows in (replay, official, with_official_kills))
     return {
         "matches": len({b["match_id"] for b in official}),
         "rows": len(same_second),
-        "equal": len(same_second) - len(differing),
+        "equal": sum(counts_equal(a, b) for a, b in same_second),
         "equal_within_1s": sum((b["match_id"], b["t_s"]) in close for b in official),
-        "differ_by_count": {
-            name: sum(any(a[f"{name}_{s}"] != b[f"{name}_{s}"] for s in (0, 1)) for a, b in differing) for name in COUNTS
+        "differ_by_input": {
+            name: sum(any(a[f"{name}_{s}"] != b[f"{name}_{s}"] for s in (0, 1)) for a, b in same_second) for name in (*COUNTS, *TIMES)
         },
         "souls_gap": np.array([abs(a["net_worth_diff"] - b["net_worth_diff"]) for a, b in same_second]),
         "kills_gap": np.array([abs(a["kill_diff"] - b["kill_diff"]) for a, b in same_second]),
@@ -195,7 +209,7 @@ def compare(pairs: dict[int, list[tuple[Row, Row]]], model: Model) -> dict[str, 
     }
 
 
-def report(result: dict[str, Any], dropped: dict[int, str]) -> str:
+def report(result: dict[str, Any], left_out: int, dropped: dict[int, str]) -> str:
     def spread(name: str, scale: float, digits: int) -> str:
         values = result[name] * scale
         cells = [values.mean(), *np.quantile(values, (0.5, 0.95, 0.99)), values.max()]
@@ -206,11 +220,11 @@ def report(result: dict[str, Any], dropped: dict[int, str]) -> str:
     lines = [
         "# Replay parity",
         "",
-        "Full match replays, read through the live code, against the training rows built from the dump, at",
-        "every training row of the same matches. Regenerate with `uv run python -m deadlock_winprob.replay_parity`.",
+        "Full match replays, read through the live code, against the training rows built from the dump for",
+        "the same matches. Regenerate with `uv run python -m deadlock_winprob.replay_parity`.",
         "",
-        f"- Matches: {result['matches']:,}, with {rows:,} rows compared. The replay's winner agrees with the dump in all of them;",
-        "  a match where it does not is dropped and counted below.",
+        f"- Matches: {result['matches']:,}, with {rows:,} rows compared. Another {left_out} rows have no replay row at their second.",
+        "- The replay's winner agrees with the dump in all of them; a match where it does not is dropped and counted below.",
         f"- All counts equal (heroes alive, buildings, Mid Boss kills and claims): {result['equal']:,} rows ({result['equal'] / rows:.1%}),",
         f"  and {result['equal_within_1s']:,} ({result['equal_within_1s'] / rows:.1%}) within one second, since the dump keeps whole seconds.",
         f"- Clock: the souls fit best at the same second in {np.mean(shifts == 0):.1%} of matches, and within one second in {np.mean(abs(shifts) <= 1):.1%}.",
@@ -222,12 +236,11 @@ def report(result: dict[str, Any], dropped: dict[int, str]) -> str:
         f"| net worth difference, souls | {spread('souls_gap', 1, 0)} |",
         f"| kill difference | {spread('kills_gap', 1, 1)} |",
         "",
-        "The dump's per-player kills do not add up to the other team's deaths, while live kills do, so the",
-        "kill difference is the input that differs most often (see docs/live-parity.md).",
-        "",
-        "| count | rows that differ |",
+        "| input | rows that differ |",
         "|---|---|",
-        *(f"| {name} | {n:,} |" for name, n in result["differ_by_count"].items()),
+        *(f"| {name} | {n:,} |" for name, n in result["differ_by_input"].items()),
+        "",
+        *KNOWN_DIFFERENCES,
         "",
         "| matches not compared | number |",
         "|---|---|",
@@ -252,8 +265,8 @@ def main() -> None:
         add_matches(read_rows(con, f"SELECT * FROM read_parquet([{files}]) ORDER BY match_id, t_s"), args.new, replay_dir, args.server)
     if not list((replay_dir / "rows").glob("*.parquet")):
         raise SystemExit("no replay rows yet: run with --new N")
-    pairs = paired_rows(con, str(replay_dir / "rows" / "*.parquet"), dump_files)
-    args.out.write_text(report(compare(pairs, load(args.model)), dropped_matches(replay_dir)))
+    pairs, left_out = paired_rows(con, str(replay_dir / "rows" / "*.parquet"), dump_files)
+    args.out.write_text(report(compare(pairs, load(args.model)), left_out, dropped_matches(replay_dir)))
     print(args.out.read_text())
 
 

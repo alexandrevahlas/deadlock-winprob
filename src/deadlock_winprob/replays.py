@@ -11,10 +11,10 @@ one GameState per second.
 import bz2
 import io
 import json
-import threading
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -77,23 +77,9 @@ def download(url: str, parts: int = DOWNLOAD_PARTS) -> bytes:
     with urllib.request.urlopen(request, timeout=60) as response:
         size = int(response.headers["Content-Range"].rsplit("/", 1)[1])
     chunk = -(-size // parts)
-    pieces: list[bytes | BaseException] = [b""] * parts
-
-    def fetch(i: int) -> None:
-        try:
-            pieces[i] = _get(url, {"Range": f"bytes={i * chunk}-{min(size, (i + 1) * chunk) - 1}"})
-        except BaseException as error:  # re-raised below, in the caller's thread
-            pieces[i] = error
-
-    threads = [threading.Thread(target=fetch, args=(i,)) for i in range(parts)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    for piece in pieces:
-        if isinstance(piece, BaseException):
-            raise piece
-    data = b"".join(piece for piece in pieces if isinstance(piece, bytes))
+    ranges = [f"bytes={start}-{min(size, start + chunk) - 1}" for start in range(0, size, chunk)]
+    with ThreadPoolExecutor(parts) as pool:
+        data = b"".join(pool.map(lambda r: _get(url, {"Range": r}), ranges))
     if len(data) != size:
         raise OSError(f"replay download is {len(data)} bytes, expected {size}")
     return data
@@ -111,13 +97,15 @@ def decompress(data: bytes, path: Path) -> None:
 
 
 def replay_events(file_name: str, server: str = REPLAY_SERVER) -> Iterator[RawEvent]:
-    """Events of a replay file in the server's /replays folder, until `end` or `error`."""
+    """Events of a replay file in the server's /replays folder, until `end` or `error`. Raises
+    OSError if the server stops before either."""
     query = urllib.parse.urlencode({"file": file_name, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
     with urllib.request.urlopen(f"{server}/v1/replay/events?{query}", timeout=600) as response:
         for event in parse_sse(line.decode("utf-8") for line in response):
             yield event
             if event.name in ("end", "error"):
                 return
+    raise OSError(f"the server stopped sending {file_name} before its end")
 
 
 def replay_clock(events: Iterable[RawEvent]) -> Iterator[RawEvent]:

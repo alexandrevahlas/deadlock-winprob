@@ -228,3 +228,19 @@ def team_msg(game_time: float, kind: int, team: int, player: int | None = None, 
         player=player,
         killfeed_gold=souls,
     )
+
+
+GAME_START_S = 82.0  # game_start_time of the fixture's game rules
+
+
+def as_replay(events: list[RawEvent]) -> list[RawEvent]:
+    """The same stream as the server sends it from a replay file: every tick_end early by the
+    game rules' game_start_time."""
+    out = []
+    for event in events:
+        if event.name == "tick_end":
+            data = json.loads(event.data)
+            data["game_time"] -= GAME_START_S
+            event = RawEvent(event.name, json.dumps(data), event.received)
+        out.append(event)
+    return out
