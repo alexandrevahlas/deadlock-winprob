@@ -44,3 +44,9 @@ def test_the_scripts_parse(script):
 def test_text_from_the_feed_is_never_read_as_html():
     for script in ("app.js", "chart.js"):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", (PAGE / script).read_text())
+
+
+def test_an_empty_spoiler_delay_cannot_be_sent_as_zero():
+    # Number("") is 0, which would show everything held back.
+    field = re.search(r'<input id="delay"[^>]*>', (PAGE / "index.html").read_text()).group()
+    assert " required" in field and 'min="0"' in field

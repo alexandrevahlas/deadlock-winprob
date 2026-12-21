@@ -243,7 +243,7 @@ def night_shift_ratings(
 ) -> tuple[NightShiftRatings | None, str]:
     """Ratings for a match, or None and why not. mode is its mode in the public list, None if unlisted."""
     if mode not in (None, "PrivateLobby"):
-        return None, f"This is a public {mode} match, so player ratings stay off."
+        return None, f"This match is in the public list ({mode}), so player ratings stay off."
     loaded = ratings_for_match(match_id, history, ratings)
     if loaded is None:
         return None, "Player ratings stay off: no ratings file yet (README, Pre-game ratings)."

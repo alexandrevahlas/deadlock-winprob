@@ -34,6 +34,7 @@ function receive(message) {
   if (message.type === "home") drawHome(message);
   else if (message.type === "teams" && match) { match.header.teams = message.names; scheduleDraw(); }
   else if (message.type === "delay") showDelay(message.delay_s);
+  else if (message.type === "stopping" && match) { match.header.stopping = true; scheduleDraw(); }
   else if (message.type === "session") {
     showDelay(message.delay_s);
     match = message.header && {
@@ -96,6 +97,7 @@ function stateText({ header, ticks, end }) {
   if (header.state === "confirm") return "Few spectates left";
   if (end?.winner != null) return `${teamName(end.winner)} won${last ? ` at ${clock(last.t)}` : ""}`;
   if (end) return last ? `Stopped at ${clock(last.t)}` : "Stopped";
+  if (header.stopping) return last ? `Stopping, ${clock(last.t)}` : "Stopping"; // the held back part still comes
   if (!last) return header.state === "saved" ? "Nothing was saved" : "Connecting";
   return header.state === "saved" ? `Saved up to ${clock(last.t)}` : `Live, ${clock(last.t)}`;
 }
@@ -108,7 +110,7 @@ function drawMatch() {
   const last = ticks[ticks.length - 1];
   $("state").textContent = stateText(match);
   $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
-  $("stop").hidden = !!end || ["saved", "error", "confirm"].includes(header.state);
+  $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
   const problem = header.error ?? end?.error ?? (!last && header.state === "live" ? "Waiting for the broadcast. A match that was just spectated can take a few minutes to start." : null);
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem ?? "";

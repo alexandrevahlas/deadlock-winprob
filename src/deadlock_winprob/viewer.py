@@ -24,24 +24,25 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts, public_modes
+from deadlock_winprob.broadcasts import OTHER_GAME, ConfirmSpectate, broadcast_for, open_broadcasts, public_modes
 from deadlock_winprob.find_match import HEROES_CACHE, Fetch, fetch, hero_names
 from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
-from deadlock_winprob.model import load
+from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
 from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, night_shift_ratings
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
 from deadlock_winprob.viewer_session import Publish, Roster, Session, load_session, run_feed, saved_sessions
-from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, ensure_container, spectates_left
+from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, ensure_container, spectates_left
 
 PORT = 8780
 PAGES = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/chart.js": "chart.js"}
 SAMPLES = FRONTEND.parent / "samples"
 RELEASE_EVERY_S = 0.25
 MAX_DELAY_S = 600
+TRAIN = "`uv run python -m deadlock_winprob.train_model`"
 
 
 @dataclass
@@ -57,6 +58,15 @@ class Files:
     samples: Path = SAMPLES
     portraits: Path = PORTRAITS
     teams: Path = TEAMS_FILE
+
+
+def load_model(path: Path) -> Model:
+    if not path.exists():
+        raise FileNotFoundError(f"No model at {path}: train one with {TRAIN}.")
+    try:
+        return load(path)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"The model at {path} does not fit this version of the code: train it again with {TRAIN}.") from error
 
 
 class Viewer:
@@ -77,6 +87,9 @@ class Viewer:
         self.portraits = Portraits(self.files.portraits, get)
         self.clients: set[ServerConnection] = set()
         self.session: Session | None = None
+        self.closed: dict[Path, float] = {}  # when each match followed before was closed
+        self.opening: set[asyncio.Task] = set()
+        self.spectating = threading.Lock()  # one at a time, so the count of the hour is right
         self.delay_s = 0.0
 
     def teams(self) -> dict[str, str]:
@@ -84,11 +97,12 @@ class Viewer:
         return load_teams(self.files.teams, STARTING_TEAMS)
 
     def home_message(self) -> dict[str, Any]:
+        saved = [m for m in saved_sessions(self.files.sessions) if not self.held(self.files.sessions / m["name"])]
         samples = [{**sample, "sample": True} for sample in saved_sessions(self.files.samples)]
         return {
             "type": "home",
             "spectates_left": spectates_left(time.time(), self.files.spectate_log),
-            "saved": saved_sessions(self.files.sessions) + samples,
+            "saved": saved + samples,
             "teams": self.teams(),
         }
 
@@ -116,9 +130,7 @@ class Viewer:
         thread and returns the function that runs the feed."""
         header = session.header
         match_id = header["match_id"]
-        if not self.files.model.exists():
-            raise FileNotFoundError(f"No model at {self.files.model}: run `uv run python -m deadlock_winprob.train_model` first.")
-        model = load(self.files.model)
+        model = load_model(self.files.model)
         if recording is None:
             self.start_server()
         heroes = hero_names(self.get, self.files.heroes)
@@ -127,8 +139,10 @@ class Viewer:
         if recording is None:
             try:
                 header["mode"] = public_modes(self.get).get(match_id)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError):
                 listed = False
+            if header["mode"] == OTHER_GAME:
+                raise WatchError(f"This match is {OTHER_GAME}: the model only knows the normal one.")
         if pregame and listed:
             ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
         elif pregame:
@@ -139,25 +153,46 @@ class Viewer:
         else:
             try:
                 broadcasts = open_broadcasts(self.get)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, TypeError):
                 broadcasts = {}
-            events = self.feed(broadcast_for(match_id, broadcasts, self.files.spectate_log, time.time(), confirmed, self.get_url))
+            with self.spectating:
+                if session.stop.is_set():
+                    raise WatchError("Stopped before it was opened.")
+                url = broadcast_for(match_id, broadcasts, self.files.spectate_log, time.time(), confirmed, self.get_url)
+            events = self.feed(url)
         return lambda publish: run_feed(events, model, self.config, ratings, Roster(heroes), session.stop, publish)
 
-    async def open(
+    def open(
         self, match_id: int, pregame: bool = False, confirmed: bool = False, recording: Path | None = None, speed: float = 1.0
     ) -> None:
+        """Follow a match in place of the current one. Opening takes a while (container, spectate), so
+        it runs on its own: a stop or another match must get through meanwhile."""
         current = self.session
         if current is not None and current.header["match_id"] == match_id and not current.stop.is_set():
             return
+        session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
+        self.replace(session)
+        task = asyncio.create_task(self.start(session, pregame, confirmed, recording, speed))
+        self.opening.add(task)
+        task.add_done_callback(self.opening.discard)
+
+    def replace(self, session: Session) -> None:
+        """Show another match, and stop the one followed so far."""
         self.stop()
-        session = self.session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
+        if self.session is not None and self.session.path is not None and self.session.closed_at is not None:
+            self.closed[self.session.path] = self.session.closed_at
+        self.session = session
         self.send_session()
+
+    async def start(self, session: Session, pregame: bool, confirmed: bool, recording: Path | None, speed: float) -> None:
         try:
             run = await asyncio.to_thread(self.prepare, session, pregame, confirmed, recording, speed)
         except Exception as error:  # whatever went wrong, the page has to say it instead of "Connecting"
+            if session.stop.is_set():
+                return  # nobody waits for it any more
             session.close()
-            session.header.update(state="confirm" if isinstance(error, ConfirmSpectate) else "error", error=str(error))
+            state = "confirm" if isinstance(error, ConfirmSpectate) else "error"
+            session.header.update(state=state, error=str(error) or type(error).__name__)
             self.send_session()
             return
         if session.stop.is_set():
@@ -175,21 +210,30 @@ class Viewer:
 
         threading.Thread(target=run, args=(publish,), daemon=True).start()
 
+    def held(self, path: Path) -> bool:
+        """Is this saved match still followed, or its end still behind the spoiler delay? Its file
+        already holds what the page may not show yet."""
+        closed_at = self.closed.get(path)
+        if self.session is not None and self.session.path == path:
+            if not self.session.stop.is_set():
+                return True
+            closed_at = self.session.closed_at or closed_at
+        return closed_at is not None and time.monotonic() - closed_at < self.delay_s
+
     def open_saved(self, name: str) -> None:
         """Open a match watched before, or a sample. Teams picked on a sample are not written to it."""
         if "/" in name or "\\" in name or not name.endswith(".jsonl"):
             return
         saved = self.files.sessions / name
         path = saved if saved.is_file() else self.files.samples / name
-        if not path.is_file():
-            return
-        self.stop()
-        self.session = load_session(path, keep_teams=path == saved)
-        self.send_session()
+        if path.is_file() and not self.held(path):
+            self.replace(load_session(path, keep_teams=path == saved))
 
     def stop(self) -> None:
         if self.session is not None and not self.session.stop.is_set():
             self.session.publish({"type": "end", "error": "Stopped here."}, time.monotonic())
+            self.session.header["stopping"] = True
+            broadcast(self.clients, json.dumps({"type": "stopping"}))
 
     def session_message(self) -> dict[str, Any]:
         session = self.session
@@ -229,7 +273,7 @@ class Viewer:
         if cmd == "home":
             await client.send(json.dumps(self.home_message()))
         elif cmd == "open":
-            await self.open(int(message["match_id"]), message.get("pregame") is True, message.get("confirmed") is True)
+            self.open(int(message["match_id"]), message.get("pregame") is True, message.get("confirmed") is True)
         elif cmd == "open_saved":
             self.open_saved(str(message["name"]))
         elif cmd == "stop":
@@ -248,7 +292,7 @@ class Viewer:
                     message = json.loads(text)
                     if isinstance(message, dict):
                         await self.command(client, message)
-                except (KeyError, TypeError, ValueError):
+                except (KeyError, TypeError, ValueError, OverflowError):
                     continue  # a malformed command
         finally:
             self.clients.discard(client)
@@ -259,7 +303,11 @@ class Viewer:
         origins = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
         async with serve(self.handler, "localhost", port, origins=origins, process_request=self.page):
             ready()
-            await self.release_loop()
+            try:
+                await self.release_loop()
+            finally:
+                if self.session is not None:
+                    self.session.stop.set()  # a match still opening must not take a spectate now
 
     async def page(self, connection: ServerConnection, request: Request) -> Response | None:
         path = unquote(request.path.partition("?")[0])
@@ -294,10 +342,8 @@ def run_viewer(port: int = PORT, open_page: bool = True, recording: Path | None 
     async def run() -> None:
         if recording is not None:
             found = re.search(r"\d+", recording.name)
-            match_id = int(found.group()) if found else 0
-            await asyncio.gather(viewer.serve(port, ready), viewer.open(match_id, pregame, recording=recording, speed=speed))
-        else:
-            await viewer.serve(port, ready)
+            viewer.open(int(found.group()) if found else 0, pregame, recording=recording, speed=speed)
+        await viewer.serve(port, ready)
 
     try:
         asyncio.run(run())

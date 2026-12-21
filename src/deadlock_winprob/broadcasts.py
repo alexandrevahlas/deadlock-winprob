@@ -7,12 +7,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from deadlock_winprob.find_match import ACTIVE_URL, Fetch, fetch
+from deadlock_winprob.find_match import ACTIVE_URL, NORMAL_GAME_MODE, Fetch, fetch
 from deadlock_winprob.live_events import spectate
 from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
 
 BROADCASTS_URL = "https://api.deadlock-api.com/v1/matches/live/urls"
 BROADCAST_MAX_AGE_S = 3600
+OTHER_GAME = "Street Brawl or another game mode"
 LOW_SPECTATES = 2  # from here on a spectate is asked for, to keep some for a Night Shift broadcast
 
 
@@ -20,9 +21,14 @@ class ConfirmSpectate(WatchError):
     """Opening the match takes one of the last spectates of the hour."""
 
 
-def public_modes(get: Fetch = fetch) -> dict[int, str | None]:
-    """Match id -> mode ("Ranked", "Unranked") of the top 200 public live matches."""
-    return {m["match_id"]: m.get("match_mode_parsed") for m in json.loads(get(ACTIVE_URL))}
+def public_modes(get: Fetch = fetch) -> dict[int, str]:
+    """Match id -> mode ("Ranked", "Unranked") of the top 200 public live matches, OTHER_GAME for the
+    game modes the model does not know. A match in the list always has a mode: only a match that is
+    not listed can be a Night Shift game."""
+    return {
+        m["match_id"]: (m.get("match_mode_parsed") or "Unknown mode") if m.get("game_mode", NORMAL_GAME_MODE) == NORMAL_GAME_MODE else OTHER_GAME
+        for m in json.loads(get(ACTIVE_URL))
+    }
 
 
 def open_broadcasts(get: Fetch = fetch, now: float | None = None) -> dict[int, str]:
@@ -31,9 +37,11 @@ def open_broadcasts(get: Fetch = fetch, now: float | None = None) -> dict[int, s
     now = time.time() if now is None else now
     out = {}
     for entry in json.loads(get(BROADCASTS_URL)):
-        match_id, url = int(entry["match_id"]), str(entry["broadcast_url"])
-        valve = re.fullmatch(rf"https?://[a-z0-9-]+\.steamcontent\.com/tv/{match_id}_\d+", url)
-        if valve and now - entry["updated_at"] < BROADCAST_MAX_AGE_S:
+        try:
+            match_id, url, age = int(entry["match_id"]), str(entry["broadcast_url"]), now - entry["updated_at"]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue  # one bad entry must not cost a spectate for a match that is open
+        if re.fullmatch(rf"https?://[a-z0-9-]+\.steamcontent\.com/tv/{match_id}_\d+", url) and age < BROADCAST_MAX_AGE_S:
             out[match_id] = url
     return out
 

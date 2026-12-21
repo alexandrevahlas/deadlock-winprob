@@ -2,9 +2,11 @@
 spoiler delay."""
 
 import json
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -86,8 +88,8 @@ class Session:
         self.delay = DelayBuffer(delay_s)
         self.path: Path | None = None
         self.file = None
+        self.closed_at: float | None = None  # monotonic, to know when its spoiler delay is over
         if folder is not None:
-            folder.mkdir(parents=True, exist_ok=True)
             self.path = folder / f"{header['match_id']}.jsonl"
             if self.path.exists():
                 self.path = folder / f"{header['match_id']}-{int(time.time())}.jsonl"
@@ -96,19 +98,38 @@ class Session:
         """Append to the match's file, created at the first message so a match that never streams leaves none."""
         if self.path is None:
             return
-        if self.file is None:
-            self.file = self.path.open("a", encoding="utf-8")
-            self.file.write(json.dumps(self.header, ensure_ascii=False) + "\n")
-        if not self.file.closed:
-            self.file.write(json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n")
-            self.file.flush()
+        try:
+            if self.file is None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.file = self.path.open("a", encoding="utf-8")
+                self.file.write(json.dumps(self.header, ensure_ascii=False) + "\n")
+            if not self.file.closed:
+                self.file.write(json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n")
+                self.file.flush()
+        except OSError as error:  # a full disk must not freeze the page
+            self.stop_saving(error)
+
+    def stop_saving(self, error: OSError) -> None:
+        print(f"match {self.header['match_id']} is no longer saved: {error}", file=sys.stderr)
+        self.close_file()
+        self.path = self.file = None
+
+    def close_file(self) -> None:
+        if self.file is not None:
+            with suppress(OSError):
+                self.file.close()
 
     def set_teams(self, names: list[str]) -> None:
         """Name the two sides. It is kept with a saved match, also when picked after the match."""
         self.header["teams"] = names
         if self.path is not None and self.path.exists():
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"type": "teams", "names": names}, ensure_ascii=False) + "\n")
+            line = json.dumps({"type": "teams", "names": names}, ensure_ascii=False).encode() + b"\n"
+            try:
+                cut = not self.path.read_bytes().endswith(b"\n")  # a crash left half a line
+                with self.path.open("ab") as f:
+                    f.write(b"\n" + line if cut else line)
+            except OSError as error:
+                self.stop_saving(error)
 
     def publish(self, message: dict[str, Any], now: float) -> None:
         if self.stop.is_set():
@@ -127,18 +148,19 @@ class Session:
 
     def close(self) -> None:
         self.stop.set()
-        if self.file is not None:
-            self.file.close()
+        self.closed_at = time.monotonic()
+        self.close_file()
 
 
 def read_lines(path: Path) -> list[dict[str, Any]]:
-    """Messages of a saved match, up to a line cut off by a crash."""
+    """Messages of a saved match, without a line cut off by a crash. Split on newline bytes only: a
+    player name may hold other characters that Python takes for line ends."""
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_bytes().split(b"\n"):
         try:
             out.append(json.loads(line))
-        except json.JSONDecodeError:
-            break
+        except ValueError:
+            continue
     return out
 
 
@@ -159,10 +181,10 @@ def saved_sessions(folder: Path, count: int = 30) -> list[dict[str, Any]]:
     """Saved matches, newest first. Results are left out, so the list does not spoil them."""
     out = []
     for path in sorted(folder.glob("*.jsonl"), key=lambda p: -p.stat().st_mtime)[:count]:
-        with path.open(encoding="utf-8") as f:
+        with path.open("rb") as f:
             try:
                 header = json.loads(f.readline())
-            except json.JSONDecodeError:
+            except ValueError:
                 continue
         out.append({"match_id": header.get("match_id"), "opened_at": header.get("opened_at"), "name": path.name})
     return out

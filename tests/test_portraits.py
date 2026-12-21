@@ -76,3 +76,18 @@ def test_portraits_asked_for_together_on_the_first_run_all_come_whole(tmp_path, 
     assert found == [body] * 12
     assert len(lists) == 1
     assert sorted(p.name for p in (tmp_path / "p").iterdir()) == ["1.webp", "index.json"]
+
+
+def test_a_hero_list_that_fails_is_not_asked_for_again_at_once(tmp_path):
+    calls = []
+
+    def offline(url):
+        calls.append(url)
+        raise OSError("timed out")
+
+    portraits = Portraits(tmp_path / "p", offline)
+    assert [portraits.image("Haze") for _ in range(12)] == [None] * 12
+    assert len(calls) == 1
+    portraits.failed_at -= 61
+    portraits.image("Haze")
+    assert len(calls) == 2

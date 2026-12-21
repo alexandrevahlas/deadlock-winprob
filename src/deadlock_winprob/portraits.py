@@ -4,12 +4,14 @@ each is fetched once, when a match shows the hero, and kept in data/portraits/, 
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from deadlock_winprob.find_match import HEROES_URL, Fetch, fetch
 
 PORTRAITS = Path(__file__).resolve().parents[2] / "data" / "portraits"
 PORTRAIT_HOST = "https://assets-bucket.deadlock-api.com/"
+RETRY_S = 60
 
 
 def write_whole(path: Path, body: bytes) -> None:
@@ -25,13 +27,18 @@ class Portraits:
         self.get = get
         self.urls: dict[str, tuple[int, str]] | None = None  # hero name -> (hero id, image URL)
         self.lock = threading.Lock()  # so the hero list is fetched once
+        self.failed_at = float("-inf")  # monotonic
 
     def heroes(self) -> dict[str, tuple[int, str]]:
         index = self.folder / "index.json"
         with self.lock:
             if self.urls is None:
                 if not index.exists():
+                    if time.monotonic() - self.failed_at < RETRY_S:
+                        raise OSError("the hero list could not be fetched just now")  # twelve portraits, one timeout
+                    self.failed_at = time.monotonic()
                     heroes = json.loads(self.get(HEROES_URL))
+                    self.failed_at = float("-inf")
                     urls = {h["name"]: [int(h["id"]), (h.get("images") or {}).get("icon_image_small_webp") or ""] for h in heroes}
                     self.folder.mkdir(parents=True, exist_ok=True)
                     write_whole(index, json.dumps(urls, indent=1).encode())

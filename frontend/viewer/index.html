@@ -10,24 +10,26 @@
 </head>
 <body class="idle">
 <main>
-  <form id="open-form">
-    <label for="open-id">Match id</label>
-    <input id="open-id" inputmode="numeric" required autocomplete="off" size="12" autofocus>
-    <button class="primary">Follow</button>
-    <label class="check"><input id="open-ratings" type="checkbox"> Night Shift game: use player ratings</label>
+  <div class="top">
+    <form id="open-form">
+      <label for="open-id">Match id</label>
+      <input id="open-id" inputmode="numeric" required autocomplete="off" size="12" autofocus>
+      <button class="primary">Follow</button>
+      <label class="check"><input id="open-ratings" type="checkbox"> Night Shift game: use player ratings</label>
+    </form>
+    <form id="delay-form">
+      <label for="delay">Spoiler delay</label>
+      <input id="delay" type="number" min="0" max="600" step="1" value="0" required><span>seconds</span>
+      <button>Set</button>
+    </form>
     <span id="spectates" class="quiet"></span>
-  </form>
+  </div>
   <p id="offline" class="notice" hidden>The viewer is not running. This page reconnects when it is back.</p>
 
   <div id="followed-match" hidden>
     <div class="match-head">
       <h1 id="state"></h1>
       <p id="facts" class="quiet"></p>
-      <form id="delay-form">
-        <label for="delay">Spoiler delay</label>
-        <input id="delay" type="number" min="0" max="600" step="5" value="0"><span>seconds</span>
-        <button>Set</button>
-      </form>
       <button id="stop" type="button">Stop following</button>
     </div>
     <div id="problem" class="notice" hidden><p id="problem-text"></p><button id="confirm" class="primary" type="button">Use a spectate</button></div>

@@ -5,6 +5,8 @@ import json
 import re
 import socket
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -256,7 +258,7 @@ def test_a_spectate_from_the_viewer_counts_in_doctor_and_watch_from_any_folder(f
         assert path.is_absolute()
     follow(viewer_for(files, Api()), {"cmd": "open", "match_id": 158000001})
     monkeypatch.chdir(tmp_path)
-    assert doctor.check_quota(viewer_module.time.time(), files.spectate_log).message == "5 of 6 spectates left this hour"
+    assert doctor.check_quota(time.time(), files.spectate_log).message == "5 of 6 spectates left this hour"
 
 
 def test_neither_watch_nor_the_viewer_ever_stops_the_container(files):
@@ -312,6 +314,249 @@ def test_the_command_reports_a_port_in_use_and_a_missing_recording_in_one_line(c
     assert cli.cmd_viewer(cli.parse_args(["viewer", "--recording", str(tmp_path / "none.jsonl.gz")])) == 1
     err = capsys.readouterr().err.strip().splitlines()
     assert [line.split(":")[0] for line in err] == ["error", "error"]
+
+
+class Page:
+    """A page connected to a running viewer: what it was told, and what it shows."""
+
+    def __init__(self, ws):
+        self.ws, self.header, self.shown, self.told = ws, None, [], []
+
+    async def send(self, cmd, **fields):
+        await self.ws.send(json.dumps({"cmd": cmd, **fields}))
+
+    async def read(self, seconds):
+        """Take in everything that comes for some time."""
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            try:
+                message = json.loads(await asyncio.wait_for(self.ws.recv(), left))
+            except TimeoutError:
+                return
+            self.told.append(message)
+            if message["type"] == "session":
+                self.header, self.shown = message["header"], list(message["messages"])
+            elif message["type"] == "messages":
+                self.shown += message["messages"]
+
+    async def until(self, done, seconds=10):
+        end = time.monotonic() + seconds
+        while not done():
+            assert time.monotonic() < end, self.told[-3:]
+            await self.read(0.05)
+
+    def last(self, kind):
+        return next(m for m in reversed(self.told) if m["type"] == kind)
+
+
+def with_pages(viewer, play, pages=1):
+    """Run play(page, ...) with pages connected to the viewer."""
+
+    async def go():
+        port, ready = free_port(), asyncio.Event()
+        server = asyncio.create_task(viewer.serve(port, ready.set))
+        await asyncio.wait_for(ready.wait(), 5)
+        links = [await connect(f"ws://127.0.0.1:{port}/ws", origin=f"http://localhost:{port}") for _ in range(pages)]
+        try:
+            await play(*[Page(link) for link in links])
+        finally:
+            for link in links:
+                await link.close()
+            server.cancel()
+            await asyncio.gather(server, return_exceptions=True)
+
+    asyncio.run(go())
+
+
+def endless(url):
+    """A live match: a minute at once, then a second of the match every 10 ms."""
+    for event in match_feed(100_000):
+        if event.name == "tick_end" and event.received > 60:
+            time.sleep(0.01)
+        yield event
+
+
+def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):
+    viewer = viewer_for(files, Api())
+    own_file = files.sessions / "158000001.jsonl"
+
+    async def play(page, second):
+        await page.send("delay", value=600)
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: own_file.exists() and '"end"' in own_file.read_text())
+        await page.send("open_saved", name=own_file.name)  # its file already holds the result
+        await page.send("home")
+        await second.read(0.5)
+        await page.read(0.6)
+        assert page.shown == second.shown == viewer.session_message()["messages"] == []  # the last is what a reloaded page gets
+        assert page.last("home")["saved"] == []
+        for bad in (float("nan"), -1, 1e9, None, ""):
+            await page.send("delay", value=bad)
+        await page.read(0.6)
+        assert page.shown == [] and viewer.delay_s == 600
+        await page.send("delay", value=0)
+        await page.until(lambda: any(m["type"] == "end" for m in page.shown))
+        await page.send("home")
+        await page.until(lambda: page.last("home")["saved"])
+
+    with_pages(viewer, play, pages=2)
+
+
+def test_a_match_replaced_by_another_stays_closed_until_its_delay_is_over(files):
+    viewer = viewer_for(files, Api(), endless)
+
+    async def play(page):
+        await page.send("delay", value=600)
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: (files.sessions / "158000001.jsonl").exists())
+        await page.send("open", match_id=158000002)
+        await page.send("open_saved", name="158000001.jsonl")
+        await page.read(0.4)
+        assert page.header["match_id"] == 158000002 and page.shown == []
+        viewer.closed[files.sessions / "158000001.jsonl"] -= 601
+        await page.send("open_saved", name="158000001.jsonl")
+        await page.until(lambda: page.header["state"] == "saved" and page.shown)
+
+    with_pages(viewer, play)
+
+
+def test_stop_ends_the_match_and_another_match_replaces_it(files):
+    feeds = []
+
+    def feed(url):
+        feeds.append(url)
+        try:
+            yield from endless(url)
+        finally:
+            feeds.remove(url)
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: page.shown)
+        await page.send("open", match_id=158000001)  # already followed: nothing happens
+        await page.read(0.3)
+        assert api.spectated == 1
+        await page.send("open", match_id=158000002)
+        await page.until(lambda: page.header["match_id"] == 158000002 and page.shown)
+        assert len(feeds) == 1  # the first feed was let go
+        await page.send("stop")
+        await page.until(lambda: page.shown[-1] == {"type": "end", "error": "Stopped here."})
+        await page.read(0.3)
+        assert feeds == [] and page.shown[-1]["type"] == "end"
+
+    api = Api()
+    with_pages(viewer_for(files, api, feed), play)
+
+
+@pytest.mark.parametrize("cancel", [("stop", {}), ("open", {"match_id": 158000002})])
+def test_a_match_cancelled_while_it_opens_takes_no_spectate(files, cancel):
+    spectated, starting, go_on = [], threading.Event(), threading.Event()
+
+    def slow_start():
+        starting.set()
+        go_on.wait(5)
+
+    api = Api()
+    viewer = Viewer(files, api, lambda match_id: spectated.append(match_id) or "http://spectated", lambda url: match_feed(), slow_start)
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(starting.is_set)
+        await page.send(cancel[0], **cancel[1])
+        await page.until(lambda: any(m["type"] == "stopping" for m in page.told))
+        go_on.set()
+        await page.until(lambda: page.shown and page.shown[-1]["type"] == "end")
+        await page.read(0.3)
+
+    with_pages(viewer, play)
+    assert spectated == ([158000002] if cancel[0] == "open" else [])
+
+
+def test_closing_the_viewer_while_a_match_opens_takes_no_spectate(files):
+    starting, go_on = threading.Event(), threading.Event()
+    api = Api()
+
+    def slow_start():
+        starting.set()
+        go_on.wait(5)
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(starting.is_set)
+
+    threading.Timer(1, go_on.set).start()
+    with_pages(viewer_for(files, api, start_server=slow_start), play)
+    assert go_on.is_set() and api.spectated == 0
+
+
+def test_a_public_list_that_cannot_be_read_keeps_the_ratings_off(files):
+    class NoList(Api):
+        def __call__(self, url):
+            if url.endswith("/matches/active"):
+                raise OSError("offline")
+            return super().__call__(url)
+
+    header, seen = follow(viewer_for(files, NoList()), {"cmd": "open", "match_id": 158000001, "pregame": True})
+    assert header["ratings"] is False and "could not be checked" in header["ratings_note"]
+    assert {m["p_team0"] for m in seen if m["type"] == "tick"} == {0.5}
+
+
+def test_a_listed_match_without_a_mode_keeps_the_ratings_off(files):
+    api = Api(active=[{"match_id": 158000001, "match_mode_parsed": None}])
+    header, _ = follow(viewer_for(files, api), {"cmd": "open", "match_id": 158000001, "pregame": True})
+    assert header["ratings"] is False
+
+
+def test_another_game_mode_is_refused_before_a_spectate(files):
+    api = Api(active=[{"match_id": 158000001, "game_mode": 4, "match_mode_parsed": "Unranked"}])
+    header, _ = follow(viewer_for(files, api), {"cmd": "open", "match_id": 158000001}, until="error")
+    assert "Street Brawl" in header["error"] and api.spectated == 0
+
+
+@pytest.mark.parametrize("content", ["{}", '{"format_version": 1}', "not json"])
+def test_a_model_that_does_not_fit_the_code_says_so(files, content):
+    files.model.write_text(content)
+    header, _ = follow(viewer_for(files, Api()), {"cmd": "open", "match_id": 158000001}, until="error")
+    assert "does not fit this version" in header["error"] and "train_model" in header["error"]
+
+
+def test_the_options_of_the_command_reach_the_match(files, tmp_path, monkeypatch):
+    recording = tmp_path / "157000001-late.jsonl.gz"
+    list(watch.recorded(match_feed(), recording, threading.Event()))
+    opened, served = [], []
+
+    class Fake(Viewer):
+        def __init__(self):
+            super().__init__(files, Api())
+
+        def open(self, *args, **options):
+            opened.append((args, options))
+
+        async def serve(self, port, ready):
+            served.append(port)
+
+    monkeypatch.setattr(viewer_module, "Viewer", Fake)
+    options = ["viewer", "--no-browser", "--port", "8799", "--recording", str(recording), "--speed", "7", "--pregame"]
+    assert cli.cmd_viewer(cli.parse_args(options)) == 0
+    assert (opened, served) == ([((157000001, True), {"recording": recording, "speed": 7.0})], [8799])
+
+
+def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_path):
+    def refuse(*args):
+        raise AssertionError("a recording needs nothing live")
+
+    recording = tmp_path / "157000001.jsonl.gz"
+    list(watch.recorded(match_feed(), recording, threading.Event()))
+    viewer = Viewer(files, refuse, refuse, refuse, refuse)
+
+    async def play(page):
+        viewer.open(157000001, True, recording=recording, speed=1000)
+        await page.until(lambda: page.shown and page.shown[-1]["type"] == "end")
+        assert len([m for m in page.shown if m["type"] == "tick"]) >= 55
+        assert {"type": "ratings", "applied": True} in page.shown
+
+    with_pages(viewer, play)
+    assert not files.sessions.exists()
 
 
 def test_another_site_cannot_connect(files):

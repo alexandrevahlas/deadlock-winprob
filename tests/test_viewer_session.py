@@ -84,3 +84,43 @@ def test_a_feed_that_breaks_ends_the_match_instead_of_freezing_it(failure, text)
         pass  # a bug still reaches the terminal, after the page was told
     assert seen[-2]["type"] == "tick"
     assert seen[-1]["type"] == "end" and text in seen[-1]["error"]
+
+
+def test_a_name_with_a_unicode_line_separator_does_not_cut_the_saved_match(tmp_path):
+    session = Session(dict(HEADER), tmp_path)
+    roster = {"type": "roster", "players": [{"team": 0, "name": "a\u2028b\u2029c\u0085d", "hero": "Haze"}]}
+    session.publish(roster, now=0)
+    session.publish(tick(1), now=0)
+    session.close()
+    assert load_session(tmp_path / "5.jsonl").shown == [roster, tick(1)]
+
+
+def test_a_file_cut_inside_a_letter_opens_and_keeps_the_teams_picked_later(tmp_path):
+    path = tmp_path / "5.jsonl"
+    whole = json.dumps(HEADER) + "\n" + json.dumps(tick(1)) + "\n"
+    path.write_bytes(whole.encode() + '{"type": "roster", "players": [{"name": "É'.encode()[:-1])
+    session = load_session(path)
+    assert session.shown == [tick(1)]
+    session.set_teams(["Cloud9", ""])
+    assert load_session(path).header["teams"] == ["Cloud9", ""]
+
+
+def test_a_full_disk_stops_the_saving_and_not_the_match(tmp_path, capsys):
+    class Full:
+        closed = False
+
+        def write(self, text):
+            raise OSError(28, "No space left on device")
+
+        def close(self):
+            raise OSError(28, "No space left on device")
+
+    session = Session(dict(HEADER), tmp_path)
+    session.publish(tick(1), now=0)
+    session.file = Full()
+    session.publish(tick(2), now=0)
+    session.publish(tick(3), now=0)
+    session.publish({"type": "end", "winner": 0}, now=0)
+    assert session.release(now=0) == [tick(1), tick(2), tick(3), {"type": "end", "winner": 0}]
+    assert session.stop.is_set()
+    assert "no longer saved" in capsys.readouterr().err
