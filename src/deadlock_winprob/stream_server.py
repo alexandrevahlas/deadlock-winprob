@@ -28,6 +28,7 @@ from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSetting
 from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
+from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, load_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
@@ -220,12 +221,19 @@ def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str
     return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix]}), path.read_bytes())
 
 
-def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable[RawEvent], model: Model, config: SwingConfig) -> None:
+def feed(
+    server: StreamServer,
+    loop: asyncio.AbstractEventLoop,
+    events: Iterable[RawEvent],
+    model: Model,
+    config: SwingConfig,
+    ratings: Ratings | None = None,
+) -> None:
     """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
     fails, the panel and overlay get an end message with the error instead of a frozen number."""
     try:
         try:
-            for message in pipeline(events, model, config, server.names):
+            for message in pipeline(events, model, config, server.names, ratings):
                 loop.call_soon_threadsafe(server.publish, message)
         except (GaveUp, urllib.error.URLError, OSError) as error:
             loop.call_soon_threadsafe(server.publish, {"type": "end", "error": f"live feed lost: {error}"})
@@ -234,13 +242,19 @@ def feed(server: StreamServer, loop: asyncio.AbstractEventLoop, events: Iterable
 
 
 async def serve_match(
-    events: Iterable[RawEvent], model: Model, config: SwingConfig, settings: StreamSettings, port: int, notes: Path | None = None
+    events: Iterable[RawEvent],
+    model: Model,
+    config: SwingConfig,
+    settings: StreamSettings,
+    port: int,
+    notes: Path | None = None,
+    ratings: Ratings | None = None,
 ) -> None:
     server = StreamServer(settings, notes)
     loop = asyncio.get_running_loop()
     async with serve(server.handler, "localhost", port, process_request=static_page):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
-        threading.Thread(target=feed, args=(server, loop, events, model, config), daemon=True).start()
+        threading.Thread(target=feed, args=(server, loop, events, model, config, ratings), daemon=True).start()
         await server.release_loop()
 
 
@@ -253,21 +267,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--server", default=DEFAULT_SERVER, help="the deadlock-live-events server")
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
+    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
     parser.add_argument("--port", type=int, default=8765)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    ratings = load_ratings(args.ratings) if args.pregame else None
     if args.recording:
         events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
+        ratings = ratings_for_recording(args.recording, ratings=args.ratings) if args.pregame else None
     else:
         try:
             events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
         except urllib.error.URLError as error:
             raise SystemExit(f"match {args.match_id}: {error}") from error
     try:
-        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port))
+        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port, ratings=ratings))
     except KeyboardInterrupt:
         pass
 

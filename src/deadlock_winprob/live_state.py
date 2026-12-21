@@ -317,6 +317,14 @@ class Tracker:
         same_hero = [i for i, e in controllers.items() if e.get("hero_id") == self.entities[pawn].get("hero_id")]
         return same_hero[0] if len(same_hero) == 1 else None
 
+    def accounts(self, team: int) -> tuple[int, ...]:
+        """Account ids of the team's players, from their player_controller steam_id (for the pre-game ratings)."""
+        return tuple(
+            int(e["steam_id"])
+            for i, e in self.entities.items()
+            if self.entity_types[i] == "player_controller" and e.get("team") == team and e.get("steam_id")
+        )
+
     def team_state(self, team: int) -> TeamState:
         other = TEAM1 if team == TEAM0 else TEAM0
         controllers = {

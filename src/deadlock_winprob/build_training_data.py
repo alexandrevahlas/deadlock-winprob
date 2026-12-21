@@ -203,7 +203,7 @@ def main() -> None:
     raw_dir = data_dir / "raw"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    manifest = dump.fetch_json(dump.MANIFEST_URL)
+    manifest = dump.fetch_manifest()
     big_days = dump.big_patch_days()
     patch_start = max(big_days)
     updates = dump.game_updates(big_days)
@@ -212,7 +212,7 @@ def main() -> None:
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     con.execute(f"SET temp_directory = '{raw_dir / 'tmp'}'")
-    con.execute("INSTALL httpfs; LOAD httpfs;")
+    dump.load_extensions(con)
     for i, partition in enumerate(partitions, 1):
         print(f"partition {partition} ({i}/{len(partitions)})", flush=True)
         dump.cache_partition(con, manifest, partition, raw_dir)

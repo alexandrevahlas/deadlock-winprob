@@ -30,29 +30,51 @@ from deadlock_winprob.live_events import (
     spectate,
     write_recording,
 )
-from deadlock_winprob.live_state import End, Gap, Tracker, timeline
+from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
 from deadlock_winprob.model import Model, load
+from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, add_prior, load_ratings, prior_logit, ratings_for_recording
 
 DEFAULT_MODEL = Path("models/model.json")
 
 
-def run(events: Iterable[RawEvent], model: Model) -> Iterator[dict[str, Any]]:
+def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None) -> Iterator[dict[str, Any]]:
     """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
     (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
     Rejuvenator pickups, the rifts and Soul Urns seen, and each team's souls and kills (information for the cards, never a model
     input); a row per gap; a last row
-    {"end": true} with the winner once a Core falls, or the error if the stream stopped early."""
+    {"end": true} with the winner once a Core falls, or the error if the stream stopped early.
+
+    With ratings, p_team0 also carries the pre-game edge of the two rosters, fading out by
+    pregame.FADE_S; the row then keeps the game-state model's own probability in p_model and the
+    edge's part of the logit in prior_logit. Ratings are read at the stream's first receive time
+    (the match start, or the join time for a stream joined late)."""
     joined_at_s = None
     tracker = Tracker()
-    for item in timeline(events, tracker):
+    first_received: list[float] = []
+
+    def stamped(raw: Iterable[RawEvent]) -> Iterator[RawEvent]:
+        for event in raw:
+            if not first_received:
+                first_received.append(event.received or time.time())
+            yield event
+
+    for item in timeline(stamped(events), tracker):
         if isinstance(item, GameState):
             joined_at_s = item.t_s if joined_at_s is None else joined_at_s
             row = features(item)
+            p_model = model.predict(row)
+            extra: dict[str, Any] = {}
+            if ratings is not None:
+                at = int(first_received[0])
+                prior = prior_logit(ratings.edge(tracker.accounts(TEAM0), tracker.accounts(TEAM1), at), item.t_s)
+                extra = {"p_model": round(p_model, 6), "prior_logit": round(prior, 6)}
+                p_model = add_prior(p_model, prior)
             yield {
                 "t_s": item.t_s,
                 "joined_at_s": joined_at_s,
                 "features": row,
-                "p_team0": round(model.predict(row), 6),
+                "p_team0": round(p_model, 6),
+                **extra,
                 "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
                 "urns": [urn.info() for urn in tracker.urns],
@@ -95,12 +117,15 @@ def _write(rows: Iterable[dict[str, Any]], out: Path | None) -> None:
         write_rows(rows, f)
 
 
-def replay(recording: Path, model_path: Path, out: Path | None, speed: float | None = None, fast: bool = False) -> None:
-    """Feed a recording through the same code as a live match. Without --fast it plays at real time."""
+def replay(
+    recording: Path, model_path: Path, out: Path | None, speed: float | None = None, fast: bool = False, ratings_path: Path | None = None
+) -> None:
+    """Feed a recording through the same code as a live match. Without --fast it plays at real time.
+    With ratings_path (--pregame), a recorded DLNS game is rated only from the games before it."""
     events: Iterable[RawEvent] = read_recording(recording)
     if not fast:
         events = paced(events, speed or 1.0)
-    _write(run(events, load(model_path)), out)
+    _write(run(events, load(model_path), ratings_for_recording(recording, ratings=ratings_path) if ratings_path else None), out)
 
 
 def parse_args() -> argparse.Namespace:
@@ -110,6 +135,8 @@ def parse_args() -> argparse.Namespace:
     record.add_argument("--out", type=Path, help="default: recordings/<match_id>.jsonl.gz")
     live = commands.add_parser("live", help="probabilities for a live match")
     live.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    live.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
+    live.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
     for command in (record, live):
         command.add_argument("match_id", type=int)
         command.add_argument("--broadcast-url", help="the match's broadcast URL; skips spectating")
@@ -118,6 +145,8 @@ def parse_args() -> argparse.Namespace:
     play = commands.add_parser("replay", help="probabilities from a recording")
     play.add_argument("recording", type=Path)
     play.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    play.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
+    play.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
     play.add_argument("--out", type=Path)
     pace = play.add_mutually_exclusive_group()
     pace.add_argument("--speed", type=float)
@@ -128,7 +157,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     if args.command == "replay":
-        replay(args.recording, args.model, args.out, args.speed, args.fast)
+        replay(args.recording, args.model, args.out, args.speed, args.fast, args.ratings if args.pregame else None)
         return
     try:
         url = broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server)
@@ -136,7 +165,7 @@ def main() -> None:
             out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
             write_recording(live_events(url), out)
         else:
-            _write(run(live_events(url), load(args.model)), args.out)
+            _write(run(live_events(url), load(args.model), load_ratings(args.ratings) if args.pregame else None), args.out)
     except (GaveUp, urllib.error.URLError) as error:
         raise SystemExit(f"match {args.match_id}: {error}") from error
 

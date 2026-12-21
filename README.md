@@ -1,6 +1,6 @@
 # deadlock-winprob
 
-A live win probability engine for Deadlock esports broadcasts. A model trained on match data from the deadlock-api Parquet dumps estimates, at any moment of a match, the probability that each team wins. It is evaluated on calibration as well as accuracy, so that a displayed 70% means the team wins about 70% of the time. During a broadcast the same feature code that was used for training reads the live event stream from the deadlock-api live-events server and updates the estimate as the match unfolds.
+A live win probability engine for Deadlock esports broadcasts. A model trained on match data from the deadlock-api dumps estimates, at any moment of a match, the probability that each team wins. It is evaluated on calibration as well as accuracy, so that a displayed 70% means the team wins about 70% of the time. During a broadcast the same feature code that was used for training reads the live event stream from the deadlock-api live-events server and updates the estimate as the match unfolds.
 
 ## Setup
 
@@ -11,6 +11,8 @@ uv run python -m deadlock_winprob.build_training_data   # data/ from the deadloc
 uv run python -m deadlock_winprob.train_model           # models/ and docs/model-report.md
 uv run pytest -q
 ```
+
+The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extensions (tested with DuckDB 2.0.1). DuckDB downloads them on the first run, which needs the network; offline before that, the tests that read Vortex files are skipped.
 
 ## Live feed
 
@@ -50,6 +52,17 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 
 The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
 
+## Pre-game odds
+
+At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating learned from the Deadlock Night Shift history, game by game, so a game is only rated from the games before it (a replayed DLNS game too). A side's strength is the mean of its six players' ratings, by account id, so renamed teams, roster changes and stand-ins need nothing. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Live rosters come from the feed's player accounts. It is on only with `--pregame` (for Night Shift games: the ratings come from tournament results, not public games), and the panel says whether it is on. Swings are detected on the game state alone, so the fading edge never makes a card; a card prints the probability on screen, and the panel lists the edge's change as the "Pre-game edge" cause.
+
+```
+uv run python -m deadlock_winprob.pregame fetch     # data/pregame/dlns_games.json from dlns-stats.co.uk
+uv run python -m deadlock_winprob.pregame ratings   # data/pregame/ratings.json
+uv run winprob watch <match_id> --pregame           # also --pregame on stream_server and live_runner
+uv run python -m deadlock_winprob.pregame_report    # docs/pregame-report.md
+```
+
 ## Live test kit
 
 ```
@@ -64,5 +77,6 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 
 ## Data sources
 
-- Match data: the [deadlock-api](https://deadlock-api.com) Parquet dumps and patch list.
+- Match data: the [deadlock-api](https://deadlock-api.com) match dumps and patch list.
 - Deadlock Night Shift match ids (docs/dlns-match-ids.csv): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
+- Deadlock Night Shift history for the pre-game ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).

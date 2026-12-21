@@ -54,7 +54,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
             return 1
         match_id = matches[0]["match_id"]
     try:
-        watch(match_id, args.model, port=args.port, open_pages=not args.no_browser)
+        watch(match_id, args.model, port=args.port, open_pages=not args.no_browser, pregame=args.pregame)
     except WatchError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -96,6 +96,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     w.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--no-browser", action="store_true")
+    w.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
     w.set_defaults(run=cmd_watch)
     d = commands.add_parser("doctor", help="check everything a live session needs")
     d.set_defaults(run=cmd_doctor)

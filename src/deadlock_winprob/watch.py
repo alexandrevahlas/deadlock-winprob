@@ -19,6 +19,7 @@ from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
+from deadlock_winprob.pregame import load_ratings
 from deadlock_winprob.stream_server import serve_match
 from deadlock_winprob.swings import load_config
 
@@ -119,7 +120,16 @@ def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, clos
             closed.set()
 
 
-def watch(match_id: int, model_path: Path = DEFAULT_MODEL, server: str = DEFAULT_SERVER, port: int = 8765, open_pages: bool = True) -> Path:
+def watch(
+    match_id: int,
+    model_path: Path = DEFAULT_MODEL,
+    server: str = DEFAULT_SERVER,
+    port: int = 8765,
+    open_pages: bool = True,
+    pregame: bool = False,
+) -> Path:
+    """Watch a match. pregame adds the pre-game rating edge: for Night Shift games only, since the
+    ratings come from tournament results."""
     ensure_container()
     if not model_path.exists():
         raise WatchError(f"no model at {model_path}: run `uv run python -m deadlock_winprob.train_model` first.")
@@ -135,7 +145,7 @@ def watch(match_id: int, model_path: Path = DEFAULT_MODEL, server: str = DEFAULT
     if open_pages:
         threading.Timer(1.0, lambda: [webbrowser.open(f"http://localhost:{port}/{page}.html") for page in ("panel", "overlay")]).start()
     try:
-        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes))
+        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes, load_ratings() if pregame else None))
     except KeyboardInterrupt:
         pass
     finally:
