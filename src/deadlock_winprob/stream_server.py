@@ -30,7 +30,7 @@ from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, load_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
-from deadlock_winprob.teams import IMAGE_TYPES, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
+from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
@@ -73,12 +73,13 @@ class StreamServer:
         notes: Path | None = None,
         wall_clock: Callable[[], float] = time.time,
         teams_file: Path | None = None,
+        starting_teams: Path | None = None,
         assets: Path = ASSETS,
     ) -> None:
         self.settings = settings
         self.notes = notes
         self.teams_file = teams_file  # None: teams last only as long as the server
-        self.teams = load_teams(teams_file) if teams_file else {}  # name -> logo file, "" without one
+        self.teams = load_teams(teams_file, starting_teams) if teams_file else {}  # name -> logo file, "" without one
         self.assets = assets
         self.wall_clock = wall_clock
         self.last_tick: dict[str, Any] | None = None
@@ -315,7 +316,7 @@ async def serve_match(
     notes: Path | None = None,
     ratings: Ratings | None = None,
 ) -> None:
-    server = StreamServer(settings, notes, teams_file=TEAMS_FILE, assets=ASSETS)
+    server = StreamServer(settings, notes, teams_file=TEAMS_FILE, starting_teams=STARTING_TEAMS, assets=ASSETS)
     loop = asyncio.get_running_loop()
     async with serve(
         server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES

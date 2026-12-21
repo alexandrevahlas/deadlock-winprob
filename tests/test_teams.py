@@ -19,7 +19,7 @@ from deadlock_winprob.cards import HEADERS, icon_name
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
 from deadlock_winprob.icons import ICONS, fetch_icons
 from deadlock_winprob.stream_server import StreamServer, allowed_origins, asset
-from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, load_teams
+from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, STARTING_TEAMS, load_teams
 
 ROOT = Path(__file__).parent.parent
 
@@ -150,6 +150,20 @@ def test_a_damaged_team_list_is_set_aside_and_the_server_still_starts(tmp_path, 
     assert (tmp_path / "teams.damaged.json").read_text() == damaged
 
 
+def test_the_starting_teams_are_there_until_the_list_is_changed(tmp_path):
+    def start() -> StreamServer:
+        return StreamServer(StreamSettings(), teams_file=tmp_path / "teams.json", starting_teams=STARTING_TEAMS)
+
+    s = start()
+    assert set(s.teams) == {"Buff Enjoyers", "Cloud9", "Leviathan"}
+
+    s.command({"cmd": "remove_team", "value": "Cloud9"})
+    assert set(start().teams) == {"Buff Enjoyers", "Leviathan"}
+
+    (tmp_path / "teams.json").write_text("damaged")
+    assert set(start().teams) == {"Buff Enjoyers", "Cloud9", "Leviathan"}
+
+
 def test_a_senders_file_name_never_becomes_a_path(tmp_path):
     s = server(tmp_path)
     add(s, "../../evil", file="../../evil.svg")
@@ -198,6 +212,8 @@ def test_an_svg_logo_opened_as_a_page_runs_no_script(tmp_path):
 
 def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_websites(tmp_path, monkeypatch):
     monkeypatch.setattr(stream_server, "TEAMS_FILE", tmp_path / "teams.json")
+    (tmp_path / "starting.json").write_text('{"Cloud9": "cloud9.webp"}')
+    monkeypatch.setattr(stream_server, "STARTING_TEAMS", tmp_path / "starting.json")
     monkeypatch.setattr(stream_server, "ASSETS", tmp_path / "assets")
     with socket.socket() as free:
         free.bind(("localhost", 0))
@@ -213,7 +229,7 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
         running = asyncio.create_task(stream_server.serve_match([], None, None, StreamSettings(), port))
         await asyncio.sleep(0.3)
         async with connect(url) as one, connect(url) as two:
-            assert (await next_teams(one))["teams"] == (await next_teams(two))["teams"] == {}
+            assert (await next_teams(one))["teams"] == (await next_teams(two))["teams"] == {"Cloud9": "cloud9.webp"}
             await one.send(json.dumps({"cmd": "add_team", "value": {"name": "Évol", "file": "a.png", "data": logo}}))
             seen = [await next_teams(one), await next_teams(two)]
             async with connect(url) as late:
@@ -229,8 +245,8 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
     monkeypatch.setattr(stream_server, "feed", lambda *args: None)
     seen, refused = asyncio.run(session())
 
-    assert [list(m["teams"]) for m in seen] == [["Évol"]] * 3
-    assert list(load_teams(tmp_path / "teams.json")) == ["Évol"]
+    assert [list(m["teams"]) for m in seen] == [["Cloud9", "Évol"]] * 3
+    assert list(load_teams(tmp_path / "teams.json")) == ["Cloud9", "Évol"]
     assert refused == 403
 
 
@@ -314,11 +330,17 @@ def test_every_fetched_icon_is_named_in_the_stream_settings():
     assert set(ICONS) <= set(load_stream_settings().icons.values())
 
 
-def test_the_shipped_icons_are_set_for_headers_that_cards_use_and_their_files_stay_out_of_git():
+def test_the_shipped_icons_are_set_for_headers_that_cards_use():
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
 
     assert set(icons) <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
     assert {icon_name(cause, team) for cause in objectives for team in (0, 1)} <= set(icons)
-    for file in {*icons.values(), "team-0123456789ab.png"}:
-        assert subprocess.run(["git", "check-ignore", "-q", f"frontend/assets/{file}"], cwd=ROOT).returncode == 0, file
+
+
+def test_the_icons_and_starting_logos_ship_with_the_repo_and_logos_added_on_the_panel_do_not():
+    named = {*load_stream_settings().icons.values(), *load_teams(STARTING_TEAMS).values()} - {"shrine.png"}  # none was found
+    listed = subprocess.run(["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True)
+
+    assert {Path(file).name for file in listed.stdout.splitlines()} == named | {"README.md"}
+    assert subprocess.run(["git", "check-ignore", "-q", "frontend/assets/team-0123456789ab.png"], cwd=ROOT).returncode == 0

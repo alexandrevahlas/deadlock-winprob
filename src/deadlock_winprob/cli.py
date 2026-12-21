@@ -113,7 +113,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     w.set_defaults(run=cmd_watch)
     d = commands.add_parser("doctor", help="check everything a live session needs")
     d.set_defaults(run=cmd_doctor)
-    i = commands.add_parser("fetch-icons", help="save Valve's objective icons for the cards, outside git")
+    i = commands.add_parser("fetch-icons", help="optional: download the card icons that are missing (they already ship with the repo)")
     i.set_defaults(run=cmd_fetch_icons)
     r = commands.add_parser("session-report", help="summarise a watched match")
     r.add_argument("match_id", type=int)

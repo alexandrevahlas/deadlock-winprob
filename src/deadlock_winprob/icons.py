@@ -1,7 +1,7 @@
 """Valve's objective icons for the swing cards, as copied by the deadlock-api project and the Deadlock wiki.
 
-They belong to Valve, so the repo ships none: `winprob fetch-icons` saves them in frontend/assets/,
-which git ignores, under the file names config/stream.toml uses."""
+They belong to Valve and ship with the repo in frontend/assets/, under the file names
+config/stream.toml uses. `winprob fetch-icons` downloads the ones that are missing."""
 
 from collections.abc import Callable
 from pathlib import Path

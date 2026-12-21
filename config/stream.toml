@@ -23,11 +23,11 @@ overlay_rejuv = false
 team_names = ["Amber", "Sapphire"]
 
 # Team logos, as file names in frontend/assets/ (for example ["amber.png", "sapphire.png"]). Empty
-# shows the team's name alone. Teams registered on the panel bring their own.
+# shows the team's name alone. Teams picked on the panel bring their own.
 team_logos = ["", ""]
 
-# The icon beside each card header, as a file name in frontend/assets/. The files are not in the repo
-# (`winprob fetch-icons` saves Valve's). A header with no file, or not listed here, shows no icon.
+# The icon beside each card header, as a file name in frontend/assets/. They are Valve's.
+# A header with no file, or not listed here, shows no icon.
 [icons]
 "Walker Down" = "walker.svg"
 "Base Guardian Down" = "guardian.svg"
