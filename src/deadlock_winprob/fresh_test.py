@@ -18,9 +18,12 @@ import numpy as np
 from deadlock_winprob import dump
 from deadlock_winprob.build_training_data import RANK_LEVELS, training_rows, write_parquet
 from deadlock_winprob.metrics import TIME_BUCKETS
-from deadlock_winprob.model import KINDS, TrainingRow, load, read_rows
-from deadlock_winprob.train_model import Interval, dlns_ids, score_table, scores_by_bucket
+from deadlock_winprob.model import KINDS, Model, TrainingRow, load, read_rows
+from deadlock_winprob.train_model import Interval, by_update, dlns_ids, score_table, scores_by_bucket
 from deadlock_winprob.training_data import select_matches
+
+
+MIN_MATCHES = 30  # fewer matches than this are not scored: the intervals would say nothing
 
 
 def newer_partitions(manifest: dict[str, Any], last_partition: int) -> list[int]:
@@ -39,6 +42,24 @@ def score_saved(models_dir: Path, rows: list[TrainingRow]) -> dict[str, dict[str
     paths = {kind: models_dir / f"{kind}.json" for kind in KINDS} | {"picked": models_dir / "model.json"}
     predictions = {kind: np.array(load(path).predict_rows(rows)) for kind, path in paths.items()}
     return scores_by_bucket(rows, predictions)
+
+
+def update_section(rows: list[TrainingRow], picked: Model, updates: list[datetime]) -> list[str]:
+    """One line per game update the rows were played on, scored by the picked model."""
+    return [
+        "### By game update",
+        "",
+        f"Scored by the picked model. The newest game update known when this was built is {max(updates)} UTC.",
+        "",
+        "| update (UTC) | matches | log loss | ECE | mean p | win rate |",
+        "|---|---|---|---|---|---|",
+        *(
+            f"| {u['update'].removesuffix(' (test, picked)')} | {u['matches']} | {u['log loss']:.4f} | {u['ECE']:.4f} "
+            f"| {u['mean p']:.3f} | {u['win rate']:.3f} |"
+            for u in by_update([], rows, picked)
+        ),
+        "",
+    ]
 
 
 def main() -> None:
@@ -89,13 +110,14 @@ def main() -> None:
         "",
     ]
     for name, rows in (("Ascendant+ ranked", ranked), ("DLNS games", lobby)):
-        if not rows:
-            lines += [f"## {name}", "", "No matches.", ""]
+        if len({r["match_id"] for r in rows}) < MIN_MATCHES:
+            lines += [f"## {name}", "", "Too few matches to score.", ""]
             continue
         table = score_saved(args.models_dir, rows)
         lines += [f"## {name}", "", f"{len({r['match_id'] for r in rows})} matches, {len(rows)} rows.", ""]
         for bucket in ("all", *TIME_BUCKETS):
             lines += [f"### {'All times' if bucket == 'all' else bucket}", "", *score_table(table[bucket]), ""]
+        lines += update_section(rows, load(args.models_dir / "model.json"), updates)
     (args.docs_dir / "fresh-test.md").write_text("\n".join(lines))
     print("\n".join(lines))
 

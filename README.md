@@ -15,13 +15,16 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 | Training data | 17,015 Ascendant+ ranked matches since the newest big patch (134,063 game-state rows); test is the newest 4,254 matches |
 | Test log loss | 0.550 [0.543, 0.558], vs 0.693 for 50/50 and 0.575 for net worth alone |
 | Test calibration (ECE) | 0.013 [0.009, 0.024] |
+| Fresh matches (1,441, newer than any used) | log loss 0.562 [0.548, 0.575], ECE 0.021, AUC 0.769 |
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
 | Swing cards (8 recorded matches) | 32 of the 33 causes the match data can confirm match it; 1 to 6 cards per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
-Details: [model report](docs/model-report.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [training data](docs/training-data.md).
+The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
+
+Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [training data](docs/training-data.md).
 
 ## How it works
 
@@ -150,7 +153,8 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 
 ## Known limits
 
-- The test set was seen once before the calibration rule was final, so it is no longer untouched; `fresh_test` scores the saved models on matches newer than any used so far. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
+- The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
+- On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
 - Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
 - Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays is in progress.
 - Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.
