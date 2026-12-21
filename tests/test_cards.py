@@ -212,10 +212,43 @@ def test_a_mid_boss_card_has_the_rejuv_split_as_a_stat_not_in_its_header():
     assert card["stats"][-1] == {"label": "Rejuvs", "values": [1, 2], "text": ["1", "2"]}
 
 
-def test_a_fight_won_by_a_lane_guardian_is_named_a_team_fight():
-    before, after = even_state(600), with_change(even_state(640), guardians_0=1)
+def test_a_mid_boss_card_has_no_objectives_row():
+    before, after = steal_rows(pickups=[1, 2])
+    after["features"] = with_change(after["features"], walkers_1=2)
 
-    assert named_cause({"Guardian": 3.0, "Team fight": 1.0, "Soul lead": 0.5}, 0, before, after) == "Team fight"
+    card = make_card(MODEL, before, after, start_s=1191, names=NAMES, trigger="Mid Boss")
+
+    labels = [s["label"] for s in card["stats"]]
+    assert "Rejuvs" in labels and "Objectives" not in labels
+
+
+def test_a_fight_names_lane_guardians_only_when_they_are_the_biggest_cause():
+    before = even_state(343)
+    after = with_change(even_state(420), guardians_1=2, kill_diff=1)
+    lost_kills = {"Guardian": 15.0, "Soul lead": 4.5, "Time": -2.4, "Team fight": -4.9}  # match 157348296 at 7:00
+
+    assert named_cause(lost_kills, 1, before, after) == "Guardian"
+    assert named_cause({**lost_kills, "Pre-game edge": 16.0}, 1, before, after) == "Guardian"  # not a game event
+    assert named_cause({"Team fight": 4.0, "Guardian": 3.0}, 1, before, with_change(after, kill_diff=-3)) == "Team fight"
+
+
+def test_a_guardian_fight_says_how_many_fell():
+    before = row(even_state(343))
+    after = row(with_change(even_state(420), guardians_1=2))
+
+    card = make_card(MODEL, before, after, start_s=344, names=NAMES)
+
+    assert (card["header"], card["lines"][1], card["icon"]) == ("2 Guardians Down", "2 Guardians down", "Guardian Down")
+
+
+@pytest.mark.parametrize("taken, shown", [({"walkers_0": 1}, False), ({"walkers_0": 1, "shrines_0": 2}, True), ({"walkers_0": 1, "walkers_1": 1}, True)])
+def test_a_fight_card_counts_the_objectives_when_two_or_more_fell(taken, shown):
+    before, after = row(even_state(1500)), row(with_change(even_state(1560), **taken))
+
+    stats = {s["label"]: s["values"] for s in make_card(MODEL, before, after, start_s=1501, names=NAMES)["stats"]}
+
+    objectives = [sum(n for name, n in taken.items() if name.endswith(f"_{team}")) for team in (0, 1)]
+    assert stats.get("Objectives") == (objectives if shown else None)
 
 
 def test_every_overlay_header_is_title_case():

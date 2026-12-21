@@ -14,7 +14,7 @@ mode = "auto"
 display = "cards"
 
 # Seconds a swing card stays on the overlay.
-card_s = 6
+card_s = 8
 
 # Show the Rejuvenator buff countdown on the overlay too (it is always on the panel).
 overlay_rejuv = false
@@ -31,11 +31,14 @@ team_logos = ["", ""]
 [icons]
 "Walker Down" = "walker.svg"
 "Base Guardian Down" = "guardian.svg"
-"Shrine Down" = "shrine.png"
+"Guardian Down" = "guardian.svg"
+"Shrine Down" = "shrine.png"  # no file yet: the card shows no icon
 "Hidden King Down" = "hidden_king.png"  # a "Patron Down" card shows the Patron that fell
 "Archmother Down" = "archmother.png"
 "Mid Boss Down" = "mid_boss.png"
 "Mid Boss Stolen" = "mid_boss.png"
 "Rejuvenator Buff Recap" = "rejuvenator.svg"
 "Unstable Rift" = "rift.svg"
+"Team Fight" = "team_fight.svg"
+"Soul Lead" = "souls.svg"
 "End of Lanes" = "guardian.svg"  # the phase that ends when the lane Guardians fall

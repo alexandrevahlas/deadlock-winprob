@@ -4,7 +4,7 @@ Live win probability for Deadlock esports broadcasts, built for Deadlock Night S
 
 A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When a fight, an objective or a Mid Boss moves that probability by 10 points or more, a small card appears on stream ("Sapphire 58% → 78%, Walker down") and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
 
-<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes, Shrine and Patron, each with both teams' win probability before and after">
+<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Team Fight, End of Lanes, Shrines and Guardians, each with both teams' win probability before and after">
 
 The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams.
 
@@ -23,7 +23,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | 43 of the 44 causes the match data can confirm match it; 1 to 8 cards per 10 minutes |
+| Swing cards (8 recorded matches) | all 35 causes the match data can confirm match it (18 cards on air, 17 held back); 1 to 4 cards per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
@@ -54,12 +54,13 @@ live:      spectator feed ─> patched live-events server ─> GameState ─┘ 
 
 The logistic's change in logit between two moments splits exactly into one term per input plus a time term ([attribution.py](src/deadlock_winprob/attribution.py)). Terms are grouped into causes: Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Rift, Soul lead and Time, with each second's souls credited to that second's kills and buildings. The causes add up to the printed change.
 
-- A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began. A Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the team that stole it.
-- A fight that made no such card and moved the probability by 10 points or more makes one card when it ends.
+- A fight makes one card, 20 seconds after its last kill or objective or once it has lasted 2 minutes, if it moved the probability by 10 points or more. The card covers the whole fight and names the objective that gave the most points, so a base push is one card and two traded Walkers are none.
+- A Mid Boss makes its own card once its Rejuvenators are picked up, so a steal is credited to the team that stole it. What starts while the buff runs is covered by its recap.
+- Nothing goes on air before the End of lanes card, and two cards are at least 60 seconds apart. The caster panel still lists the cards held back, with the reason.
 - An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
 - The card names the event; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
 
-Thresholds, hold and cooldown times are in `config/swings.toml`.
+Thresholds, hold and cooldown times are in `config/swings.toml`; how long a card stays on screen (8 seconds) is in `config/stream.toml`.
 
 ### Pre-game odds
 
@@ -216,7 +217,7 @@ The full list is kept with each report.
 - Live feed: [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events), MIT licensed, with the patch in `server/`.
 - Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
 - Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
-- Objective icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
+- Card icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
 - Hero portraits in the viewer: Valve's, fetched from the deadlock-api assets when a match is shown.
 - Team logos: each team's own, from its page on [edl.gg](https://edl.gg).
 - Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).

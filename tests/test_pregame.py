@@ -419,7 +419,7 @@ def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_ch
 
 
 def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not():
-    from deadlock_winprob.delivery import is_flat, pregame_outweighs
+    from deadlock_winprob.swings import is_flat, pregame_outweighs
 
     def rows(game: tuple[float, float], shown: tuple[float, float]) -> tuple[dict, dict]:
         return {"p_team0": game[0], "p_shown": shown[0]}, {"p_team0": game[1], "p_shown": shown[1]}
