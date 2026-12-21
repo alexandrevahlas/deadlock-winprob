@@ -4,6 +4,10 @@ Live win probability for Deadlock esports broadcasts, built for Deadlock Night S
 
 A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When a fight, an objective or a Mid Boss moves that probability by 10 points or more, a small card appears on stream ("Sapphire 58% → 78%, Walker down") and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
 
+<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes, Shrine and Patron, each with both teams' win probability before and after">
+
+The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams; neither ships with the code.
+
 The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
 
 ## Results
@@ -53,7 +57,7 @@ The logistic's change in logit between two moments splits exactly into one term 
 - A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began. A Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the team that stole it.
 - A fight that made no such card and moved the probability by 10 points or more makes one card when it ends.
 - An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
-- The card names the event; the caster panel shows the top three causes with their points and a timeline of every kill and objective.
+- The card names the event; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
 
 Thresholds, hold and cooldown times are in `config/swings.toml`.
 
@@ -150,7 +154,7 @@ uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata
 | `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
 | `server/live-events.patch` | the live-events server patch |
-| `docs/` | reports and the Night Shift match ids |
+| `docs/` | reports, the README picture and the Night Shift match ids |
 
 ## Known limits
 
