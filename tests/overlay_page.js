@@ -54,6 +54,7 @@ setImmediate(() => {
     console.log(JSON.stringify({
         card: shown("card"), pct: texts("plate", "pct"), change: texts("plate", "change"),
         odds: shown("odds"), odds_text: byId.odds.textContent, rejuv: shown("rejuv"),
+        logo_files: byId.plate.all("logo").map((e) => e.src ?? null),
         title_width: byId.plate.all("title").map((e) => e.textWidth), title_size: byId.plate.all("title").map((e) => e.fontSize),
     }));
 });

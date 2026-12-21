@@ -383,3 +383,38 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     assert guardian["on_air"] is False and guardian["held"] == "pre-game edge"
     assert edge_cause < 0  # the fade took Amber down while the Guardian moved it up
     assert Gate("auto").offer(guardian) == []  # never reaches the overlay
+
+
+# A recap of a stretch where the game barely moved is flat, not outweighed: it goes on air
+
+
+# The buff ends at 4:07, while the edge still fades and moves the shown % by more, and at 12:17.
+@pytest.mark.parametrize(("killed_s", "shown_flat"), [(60, False), (550, True)])
+def test_a_flat_rejuv_recap_goes_on_air_with_ratings_on(killed_s, shown_flat):
+    from dataclasses import replace
+
+    from live_fixtures import boss_killed, rejuv
+
+    t = float(killed_s)
+    events = with_accounts(
+        stream(
+            {
+                t: [boss_killed(t, 4, None, killer=101)],
+                t + 7: [rejuv(t + 7, player=101, user_team=2, killing_team=2)],
+            },
+            until=t + 200,
+        ),
+        ACCOUNTS,
+    )
+    config = replace(LOOSE, threshold_pts=10.0)
+
+    def recap(ratings: Ratings | None) -> dict:
+        return next(m for m in pipeline(events, MODEL, config, ratings=ratings) if m.get("trigger") == "Rejuv push")
+
+    game_move = abs(recap(None)["after"] - recap(None)["before"])
+    with_prior = recap(rated())
+
+    assert with_prior["t_s"] == killed_s + 187
+    assert 100 * game_move < config.threshold_pts / 2
+    assert (100 * abs(with_prior["after"] - with_prior["before"]) < config.threshold_pts / 2) is shown_flat
+    assert with_prior["on_air"] is True and with_prior["held"] is None

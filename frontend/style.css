@@ -107,7 +107,7 @@ body.overlay {
     font-size: 11px;
     line-height: 12px;
 }
-.card .icon { width: 30px; height: 30px; object-fit: contain; }
+.card .icon { width: 36px; height: 36px; margin: -3px 0; object-fit: contain; }
 .card .title,
 .card .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card .title {

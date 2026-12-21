@@ -43,11 +43,13 @@ REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770}
     [(0.725, [72, 28]), (0.125, [12, 88]), (0.5, [50, 50]), (0.995, [99, 1]), (0.996, [99, 1]), (0.004, [1, 99]), (0, [1, 99]), (1, [99, 1])],
 )
 def test_the_two_sides_of_a_card_add_up_to_100_and_never_reach_it(p, expected):
-    shown = play(swing(before=p, after=p))
+    far = 0.9 if p < 0.6 else 0.1  # a move large enough for the change line
+    reached, left = play(swing(before=far, after=p)), play(swing(before=p, after=far))
 
-    assert shown["card"]
-    assert [int(text.rstrip("%")) for text in shown["pct"]] == expected
-    before0, after0, before1, after1 = (int(n) for n in re.findall(r"(\d+)%", shown["change"][0]))
+    assert reached["card"]
+    assert [int(text.rstrip("%")) for text in reached["pct"]] == expected
+    _, after0, _, after1 = (int(n) for n in re.findall(r"(\d+)%", reached["change"][0]))
+    before0, _, before1, _ = (int(n) for n in re.findall(r"(\d+)%", left["change"][0]))
     assert [before0, before1] == [after0, after1] == expected
 
 
@@ -67,6 +69,24 @@ def test_a_long_header_shrinks_until_it_really_fits():
 
     assert 390 < long["title_width"][0] <= 408
     assert short["title_size"] == [26]
+
+
+def test_a_card_that_moved_less_than_5_points_shows_the_percent_without_the_change():
+    flat = play(swing(before=0.52, after=0.56))
+    moved = play(swing(before=0.52, after=0.57))
+    down = play(swing(before=0.57, after=0.52))
+
+    assert flat["card"] and flat["pct"] == ["56%", "44%"] and flat["change"] == []
+    assert moved["change"] == ["52% → 57%48% → 43%"]
+    assert down["change"] == ["57% → 52%43% → 48%"]
+
+
+@pytest.mark.parametrize(
+    ("logos", "places"),
+    [(["", ""], []), (["a.png", ""], ["/assets/a.png", None]), (["", "b.png"], [None, "/assets/b.png"]), (["a.png", "b.png"], ["/assets/a.png", "/assets/b.png"])],
+)
+def test_one_logo_keeps_a_place_on_both_sides_and_none_keeps_no_place(logos, places):
+    assert play(swing(before=0.4, after=0.6), team_logos=logos)["logo_files"] == places
 
 
 def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():
