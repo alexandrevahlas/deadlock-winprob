@@ -12,8 +12,8 @@ hold_s = 5
 # with none. It then goes out as one card, for everything that happened in it.
 quiet_s = 20
 
-# A fight that lasts this many seconds no longer waits for the quiet: its card goes out as soon as
-# the change meets the two rules above.
+# A fight that lasts this many seconds is closed there: it makes its card if the change meets the two
+# rules above, else none, and what follows counts as a new fight from the probability at that point.
 max_fight_s = 120
 
 # Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster

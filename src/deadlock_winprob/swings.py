@@ -5,7 +5,7 @@ kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the
 
 - When the fight ends, it makes one swing if the probability moved at least threshold_pts since the
   baseline and stayed that far out, the same way, for the last hold_s seconds. A fight that lasts
-  max_fight_s no longer waits for the quiet: its swing comes as soon as it meets that rule.
+  max_fight_s is closed there by the same rule, and what follows is a new fight from that second.
 - A Mid Boss makes its own swing once its claim is settled: all three Rejuvenators picked up, or
   mid_boss_settle_s after the kill, so a steal is never credited to the killer. It moves the
   baseline to its own second.
@@ -255,9 +255,11 @@ class SwingDetector:
         if not quiet and t_s < fight["base"]["t_s"] + self.config.max_fight_s:
             return None
         swing = self.fight_end_swing(row)
-        if quiet or swing is not None:
+        if quiet:
             self.fight = None
-        return swing
+        elif swing is not None or abs(points(fight["base"]["p_team0"], row["p_team0"])) < self.config.threshold_pts:
+            fight["base"], fight["rows"] = row, [row]
+        return swing  # past max_fight_s, a change not yet held for hold_s is measured again next second
 
     def lanes_over(self, row: dict[str, Any]) -> bool:
         f, t_s = row["features"], row["t_s"]

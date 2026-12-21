@@ -198,12 +198,26 @@ def test_a_fight_that_never_goes_quiet_makes_its_card_after_two_minutes():
     assert [(s.start_s, s.end_s, s.on_air) for s in swings] == [(200, 319, True)]
 
 
-def test_a_long_fight_under_the_threshold_makes_its_card_as_soon_as_it_moves_enough():
-    p = steps((0, 0.50), (210, 0.55), (350, 0.60))
+def test_a_long_fight_under_the_threshold_is_closed_without_a_card():
+    p = steps((0, 0.50), (210, 0.55), (350, 0.60))  # 10 points in all, 5 on each side of the limit
+
+    assert detect_swings(rows(p, events=tuple(range(200, 390, 10))), CONFIG) == []
+
+
+def test_what_follows_a_long_fight_is_measured_from_where_it_was_closed():
+    p = steps((0, 0.50), (210, 0.55), (350, 0.67))
+
+    swings = detect_swings(rows(p, events=tuple(range(200, 390, 10)), stop=450), CONFIG)
+
+    assert [(s.start_s, s.end_s, s.before, s.after) for s in swings] == [(320, 400, 0.55, 0.67)]
+
+
+def test_a_change_just_before_the_limit_still_makes_its_card():
+    p = steps((0, 0.50), (317, 0.62))
 
     swings = detect_swings(rows(p, events=tuple(range(200, 390, 10))), CONFIG)
 
-    assert [(s.start_s, s.end_s, s.before, s.after) for s in swings] == [(200, 354, 0.50, 0.60)]  # held for hold_s
+    assert [(s.start_s, s.end_s, s.before, s.after) for s in swings] == [(200, 321, 0.50, 0.62)]  # once held for hold_s
 
 
 def test_a_building_below_the_threshold_waits_for_the_end_of_the_fight():
