@@ -13,6 +13,7 @@ import time
 import urllib.error
 import webbrowser
 from collections.abc import Callable, Iterable, Iterator
+from http.client import HTTPException
 from pathlib import Path
 
 from deadlock_winprob.delivery import load_stream_settings
@@ -25,7 +26,7 @@ from deadlock_winprob.swings import load_config
 
 CONTAINER = "live-events-patched"
 IMAGE = "live-events-patched:local"
-RECORDINGS = Path("recordings")
+RECORDINGS = Path(__file__).resolve().parents[2] / "recordings"  # the same from any folder, so spectates are counted once
 SPECTATE_LOG = RECORDINGS / "spectates.jsonl"
 SPECTATES_PER_HOUR = 6
 STOP_WAIT_S = 10
@@ -92,10 +93,17 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
         raise WatchError(f"match {match_id} cannot be spectated (HTTP {error.code}): it may be over or private. {body}".strip()) from error
     except urllib.error.URLError as error:
         raise WatchError(f"cannot reach the deadlock-api spectate endpoint: {error.reason}") from error
+    except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
+        log_spectate(match_id, now, log)  # the request got through, so it may have counted
+        raise WatchError(f"no usable answer from the deadlock-api spectate endpoint: {error!r}") from error
+    log_spectate(match_id, now, log)
+    return url
+
+
+def log_spectate(match_id: int, now: float, log: Path) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a") as f:
         f.write(json.dumps({"match_id": match_id, "time": now}) + "\n")
-    return url
 
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
