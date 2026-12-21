@@ -7,8 +7,8 @@
 </head>
 <body class="overlay">
 <div class="card" id="card"><div class="plate" id="plate"></div></div>
-<div class="odds" id="odds"></div>
-<div class="rejuv" id="rejuv"></div>
+<div class="strip left" id="odds"></div>
+<div class="strip right" id="rejuv"></div>
 <script>
 // Messages arrive already delayed and gated by the server. The text comes from the server too.
 const card = document.getElementById("card");
@@ -31,23 +31,51 @@ function image(file, className) {
     const img = element("img", className);
     img.src = "/assets/" + encodeURIComponent(file);
     img.alt = "";
+    img.onerror = () => { img.style.visibility = "hidden"; };  // no broken-image box on air; its place stays
     return img;
 }
 
-function side(team, p) {
-    // Without a logo file the team is its name alone: no stand-in mark.
+function percents(p) {
+    // Both teams' whole %, Team0 first. Team1 gets the rest, so they always add up to 100. An exact
+    // half goes to the even number, like the odds text the server sends to the panel. Never 0 or 100,
+    // which would call a game that is still on.
+    const exact = 100 * p, up = Math.round(exact);
+    const whole = exact % 1 === 0.5 && up % 2 === 1 ? up - 1 : up;
+    const p0 = Math.min(99, Math.max(1, whole));
+    return [p0, 100 - p0];
+}
+
+function textWidth(e) {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().width;
+}
+
+function fit(e) {
+    // Shrink a one-line text until it fits its box; past 9px the CSS cuts it with an ellipsis.
+    // Exact widths: scrollWidth is a whole number and misses the half pixel that already cuts it.
+    let size = parseFloat(getComputedStyle(e).fontSize);
+    while (textWidth(e) > e.getBoundingClientRect().width && size > 9) {
+        size -= 0.5;
+        e.style.fontSize = size + "px";
+    }
+}
+
+function side(team, percent) {
+    // Without logo files the teams are their names alone: no stand-in mark. With only one, the other
+    // side keeps an empty place, so the two names line up.
     const logo = settings.team_logos[team];
-    const box = element("div", "side t" + team + (logo ? "" : " nologo"));
-    const pct = element("div", "pct", String(Math.round(100 * p)));
+    const place = settings.team_logos.some(Boolean);
+    const box = element("div", "side t" + team + (place ? "" : " nologo"));
+    const pct = element("div", "pct", String(percent));
     pct.append(element("span", "sign", "%"));
-    if (logo) box.append(image(logo, "logo"));
+    if (place) box.append(logo ? image(logo, "logo") : element("div", "logo"));
     box.append(element("div", "name", settings.team_names[team]), pct);
     return box;
 }
 
 function change(before, after) {
-    const b = Math.round(100 * before), a = Math.round(100 * after);
-    return element("span", a > b ? "up" : a < b ? "down" : "flat", b + "% → " + a + "%");
+    return element("span", after > before ? "up" : after < before ? "down" : "flat", before + "% → " + after + "%");
 }
 
 function statRow(stat) {
@@ -71,18 +99,19 @@ function buildCard(message) {
         title.append(" · ", element("span", "t" + c.header_team, settings.team_names[c.header_team]));
     }
     if (title.textContent.length > 18) title.classList.add("long");
-    head.append(icon ? image(icon, "icon") : element("div", "icon"), title, element("div", "clock", clock(message.t_s)));
+    head.append(icon ? image(icon, c.cause === "Patron" ? "icon patron" : "icon") : element("div", "icon"), title, element("div", "clock", clock(message.t_s)));
+    const before = percents(message.before), after = percents(message.after);
     const teams = element("div", "teams");
-    teams.append(side(0, message.after), side(1, 1 - message.after));
+    teams.append(side(0, after[0]), side(1, after[1]));
     const split = element("div", "split");
     const a = element("div", "t0"), b = element("div", "t1");
     a.style.width = (100 * message.after) + "%";
     b.style.width = (100 * (1 - message.after)) + "%";
     split.append(a, b);
     const parts = [head, teams, split];
-    if (message.trigger !== "End of lanes") {
+    if (message.trigger !== "End of lanes" && !message.flat) {
         const line = element("div", "change");
-        line.append(change(message.before, message.after), change(1 - message.before, 1 - message.after));
+        line.append(change(before[0], after[0]), change(before[1], after[1]));
         parts.push(line);
     }
     if (c.stats && c.stats.length) {
@@ -91,6 +120,7 @@ function buildCard(message) {
         parts.push(stats);
     }
     plate.replaceChildren(...parts);
+    for (const text of plate.querySelectorAll(".title, .name")) fit(text);
 }
 
 // Cards that arrive together are shown one after the other, each for card_s seconds.
@@ -122,34 +152,43 @@ function clock(seconds) {
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
+function teamName(team) {
+    return element("span", "name t" + team, settings.team_names[team]);
+}
+
 function render() {
-    odds.textContent = lastTick ? lastTick.odds : "";
-    odds.className = settings.display === "odds" && lastTick ? "odds shown" : "odds";
+    const showOdds = settings.display === "odds" && lastTick !== null;
+    odds.classList.toggle("shown", showOdds);
+    if (showOdds) {
+        const [p0, p1] = percents(lastTick.p_team0);
+        odds.replaceChildren(teamName(0), element("span", "figure", p0 + "%"), element("span", "dot", "·"), element("span", "figure", p1 + "%"), teamName(1));
+    }
     if (settings.display !== "cards") card.className = "card";
     const left = lastRejuv && lastTick && lastRejuv.window_end_s !== null ? lastRejuv.window_end_s - lastTick.t_s : 0;
-    if (settings.overlay_rejuv && left > 0 && lastRejuv.claimed_by !== null) {
-        rejuv.textContent = settings.team_names[lastRejuv.claimed_by] + " Rejuv " + clock(left);
-        rejuv.className = "rejuv shown";
-    } else {
-        rejuv.className = "rejuv";
+    const showRejuv = settings.overlay_rejuv && left > 0 && lastRejuv.claimed_by !== null;
+    rejuv.classList.toggle("shown", showRejuv);
+    if (showRejuv) {
+        rejuv.replaceChildren(teamName(lastRejuv.claimed_by), element("span", "label", "Rejuv"), element("span", "figure", clock(left)));
     }
 }
 
 function connect() {
-    const socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/overlay");
+    const socket = new WebSocket("ws://" + location.host + "/overlay");
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
         if (message.type === "settings") settings = message;
         else if (message.type === "tick") lastTick = message;
         else if (message.type === "rejuv") lastRejuv = message;
         else if (message.type === "swing") showCard(message);
-        else if (message.type === "end" && message.error) lastTick = null;
+        else if (message.type === "end") lastTick = lastRejuv = null;  // a card on air still finishes
         render();
     };
     socket.onclose = () => setTimeout(connect, 1000);
 }
 
-connect();
+// Text is measured to fit its box, so the bundled fonts load before the first card can.
+Promise.allSettled(["700 26px Poppins", "600 14px Poppins", "700 48px 'Barlow Condensed'", "600 20px 'Barlow Condensed'"]
+    .map((font) => document.fonts.load(font))).then(connect);
 </script>
 </body>
 </html>

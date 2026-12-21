@@ -22,7 +22,7 @@ from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings
-from deadlock_winprob.swings import BUILDING_CAUSES, SwingConfig, SwingDetector
+from deadlock_winprob.swings import BUILDING_CAUSES, SwingConfig, SwingDetector, gained, points
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -71,13 +71,20 @@ def second_events(previous: dict[str, Any], current: dict[str, Any]) -> list[dic
     return out
 
 
+def is_flat(before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
+    """True when the game itself moved by less than half the swing threshold, which only a recap can.
+    Its card shows the current % without the change: before the pre-game edge has faded, the shown %
+    may have moved for no reason in the game."""
+    return abs(points(before["p_team0"], after["p_team0"])) < threshold_pts / 2
+
+
 def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], threshold_pts: float) -> bool:
-    """True when the shown probability (with the fading pre-game edge) went against the team the
-    card credits, or moved it by less than half the swing threshold. Such a card stays on the panel."""
-    if "p_shown" not in after:
+    """True when the game moved, but the shown probability (with the fading pre-game edge) went
+    against the team the card credits, or moved it by less than half the swing threshold. Such a
+    card stays on the panel."""
+    if "p_shown" not in after or is_flat(before, after, threshold_pts):
         return False
-    shown_gain = 100 * (after["p_shown"] - before["p_shown"]) * (1 if team == 0 else -1)
-    return shown_gain < threshold_pts / 2
+    return gained(team, before["p_shown"], after["p_shown"]) < threshold_pts / 2
 
 
 def pipeline(
@@ -136,6 +143,7 @@ def pipeline(
                 "after": swing.after_row.get("p_shown", swing.after),
                 "on_air": on_air,
                 "held": held,
+                "flat": is_flat(swing.before_row, swing.after_row, config.threshold_pts),
                 "trigger": swing.trigger,
                 "card": card,
             }

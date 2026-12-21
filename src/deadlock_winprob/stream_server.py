@@ -4,7 +4,7 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
 - ws://localhost:PORT/panel: every message at once, plus the settings and the cards waiting in
   manual mode; the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
-  note, sync);
+  note, sync, add_team, remove_team, pick_team);
 - ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay.
 """
 
@@ -30,16 +30,19 @@ from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, load_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
+from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 ASSETS = FRONTEND / "assets"
 FONTS = FRONTEND / "fonts"
-IMAGE_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg"}
 FONT_TYPES = {".ttf": "font/ttf"}
+# A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
+ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
 RELEASE_EVERY_S = 0.1
 MAX_DELAY_S = 600
+MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
 
 
@@ -64,9 +67,20 @@ def parse_clock(text: str) -> float:
 
 
 class StreamServer:
-    def __init__(self, settings: StreamSettings, notes: Path | None = None, wall_clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        settings: StreamSettings,
+        notes: Path | None = None,
+        wall_clock: Callable[[], float] = time.time,
+        teams_file: Path | None = None,
+        starting_teams: Path | None = None,
+        assets: Path = ASSETS,
+    ) -> None:
         self.settings = settings
         self.notes = notes
+        self.teams_file = teams_file  # None: teams last only as long as the server
+        self.teams = load_teams(teams_file, starting_teams) if teams_file else {}  # name -> logo file, "" without one
+        self.assets = assets
         self.wall_clock = wall_clock
         self.last_tick: dict[str, Any] | None = None
         self.last_card: dict[str, Any] | None = None
@@ -102,6 +116,40 @@ class StreamServer:
     def send_settings(self) -> None:
         broadcast(self.panels | self.overlays, encode(self.settings.public()))
 
+    def teams_message(self, error: str = "") -> dict[str, Any]:
+        return {"type": "teams", "teams": self.teams, "error": error}
+
+    def change_teams(self, change: Callable[[], dict[str, str]]) -> None:
+        """Save the changed list and send it to the panels, or the old one with the reason it failed."""
+        error = ""
+        try:
+            teams = change()
+            if self.teams_file:
+                save_teams(teams, self.teams_file)
+            self.teams = teams
+        except (ValueError, OSError) as failure:
+            error = str(failure)
+        broadcast(self.panels, encode(self.teams_message(error)))
+
+    def with_team(self, name: str, value: dict[str, Any]) -> dict[str, str]:
+        """The list with this team registered. Without a file it keeps the logo it has, in the list or on stream."""
+        if not name:
+            raise ValueError("a team needs a name")
+        if value.get("file"):
+            logo = save_logo(str(value["file"]), str(value.get("data", "")), self.assets)
+        else:
+            on_stream = dict(zip(self.settings.team_names, self.settings.team_logos))
+            logo = self.teams.get(name, on_stream.get(name, ""))
+        return {**self.teams, name: logo}
+
+    def set_names(self, names: list[str]) -> None:
+        """Both team names, each with its registered logo. A new name that is not registered has none:
+        the last team's logo must not stay beside it."""
+        old = zip(self.settings.team_names, self.settings.team_logos)
+        self.settings.team_logos = [self.teams.get(n, logo if n == before else "") for n, (before, logo) in zip(names, old)]
+        self.settings.team_names = names
+        self.send_settings()
+
     def command(self, message: Any) -> None:
         if not isinstance(message, dict):
             return
@@ -131,8 +179,18 @@ class StreamServer:
             self.settings.display = value
             self.send_settings()
         elif cmd == "names" and isinstance(value, list) and len(value) == 2:
-            self.settings.team_names = [str(v).strip()[:24] or old for v, old in zip(value, self.settings.team_names)]
-            self.send_settings()
+            self.set_names([clean_name(v) or old for v, old in zip(value, self.settings.team_names)])
+        elif cmd == "pick_team" and isinstance(value, dict) and value.get("side") in (0, 1) and value.get("name") in self.teams:
+            names = list(self.settings.team_names)
+            names[value["side"]] = value["name"]
+            self.set_names(names)
+        elif cmd == "add_team" and isinstance(value, dict):
+            name = clean_name(value.get("name"))
+            self.change_teams(lambda: self.with_team(name, value))
+            if name in self.settings.team_names:
+                self.set_names(self.settings.team_names)
+        elif cmd == "remove_team" and value in self.teams:
+            self.change_teams(lambda: {name: logo for name, logo in self.teams.items() if name != value})
         elif cmd == "overlay_rejuv":
             self.settings.overlay_rejuv = bool(value)
             self.send_settings()
@@ -176,6 +234,7 @@ class StreamServer:
         if path == "/panel":
             self.panels.add(connection)
             await connection.send(encode(self.settings.public()))
+            await connection.send(encode(self.teams_message()))
             for message in self.history:
                 await connection.send(encode(message))
             await connection.send(encode(self.pending_message()))
@@ -194,6 +253,13 @@ class StreamServer:
                 await connection.wait_closed()
             finally:
                 self.overlays.discard(connection)
+
+
+def allowed_origins(port: int) -> list[str | None]:
+    """Who may open a WebSocket: our own pages (an OBS browser source is one, with the same address)
+    and programs, which send no Origin. Any other website open in the browser could otherwise send
+    panel commands and save files."""
+    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}", None]
 
 
 def static_page(connection: ServerConnection, request: Request) -> Response | None:
@@ -218,7 +284,7 @@ def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str
     path = folder / name
     if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in types or not path.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix]}), path.read_bytes())
+    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes())
 
 
 def feed(
@@ -250,9 +316,11 @@ async def serve_match(
     notes: Path | None = None,
     ratings: Ratings | None = None,
 ) -> None:
-    server = StreamServer(settings, notes)
+    server = StreamServer(settings, notes, teams_file=TEAMS_FILE, starting_teams=STARTING_TEAMS, assets=ASSETS)
     loop = asyncio.get_running_loop()
-    async with serve(server.handler, "localhost", port, process_request=static_page):
+    async with serve(
+        server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES
+    ):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
         threading.Thread(target=feed, args=(server, loop, events, model, config, ratings), daemon=True).start()
         await server.release_loop()

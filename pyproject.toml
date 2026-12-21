@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Calibrated live win probability for Deadlock esports broadcasts."
 readme = "README.md"
 authors = [
-    { name = "Alexandre", email = "alexandre.vahlas@gmail.com" }
+    { name = "Alexandre", email = "91455674+alexandrevahlas@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [

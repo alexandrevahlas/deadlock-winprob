@@ -1,22 +1,81 @@
 # deadlock-winprob
 
-A live win probability engine for Deadlock esports broadcasts. A model trained on match data from the deadlock-api dumps estimates, at any moment of a match, the probability that each team wins. It is evaluated on calibration as well as accuracy, so that a displayed 70% means the team wins about 70% of the time. During a broadcast the same feature code that was used for training reads the live event stream from the deadlock-api live-events server and updates the estimate as the match unfolds.
+Live win probability for Deadlock esports broadcasts, built for Deadlock Night Shift.
 
-## Setup
+A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When a fight, an objective or a Mid Boss moves that probability by 10 points or more, a small card appears on stream ("Sapphire 58% → 78%, Walker down") and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
 
-Install [uv](https://docs.astral.sh/uv/). On macOS, LightGBM also needs the OpenMP runtime: `brew install libomp`.
+<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Base Guardian, End of Lanes, Shrine and Patron, each with both teams' win probability before and after">
+
+The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams.
+
+The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
+
+## Results
+
+All numbers come from the reports in `docs/`, with 95% intervals from match-level bootstrap resamples.
+
+| | |
+|---|---|
+| Training data | 17,015 Ascendant+ ranked matches since the newest big patch (134,063 game-state rows); test is the newest 4,254 matches |
+| Test log loss | 0.550 [0.543, 0.558], vs 0.693 for 50/50 and 0.575 for net worth alone |
+| Test calibration (ECE) | 0.013 [0.009, 0.024] |
+| Fresh matches (1,441, newer than any used) | log loss 0.562 [0.548, 0.575], ECE 0.021, AUC 0.769 |
+| Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
+| Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
+| Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
+| Swing cards (8 recorded matches) | 43 of the 44 causes the match data can confirm match it; 1 to 8 cards per 10 minutes |
+| Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
+
+The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
+
+Details: [model report](docs/model-report.md), [fresh test](docs/fresh-test.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [training data](docs/training-data.md).
+
+## How it works
 
 ```
-uv run python -m deadlock_winprob.build_training_data   # data/ from the deadlock-api dump
-uv run python -m deadlock_winprob.train_model           # models/ and docs/model-report.md
-uv run pytest -q
+training:  deadlock-api match dumps ─────────────────────> GameState ─┐
+                                                                      ├─> features() ─> model ─> P(Team0 wins)
+live:      spectator feed ─> patched live-events server ─> GameState ─┘                            │
+                                                                                                   v
+           Night Shift history ─> player ratings ─> pre-game edge (first 10 min) ──────────> shown %
+                                                                                                   │
+                                           swing detector (game-state %), causes ─> overlay.html, panel.html
 ```
 
-The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extensions (tested with DuckDB 2.0.1). DuckDB downloads them on the first run, which needs the network; offline before that, the tests that read Vortex files are skipped.
+### Model
 
-## Live feed
+- **Data.** One row per match and stats snapshot from the deadlock-api dumps: Ranked matches where both teams average Ascendant I or higher, every game update since the newest big patch, abandons and unscored games removed. The dump's last snapshot is dropped because it sits on the Core's death. Train and test are split by match, test being the newest 20%.
+- **Features.** Net worth difference and ratio, kills, Guardians, Walkers, Base Guardians, Shrines, Patron phases, Mid Boss claims and time since the last one, heroes alive, the respawn wait of each team's dead heroes, and the twelve heroes. Each weight is a curve over game time, so a Walker can be worth more at 15 minutes than at 35. Every input flips sign when the teams are swapped, so the model has no side bias and the two teams always sum to 100%.
+- **Heroes.** Each hero has its own weight at each time knot, measured at equal souls, objectives and time: what the hero adds beyond the game state, not its raw win rate. The model report has the table for every hero at 10, 20, 30 and 40 minutes.
+- **Choice and calibration.** A logistic model beat LightGBM on validation (LightGBM gain -0.0048 [-0.0079, -0.0017]), so the logistic is used. Every feature group is kept only if its own validation gain has a bootstrap interval fully above 0: heroes (+0.017) and respawn wait (+0.0007) passed, soul spread within a team and souls by hero did not. Platt scaling is chosen by cross-fitting on validation halves.
+- **Leakage.** Stats snapshots are stamped 2 s before the game state they hold, so training reads buildings, deaths and Mid Bosses at the same moment. Late respawns follow the Last Stand rule, which the dump's death durations leave out. Tests check that a row never changes when later events or the winner change.
 
-The live feed reads the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward two game messages it otherwise drops: `boss_killed` (who landed the final hit on every boss, including the Base Guardians, which are not sent as entities) and `rejuv_status` (who picked up each Rejuvenator). The model needs both: Base Guardians are a feature, and a Mid Boss steal is a kill by one team and a claim by the other. It also forwards `hud_announcement` (HUD announcements, such as a rift appearing) and `team_msg` (team messages, such as a team securing a rift with its souls, or the Soul Urn), which feed the Rift card and never the model.
+### Swing cards and causes
+
+The logistic's change in logit between two moments splits exactly into one term per input plus a time term ([attribution.py](src/deadlock_winprob/attribution.py)). Terms are grouped into causes: Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Rift, Soul lead and Time, with each second's souls credited to that second's kills and buildings. The causes add up to the printed change.
+
+- A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began. A Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the team that stole it.
+- A fight that made no such card and moved the probability by 10 points or more makes one card when it ends.
+- An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
+- The card names the event; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
+
+Thresholds, hold and cooldown times are in `config/swings.toml`.
+
+### Pre-game odds
+
+At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating, in logit units, learned from the Night Shift history, game by game, so a game is only rated from the games before it. A side's strength is the mean of its six players' ratings by account id, so renamed teams, roster changes and stand-ins need no manual input. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Cards are detected on the game state alone, so the fading edge never makes a card. It is on only with `--pregame`, for Night Shift games.
+
+### Live feed
+
+The feed comes from the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward four game messages it otherwise drops: `boss_killed` (the final hit on every boss, including the Base Guardians, which are not sent as entities), `rejuv_status` (who picked up each Rejuvenator), `hud_announcement` (a rift appearing) and `team_msg` (a team securing a rift, or the Soul Urn). The first two feed the model; the last two only feed the Rift card and the panel.
+
+The client spectates a match once and connects and reconnects through its broadcast URL, holds the clock during pauses, and marks gaps instead of guessing through them. Every session is recorded, and a recording replays through the same code, so a broadcast can be rehearsed and every number reproduced.
+
+## Running a broadcast
+
+Install [uv](https://docs.astral.sh/uv/) and Docker. On macOS, LightGBM also needs the OpenMP runtime: `brew install libomp`.
+
+Build the patched live-events server once:
 
 ```
 git clone https://github.com/deadlock-api/deadlock-api.git && cd deadlock-api
@@ -24,59 +83,101 @@ git checkout ac4ed357cb99c5efacb77c0f114c5cfe7bd8a1bf
 git apply /path/to/deadlock-winprob/server/live-events.patch
 docker build -f live-events/Dockerfile -t live-events-patched:local \
   --label winprob.patch=$(shasum -a 256 /path/to/deadlock-winprob/server/live-events.patch | cut -d" " -f1) .
-docker run -d --name live-events-patched -p 3000:3000 live-events-patched:local
 ```
 
 Then, from this repository:
 
 ```
-uv run python -m deadlock_winprob.live_runner live <match_id>              # one JSON line per second
-uv run python -m deadlock_winprob.live_runner record <match_id>            # recordings/<match_id>.jsonl.gz
-uv run python -m deadlock_winprob.live_runner replay <recording> --fast    # same output from a recording
-uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz --metadata-dir <dir>   # docs/live-parity.md
+uv run winprob doctor                       # Docker, image, model, hero names, spectates left, disk
+uv run winprob find --top                   # the live matches with the highest match score
+uv run winprob find --player <name>         # Steam id, profile URL, vanity name or a name in streamers.toml
+uv run winprob watch <match_id>             # add --pregame for Night Shift games
+uv run winprob fetch-icons                  # optional: download missing card icons (they already ship)
+uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
 ```
 
-Each row holds `t_s`, `joined_at_s` (Mid Boss and Base Guardian kills before it are unknown), the features, `p_team0` and `mid_bosses` (each Mid Boss's killer, Rejuvenator pickups per team, claimer, revives used and buff window end), `rifts` (when each appeared, when and by which team it was secured, and the rift souls per team) and `urns` (each Soul Urn's pickup, team, return and souls); these are shown on stream, never a model input. Missing ticks give a `gap_from_s` / `gap_to_s` row, and the last row is `{"end": true}` with the `winner` once a Core falls, or the `error` if the stream stopped early.
+`watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages:
 
-Live match ids come from `https://api.deadlock-api.com/v1/matches/active`. Anonymous spectating is limited to 6 matches per hour per IP, so the client spectates a match once and connects and reconnects through its broadcast URL; `--broadcast-url` skips spectating. The parity check reads official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
+- `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
+- `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-## Swing cards
+Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons are in `frontend/assets/`; without an image a card shows the team's name alone and no icon. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
-A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began (a Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the right team). A fight (kills, hero deaths, buildings, Mid Boss) that made no such card and moved the win probability by at least 10 points makes one card when it ends. Its change in the model's logit splits exactly into one term per input plus a time term, grouped into causes (Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Rift, Soul lead, Time). The card names what happened in the fight, and the caster panel shows the top 3 causes with their points, with each second's souls credited to that second's kills and buildings, plus a timeline of every kill and objective. A rift makes an Unstable Rift card for the team that secured it, covering the fight around it, once that fight is over. Defaults are in `config/swings.toml` and `config/stream.toml`.
+To rehearse on a recording:
 
 ```
-uv run python -m deadlock_winprob.stream_server --match-id <match_id>
 uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 4
-uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir <dir>   # docs/swings-report.md
 ```
 
-The server prints two addresses: `overlay.html` is a transparent OBS browser source showing swing cards or a one-line odds bar, and `panel.html` is the private caster panel (live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode, team names). The panel gets every message at once; the overlay gets them after the stream delay.
-
-## Pre-game odds
-
-At 0:00 the model already knows the heroes. Pre-game odds add who plays them: every player has a rating learned from the Deadlock Night Shift history, game by game, so a game is only rated from the games before it (a replayed DLNS game too). A side's strength is the mean of its six players' ratings, by account id, so renamed teams, roster changes and stand-ins need nothing. The rating difference is added to the model's logit at 0:00 and fades out linearly by 10:00, as the game state takes over. Live rosters come from the feed's player accounts. It is on only with `--pregame` (for Night Shift games: the ratings come from tournament results, not public games), and the panel says whether it is on. Swings are detected on the game state alone, so the fading edge never makes a card; a card prints the probability on screen, and the panel lists the edge's change as the "Pre-game edge" cause.
+## Pre-game ratings
 
 ```
 uv run python -m deadlock_winprob.pregame fetch     # data/pregame/dlns_games.json from dlns-stats.co.uk
 uv run python -m deadlock_winprob.pregame ratings   # data/pregame/ratings.json
-uv run winprob watch <match_id> --pregame           # also --pregame on stream_server and live_runner
 uv run python -m deadlock_winprob.pregame_report    # docs/pregame-report.md
 ```
 
-## Live test kit
+Fetch before a broadcast, never during a game. A player new to Night Shift rates 0.
+
+## Reproducing the model
 
 ```
-uv run winprob doctor                       # Docker, image, model, hero names, spectates left, disk
-uv run winprob find --top                   # the live matches with the highest match score
-uv run winprob find --player <steam id, profile URL, vanity name or a name in streamers.toml>
-uv run winprob watch <match_id>             # or --player <name>
-uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
+uv run python -m deadlock_winprob.build_training_data   # data/ from the deadlock-api dump
+uv run python -m deadlock_winprob.train_model           # models/ and docs/model-report.md
+uv run python -m deadlock_winprob.fresh_test            # saved models on newer matches, no refit
+uv run pytest -q
 ```
 
-`watch` starts the live-events container if needed, spectates the match once, records it to `recordings/<match_id>.jsonl.gz`, serves the overlay and the caster panel, and opens both. Ctrl-C stops it and keeps the recording. The panel shows our game clock: typing the clock seen on stream into "stream clock" gives how far our feed (Valve's spectator stream) is behind the stream. The note buttons save the game time, wall time, current probability and last card to `recordings/<match_id>.notes.jsonl`. `streamers.toml` (see `streamers.example.toml`, not committed) maps names to Steam accounts.
+The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extensions (tested with DuckDB 2.0.1). DuckDB downloads them on the first run, which needs the network; offline before that, the tests that read Vortex files are skipped.
+
+The other reports:
+
+```
+uv run python -m deadlock_winprob.live_runner record <match_id>     # recordings/<match_id>.jsonl.gz
+uv run python -m deadlock_winprob.live_runner replay <recording> --fast
+uv run python -m deadlock_winprob.live_parity recordings/<match_id>.jsonl.gz --metadata-dir <dir>   # docs/live-parity.md
+uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir <dir>          # docs/swings-report.md
+```
+
+`live_runner` prints one JSON line per second: game time, features, `p_team0`, and the Mid Boss, rift and Soul Urn state shown on stream. Missing ticks give a gap row, and the last row holds the winner once a Core falls. The parity and swings reports read official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
+
+## Repository layout
+
+| path | what |
+|---|---|
+| `src/deadlock_winprob/features.py` | `GameState` and `features()`, the one feature function for training, live and replay |
+| `dump.py`, `training_data.py`, `build_training_data.py` | reading the dumps, filters, split, training rows |
+| `model.py`, `train_model.py`, `metrics.py`, `fresh_test.py` | time-varying logistic, LightGBM baseline, calibration, bootstrap metrics, model report |
+| `live_events.py`, `live_state.py`, `live_runner.py`, `live_parity.py` | live feed client, game state from events, recording and replay, parity check |
+| `swings.py`, `attribution.py`, `cards.py` | swing detection, exact cause split, card text |
+| `delivery.py`, `stream_server.py`, `frontend/` | messages, stream delay and manual gate, overlay and caster panel |
+| `pregame.py`, `pregame_report.py` | player ratings and the pre-game edge |
+| `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
+| `server/live-events.patch` | the live-events server patch |
+| `docs/` | reports, the README picture and the Night Shift match ids |
+
+## Known limits
+
+- The test set was seen once before the calibration rule was final, so it is no longer untouched. On test, Platt scaling slightly worsens ECE (0.013 vs 0.009 uncalibrated), which the report flags.
+- On matches newer than any used, the model loses 0.012 log loss against the test set. Part of the calibration gap (ECE 0.021 vs 0.013) is side imbalance: Team0 won 52.1% of these matches, and even a constant 50% has an ECE of 0.021 there. The model treats both sides the same by design, so it cannot follow that.
+- Night Shift evaluation rests on 56 games with game-state rows and 111 pre-game games: intervals are wide. The pre-game fade time (10 minutes) has no held-out check.
+- Training rows exist only at the dump's stats snapshots (every 3 minutes, then 5). Training on every second of full match replays is in progress.
+- Rifts are not a model input: the training dump has no rift data. A rift moves the probability only through the souls it gives, which the panel credits to the Rift cause.
+- A stream joined late misses Mid Boss and Base Guardian kills that happened before the join. Spectating is rate limited to 6 matches per hour per IP.
+- The logistic sees team differences, so it cannot tell six alive against five from two against one; LightGBM can, but did not do better.
+
+The full list is kept with each report.
 
 ## Data sources
 
 - Match data: the [deadlock-api](https://deadlock-api.com) match dumps and patch list.
-- Deadlock Night Shift match ids (docs/dlns-match-ids.csv): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
-- Deadlock Night Shift history for the pre-game ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
+- Live feed: [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events), MIT licensed, with the patch in `server/`.
+- Night Shift match ids (`docs/dlns-match-ids.csv`): [edl.gg](https://edl.gg) event pages, cross-checked with [dlns-stats.co.uk](https://dlns-stats.co.uk).
+- Night Shift history for the player ratings (teams, rosters, results): [dlns-stats.co.uk](https://dlns-stats.co.uk).
+- Objective icons: Valve's, from Deadlock, copied from the deadlock-api assets and the [Deadlock wiki](https://deadlock.wiki).
+- Team logos: each team's own, from its page on [edl.gg](https://edl.gg).
+- Fonts: Poppins and Barlow Condensed, under the SIL Open Font License (`frontend/fonts/`).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled fonts keep their own SIL Open Font License. The license does not cover the Deadlock icons, which belong to Valve, or the team logos, which belong to their teams.

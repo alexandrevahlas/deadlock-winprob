@@ -10,12 +10,45 @@
 <section>
     <h2>Win probability (live, not delayed)</h2>
     <div class="row">
+        <span class="logo" data-team="0"></span>
         <div class="big" id="prob">waiting for the game</div>
+        <span class="logo" data-team="1"></span>
         <div class="status" id="clock"></div>
-        <div class="status" id="connection">connecting</div>
+        <div class="link" id="connection">connecting</div>
         <div class="status" id="pregame">pre-game odds off</div>
     </div>
-    <canvas id="curve" width="900" height="160"></canvas>
+    <canvas id="curve"></canvas>
+</section>
+
+<section>
+    <h2>Stream</h2>
+    <div class="row">
+        <span class="group">
+            <label><input type="radio" name="mode" value="auto"> auto</label>
+            <label><input type="radio" name="mode" value="manual"> manual</label>
+        </span>
+        <span class="group">
+            <label><input type="radio" name="display" value="cards"> swing cards</label>
+            <label><input type="radio" name="display" value="odds"> odds line</label>
+        </span>
+        <label>delay <input type="number" id="delay" min="0" step="1"> s</label>
+        <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
+    </div>
+    <div class="row">
+        <span class="team t0"><span class="logo" data-team="0"></span><select class="pick" data-team="0" aria-label="Hidden King team" title="Hidden King side"></select><input type="text" id="name0" maxlength="24" aria-label="Hidden King team name" title="Hidden King side"></span>
+        <span class="team t1"><span class="logo" data-team="1"></span><select class="pick" data-team="1" aria-label="Archmother team" title="Archmother side"></select><input type="text" id="name1" maxlength="24" aria-label="Archmother team name" title="Archmother side"></span>
+        <button id="save-names">set names</button>
+    </div>
+    <details id="teams">
+        <summary>Teams</summary>
+        <div class="row">
+            <input type="text" id="team-name" maxlength="24" placeholder="team name" aria-label="New team name">
+            <label>logo <input type="file" id="team-logo" accept=".png,.svg,.webp,.jpg,.jpeg"></label>
+            <button id="add-team">add team</button>
+            <span class="status" id="team-status"></span>
+        </div>
+        <ul id="team-list"></ul>
+    </details>
 </section>
 
 <section>
@@ -26,7 +59,7 @@
         <button id="sync">sync</button>
         <span class="status" id="sync-result"></span>
     </div>
-    <div class="row" style="margin-top: 8px">
+    <div class="row">
         <button class="note" data-kind="card right">card right</button>
         <button class="note" data-kind="card wrong">card wrong</button>
         <button class="note" data-kind="missed swing">missed swing</button>
@@ -37,44 +70,27 @@
     </div>
 </section>
 
-<section>
-    <h2>Rejuvenator buff</h2>
-    <div id="rejuv" class="status">no Mid Boss yet</div>
-</section>
+<div class="columns">
+    <section>
+        <h2>Rejuvenator buff</h2>
+        <div id="rejuv" class="status">no Mid Boss yet</div>
+    </section>
 
-<section>
-    <h2>Soul Urn</h2>
-    <div id="urn" class="status">no urn picked up yet</div>
-</section>
+    <section>
+        <h2>Soul Urn</h2>
+        <div id="urn" class="status">no urn picked up yet</div>
+    </section>
 
-<section>
-    <h2>Swings</h2>
-    <ul id="swings"></ul>
-</section>
+    <section>
+        <h2>Swings</h2>
+        <ul id="swings"></ul>
+    </section>
 
-<section>
-    <h2>Timeline (kills, buildings, Mid Boss; change of Team0's % in that second)</h2>
-    <ul id="timeline"></ul>
-</section>
-
-<section>
-    <h2>Stream</h2>
-    <div class="row">
-        <label><input type="radio" name="mode" value="auto"> auto</label>
-        <label><input type="radio" name="mode" value="manual"> manual</label>
-        <span class="status">|</span>
-        <label><input type="radio" name="display" value="cards"> swing cards</label>
-        <label><input type="radio" name="display" value="odds"> odds line</label>
-        <span class="status">|</span>
-        <label>delay <input type="number" id="delay" min="0" step="1"> s</label>
-        <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
-    </div>
-    <div class="row" style="margin-top: 8px">
-        <label>Team0 <input type="text" id="name0"></label>
-        <label>Team1 <input type="text" id="name1"></label>
-        <button id="save-names">set names</button>
-    </div>
-</section>
+    <section>
+        <h2>Timeline (kills, buildings, Mid Boss; change of <span id="timeline-team">Amber</span>'s % in that second)</h2>
+        <ul id="timeline"></ul>
+    </section>
+</div>
 
 <script>
 const swingsList = document.getElementById("swings");
@@ -87,6 +103,7 @@ let decisions = {};
 let swings = [];
 let lastRejuv = null;
 let events = [];
+let teams = {};  // registered teams: name -> logo file, "" without one
 
 function send(cmd, value) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({cmd, value}));
@@ -98,32 +115,72 @@ function clock(seconds) {
 }
 
 function names() {
-    return settings ? settings.team_names : ["Team0", "Team1"];
+    return settings ? settings.team_names : ["Amber", "Sapphire"];
 }
 
+function connection(text, state) {
+    const box = document.getElementById("connection");
+    box.textContent = text;
+    box.className = "link " + state;  // "on", "lost" or "" once the game is over
+}
+
+let curveQueued = false;
+
 function drawCurve() {
+    // At most one drawing per frame: a panel that connects late gets the whole game at once.
+    if (curveQueued) return;
+    curveQueued = true;
+    requestAnimationFrame(() => {
+        curveQueued = false;
+        paintCurve();
+    });
+}
+
+function paintCurve() {
+    const w = curve.clientWidth, h = curve.clientHeight, scale = window.devicePixelRatio || 1;
+    curve.width = w * scale;
+    curve.height = h * scale;
     const ctx = curve.getContext("2d");
-    const w = curve.width, h = curve.height;
-    ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = "#555";
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2);
-    ctx.lineTo(w, h / 2);
-    ctx.stroke();
+    ctx.scale(scale, scale);
+    const color = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+    const left = 40, bottom = h - 20;  // room for the % and minute labels
+    const y = (p) => bottom - p * bottom;
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    for (const p of [0.25, 0.5, 0.75]) {
+        ctx.fillStyle = p === 0.5 ? color("--line") : color("--grid");
+        ctx.fillRect(left, y(p), w - left, 1);
+        ctx.fillStyle = color("--ink-soft");
+        ctx.fillText(100 * p + "%", left - 8, y(p));
+    }
     if (ticks.length < 2) return;
     const t0 = ticks[0].t_s, t1 = ticks[ticks.length - 1].t_s;
-    const x = (t) => (t1 === t0 ? 0 : (t - t0) / (t1 - t0) * w);
-    ctx.strokeStyle = "#f2f2f2";
-    ctx.beginPath();
-    ticks.forEach((tick, i) => {
-        const y = h - tick.p_team0 * h;
-        if (i === 0) ctx.moveTo(x(tick.t_s), y);
-        else ctx.lineTo(x(tick.t_s), y);
-    });
-    ctx.stroke();
-    ctx.fillStyle = "#c8c8c8";
-    for (const swing of swings) ctx.fillRect(x(swing.t_s) - 1, 0, 2, h);
+    const x = (t) => left + (t1 === t0 ? 0 : (t - t0) / (t1 - t0) * (w - left));
+    ctx.textAlign = "center";
+    for (let t = Math.ceil(t0 / 300) * 300; t <= t1; t += 300) {
+        if (x(t) > left + 16 && x(t) < w - 16) ctx.fillText(clock(t), x(t), h - 8);
+    }
+    for (const swing of swings) {
+        ctx.fillStyle = color(swing.held ? "--grid" : "--ink-soft");
+        ctx.fillRect(x(swing.t_s) - 0.5, 0, 1, bottom);
+    }
+    // Team0's %, in the color of the team that is ahead: the same line drawn in each half.
+    const line = new Path2D();
+    ticks.forEach((tick, i) => (i ? line.lineTo(x(tick.t_s), y(tick.p_team0)) : line.moveTo(x(tick.t_s), y(tick.p_team0))));
+    ctx.lineWidth = 2;
+    for (const [team, top] of [["--team0", 0], ["--team1", bottom / 2]]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, top, w - left, bottom / 2);
+        ctx.clip();
+        ctx.strokeStyle = color(team);
+        ctx.stroke(line);
+        ctx.restore();
+    }
 }
+
+window.addEventListener("resize", drawCurve);
 
 function renderProb() {
     const last = ticks[ticks.length - 1];
@@ -167,14 +224,15 @@ function renderSwings() {
         else if (swing.held === "cooldown") status.textContent = "held: cooldown";
         else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it
         else if (pending.has(swing.id)) {
-            status.textContent = "waiting ";
+            status.textContent = "waiting";
             const go = document.createElement("button");
             go.textContent = "send to stream";
+            go.className = "main";
             go.onclick = () => send("send", swing.id);
             const drop = document.createElement("button");
             drop.textContent = "drop";
             drop.onclick = () => send("drop", swing.id);
-            status.append(go, " ", drop);
+            status.append(go, drop);
         } else if (decisions[swing.id] === "dropped") status.textContent = "dropped";
         else status.textContent = "on air";
         li.append(status);
@@ -210,12 +268,97 @@ function renderSync(message) {
         : "feed is " + (-s) + " s ahead of stream: set the delay to " + Math.round(message.suggested_delay_s) + " s";
 }
 
+function fillLogo(slot, file) {
+    // The space stays without a logo file, so the page does not move when one is added.
+    const img = document.createElement("img");
+    if (file) img.src = "/assets/" + encodeURIComponent(file);
+    img.alt = "";
+    img.onerror = () => slot.replaceChildren();
+    slot.replaceChildren(...(file ? [img] : []));
+}
+
+function renderLogos() {
+    for (const slot of document.querySelectorAll(".logo[data-team]")) fillLogo(slot, settings.team_logos[slot.dataset.team]);
+}
+
+function registeredTeams() {
+    return Object.keys(teams).sort((a, b) => a.localeCompare(b));
+}
+
+function renderPicks() {
+    // The dropdown shows the team on that side, or "pick a team" when its name was typed by hand.
+    const registered = registeredTeams();
+    for (const pick of document.querySelectorAll(".pick")) {
+        const current = names()[pick.dataset.team];
+        pick.replaceChildren(new Option("pick a team", ""), ...registered.map((name) => new Option(name, name)));
+        pick.value = registered.includes(current) ? current : "";
+        pick.disabled = registered.length === 0;
+    }
+}
+
+function renderTeams() {
+    renderPicks();
+    document.getElementById("team-list").replaceChildren(...registeredTeams().map((name) => {
+        const li = document.createElement("li");
+        const slot = document.createElement("span");
+        const label = document.createElement("span");
+        const remove = document.createElement("button");
+        slot.className = "logo";
+        fillLogo(slot, teams[name]);
+        label.textContent = name;
+        remove.textContent = "remove";
+        remove.setAttribute("aria-label", "remove " + name);
+        remove.onclick = () => sendTeam("remove_team", name, name);
+        li.className = "row";
+        li.append(slot, label, remove);
+        return li;
+    }));
+}
+
+const MAX_LOGO_BYTES = 2000000;  // the server refuses a larger one too
+let asked = null;  // the team command this panel sent, until the server answers
+
+function sendTeam(cmd, name, value) {
+    asked = {cmd, name};
+    send(cmd, value);
+}
+
+async function addTeam() {
+    const name = document.getElementById("team-name"), logo = document.getElementById("team-logo");
+    const status = document.getElementById("team-status"), file = logo.files[0];
+    const team = name.value.trim();
+    if (!team) status.textContent = "a team needs a name";
+    else if (file && file.size > MAX_LOGO_BYTES) status.textContent = "a logo must be a file of up to 2 MB";
+    else if (!file) sendTeam("add_team", team, {name: team});
+    else {
+        let text = "";
+        for (const byte of new Uint8Array(await file.arrayBuffer())) text += String.fromCharCode(byte);
+        sendTeam("add_team", team, {name: team, file: file.name, data: btoa(text)});
+    }
+}
+
+function teamsChanged(message) {
+    // Every panel gets this message; only the one that asked shows the error or clears its form.
+    teams = message.teams;
+    renderTeams();
+    if (!asked) return;
+    const added = asked.cmd === "add_team", done = registeredTeams().includes(asked.name) === added;
+    if (!message.error && !done) return;
+    asked = null;
+    document.getElementById("team-status").textContent = message.error;
+    if (added && !message.error) document.getElementById("team-name").value = document.getElementById("team-logo").value = "";
+}
+
 function renderSettings() {
+    renderLogos();
+    renderPicks();
     for (const input of document.querySelectorAll("input[name=mode]")) input.checked = input.value === settings.mode;
     for (const input of document.querySelectorAll("input[name=display]")) input.checked = input.value === settings.display;
     const delay = document.getElementById("delay");
     if (document.activeElement !== delay) delay.value = settings.delay_s;
     document.getElementById("overlay-rejuv").checked = settings.overlay_rejuv;
+    document.getElementById("timeline-team").textContent = settings.team_names[0];
+    renderTimeline();
     for (const i of [0, 1]) {
         const input = document.getElementById("name" + i);
         if (document.activeElement !== input) input.value = settings.team_names[i];
@@ -230,13 +373,17 @@ document.getElementById("delay").onchange = (e) => {
     else e.target.value = settings.delay_s;
 };
 document.getElementById("overlay-rejuv").onchange = (e) => send("overlay_rejuv", e.target.checked);
+for (const pick of document.querySelectorAll(".pick")) {
+    pick.onchange = () => pick.value && send("pick_team", {side: Number(pick.dataset.team), name: pick.value});
+}
+document.getElementById("add-team").onclick = addTeam;
 document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
 
 function connect() {
-    socket = new WebSocket("ws://" + (location.host || "localhost:8765") + "/panel");
+    socket = new WebSocket("ws://" + location.host + "/panel");
     socket.onopen = () => {
-        document.getElementById("connection").textContent = "connected";
+        connection("connected", "on");
         ticks = []; swings = []; events = []; pending = new Set();
     };
     socket.onmessage = (event) => {
@@ -247,6 +394,7 @@ function connect() {
             document.getElementById("pregame").textContent = message.pregame ? "pre-game odds on" : "pre-game odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
+        else if (message.type === "teams") teamsChanged(message);
         else if (message.type === "sync") renderSync(message);
         else if (message.type === "note") document.getElementById("note-saved").textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
@@ -259,11 +407,11 @@ function connect() {
             renderSwings();
         }
         else if (message.type === "end") {
-            document.getElementById("connection").textContent = message.error ? message.error : "game over";
+            connection(message.error || "game over", message.error ? "lost" : "");
         }
     };
     socket.onclose = () => {
-        document.getElementById("connection").textContent = "disconnected, retrying";
+        connection("disconnected, retrying", "lost");
         setTimeout(connect, 1000);
     };
 }
