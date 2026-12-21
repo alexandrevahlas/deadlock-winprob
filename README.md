@@ -118,11 +118,15 @@ uv run winprob viewer                       # http://localhost:8780
 uv run winprob viewer --recording <recording> --speed 4
 ```
 
+<img src="docs/images/viewer.png" width="720" alt="The match viewer on the sample match: both teams' odds and heroes, the win probability curve with a mark for every kill, building and Mid Boss, and the list of swings with their causes">
+
+The picture shows the sample match under example team names; Leviathan and Cloud9 did not play it.
+
 - **Sample match.** The page lists a recorded ranked match, without player names, that opens with no Docker, no spectate and no network.
 - **Following a match.** Type its id for the odds, the curve with every kill, objective and swing, and the causes of each swing. Point at a mark to read what happened. This needs the live-events server above; the viewer starts its container if needed and never stops it.
-- **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first.
-- **Spoiler delay.** Holds back the whole page, the result included.
-- **Night Shift ratings.** Off unless ticked, and never applied to a match in the public list or with fewer than 6 rated players.
+- **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. Street Brawl and other modes the model does not know are refused.
+- **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened.
+- **Night Shift ratings.** Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
 - **Teams.** Picked for each side from the caster panel's list.
 
 Matches are saved in `recordings/viewer/` and can be opened again from the page. Hero portraits are fetched once each from the deadlock-api assets; without a connection the page shows initials.
