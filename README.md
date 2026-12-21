@@ -12,6 +12,8 @@ uv run python -m deadlock_winprob.train_model           # models/ and docs/model
 uv run pytest -q
 ```
 
+The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extensions (tested with DuckDB 2.0.1). DuckDB downloads them on the first run, which needs the network; offline before that, the tests that read Vortex files are skipped.
+
 ## Live feed
 
 The live feed reads the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward two game messages it otherwise drops: `boss_killed` (who landed the final hit on every boss, including the Base Guardians, which are not sent as entities) and `rejuv_status` (who picked up each Rejuvenator). The model needs both: Base Guardians are a feature, and a Mid Boss steal is a kill by one team and a claim by the other. It also forwards `hud_announcement` (HUD announcements, such as a rift appearing) and `team_msg` (team messages, such as a team securing a rift with its souls, or the Soul Urn), which feed the Rift card and never the model.

@@ -203,7 +203,7 @@ def main() -> None:
     raw_dir = data_dir / "raw"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    manifest = dump.fetch_json(dump.MANIFEST_URL)
+    manifest = dump.fetch_manifest()
     big_days = dump.big_patch_days()
     patch_start = max(big_days)
     updates = dump.game_updates(big_days)

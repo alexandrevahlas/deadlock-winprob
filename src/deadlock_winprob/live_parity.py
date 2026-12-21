@@ -290,7 +290,7 @@ def main() -> None:
             players = metadata_players(json.loads(saved.read_text())["match_info"])
         else:
             if manifest is None:  # only needed for a match without saved metadata
-                manifest = dump.fetch_json(dump.MANIFEST_URL)
+                manifest = dump.fetch_manifest()
                 dump.load_extensions(con)
             players = dump_players(con, manifest, match_id)
         if len(players) != 12:

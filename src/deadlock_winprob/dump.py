@@ -1,6 +1,7 @@
 """Download and cache the match_player columns this project needs from the deadlock-api dump."""
 
 import json
+import re
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any
 import duckdb
 
 MANIFEST_URL = "https://data.deadlock-api.com/v2/manifest.json"
+FILE_URL = re.compile(r"https://data\.deadlock-api\.com/[\w./-]+")
 BIG_PATCH_DAYS_URL = "https://api.deadlock-api.com/v1/patches/big-days"
 # Valve posts every game update, minor ones included, as a Steam announcement.
 STEAM_ANNOUNCEMENTS_URL = (
@@ -59,6 +61,17 @@ def fetch_json(url: str) -> Any:
     request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.load(response)
+
+
+def fetch_manifest() -> dict[str, Any]:
+    """The dump's manifest. Its file URLs are written into SQL, so any URL that is not a plain
+    path on the dump's host stops here."""
+    manifest = fetch_json(MANIFEST_URL)
+    for f in manifest["tables"]["match_player"]["files"]:
+        url = f"{manifest['public_url']}/{f['key']}"
+        if not FILE_URL.fullmatch(url):
+            raise ValueError(f"unexpected file URL in the dump manifest: {url!r}")
+    return manifest
 
 
 def big_patch_days() -> list[datetime]:
