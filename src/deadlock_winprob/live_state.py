@@ -12,7 +12,8 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   from hero_killed (the second of the event), matched to the player through the pawn's controller.
 - A building is destroyed at its first health 0 (health 1 for the Patron, whose first phase ends
   there) or when its entity is deleted. One that is missing from the stream counts as destroyed,
-  which covers a stream joined late.
+  which covers a stream joined late. A Patron's first phase also ends at its boss_killed, since its
+  health does not always show 1 (it stopped at 5 in replay 151529740 and at 7 in 151481271).
 - Base Guardians are not sent as entities. Each lane has two; boss_killed names them by objective
   id, and the dump's objective time is the second one.
 - The Mid Boss kill goes to the team of the hero with the final hit (boss_killed). The claim goes to
@@ -31,7 +32,9 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
 - The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
   while the game rules say paused.
 - A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
-  as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls.
+  as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls. The Core stands at full
+  health 13.5 s after its Patron's boss_killed (10 of 10 recorded matches), so a 0 before its health
+  has risen again is still the first phase.
 - More than 64 missing ticks between two tick_end events is a gap: the seconds in it are not
   written, and a Gap is reported instead.
 """
@@ -57,6 +60,7 @@ BUILDINGS = {
 }
 BASE_GUARDIAN_OBJECTIVES = range(12, 16)  # ECitadelTeamObjective BarrackBoss_Lane1 to Lane4
 BASE_GUARDIANS_PER_LANE = 2
+PATRON_OBJECTIVE = 9  # ECitadelTeamObjective Titan, killed when a Patron's first phase ends
 # A respawned hero is near full health; a dead one can show some health at the base before that
 # (233 of 1895 in a recorded match), and a respawn has been seen at 1665 of 2149.
 RESPAWN_HEALTH_SHARE = 0.5
@@ -150,6 +154,7 @@ class Tracker:
     entity_types: dict[int, str] = field(default_factory=dict)
     last_tick: dict[int, int] = field(default_factory=dict)
     destroyed: set[int] = field(default_factory=set)
+    between_phases: set[int] = field(default_factory=set)  # Patrons killed, whose Core does not stand yet
     base_guardian_kills: Counter[tuple[int, int]] = field(default_factory=Counter)
     mid_boss_kills: Counter[int] = field(default_factory=Counter)
     mid_boss_claims: Counter[int] = field(default_factory=Counter)
@@ -214,11 +219,14 @@ class Tracker:
         was_destroyed = index in self.destroyed
         if entity_type == "player_pawn" and index not in self.entities and fields.get("health") == 0:
             self.dead.add(index)  # already dead when the stream was joined
+        if fields.get("health", 0) > self.entities.get(index, {}).get("health", 0):
+            self.between_phases.discard(index)
         self.entities[index] = {**self.entities.get(index, {}), **fields}
         self.entity_types[index] = entity_type
         if entity_type in BUILDINGS and fields.get("health", 1 << 30) <= BUILDINGS[entity_type][2]:
             self.destroyed.add(index)
-        if entity_type == "boss_tier3" and was_destroyed and fields.get("health") == 0:
+        core_can_fall = was_destroyed and index not in self.between_phases
+        if entity_type == "boss_tier3" and core_can_fall and fields.get("health") == 0:
             # The Patron's second phase, the Core, after its first phase ended: the match is over.
             self.winner = 1 if self.entities[index].get("team") == TEAM0 else 0
         if entity_type == "player_pawn" and "health" in fields:
@@ -242,6 +250,10 @@ class Tracker:
         owner, objective = data.get("objective_team"), data.get("objective_id")
         if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
             self.base_guardian_kills[(owner, objective)] += 1
+        elif owner in (TEAM0, TEAM1) and objective == PATRON_OBJECTIVE:
+            patrons = [i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner]
+            self.destroyed.update(patrons)
+            self.between_phases.update(patrons)
         elif owner == MID_BOSS_TEAM:
             killer = self.team_of(data.get("killer"))
             self.mid_bosses.append(MidBoss(killed_s=second, killed_by=killer if killer in (TEAM0, TEAM1) else None))
