@@ -36,16 +36,23 @@ function image(file, className) {
 
 function percents(p) {
     // Both teams' whole %, Team0 first. Team1 gets the rest, so they always add up to 100. An exact
-    // half goes to the even number, as in the panel's text, so both pages show the same figure.
+    // half goes to the even number, like the odds text the server sends to the panel.
     const exact = 100 * p, up = Math.round(exact);
     const p0 = exact % 1 === 0.5 && up % 2 === 1 ? up - 1 : up;
     return [p0, 100 - p0];
 }
 
+function textWidth(e) {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().width;
+}
+
 function fit(e) {
     // Shrink a one-line text until it fits its box; past 9px the CSS cuts it with an ellipsis.
+    // Exact widths: scrollWidth is a whole number and misses the half pixel that already cuts it.
     let size = parseFloat(getComputedStyle(e).fontSize);
-    while (e.scrollWidth > e.clientWidth && size > 9) {
+    while (textWidth(e) > e.getBoundingClientRect().width && size > 9) {
         size -= 0.5;
         e.style.fontSize = size + "px";
     }

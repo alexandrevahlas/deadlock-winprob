@@ -12,7 +12,6 @@
 :root {
     --ink: #f2f2f2;
     --ink-soft: #c8c8c8;
-    --box: rgba(20, 20, 20, 0.85);
     --line: #555;
     --team0: #d9a441;
     --team1: #5b8fd9;
@@ -112,6 +111,8 @@ body.overlay {
 .card .title,
 .card .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card .title {
+    padding: 0.3em 0;  /* room for accents, which the hidden overflow would cut */
+    margin: -0.3em 0;
     text-align: center;
     font-family: var(--text);
     font-size: 26px;

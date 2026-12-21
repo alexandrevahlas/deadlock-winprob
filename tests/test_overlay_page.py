@@ -1,4 +1,4 @@
-"""The overlay page's own logic, run with node: whole percentages and what is left on screen."""
+"""The overlay page's own logic, run with node: whole percentages, fitting names, what is left on screen."""
 
 import json
 import re
@@ -29,8 +29,8 @@ def tick(p_team0: float, t_s: int = 600) -> dict:
     return {"type": "tick", "t_s": t_s, "p_team0": p_team0, "odds": odds_line(p_team0)}
 
 
-def swing(before: float, after: float) -> dict:
-    card = {"header": "Team Fight", "header_team": None, "icon": "Team Fight", "stats": []}
+def swing(before: float, after: float, header: str = "Team Fight") -> dict:
+    card = {"header": header, "header_team": None, "icon": "Team Fight", "stats": []}
     return {"type": "swing", "t_s": 600, "before": before, "after": after, "trigger": None, "card": card}
 
 
@@ -56,6 +56,16 @@ def test_the_odds_line_reads_the_same_as_on_the_panel(p):
 
     assert shown["odds"]
     assert re.findall(r"\d+%", shown["odds_text"]) == re.findall(r"\d+%", odds_line(p))
+
+
+def test_a_long_header_shrinks_until_it_really_fits():
+    # The stand-in page draws characters 0.63em wide in a 408px box. 36 of them come to 408.24px at
+    # 18px, which whole-pixel widths read as a fit.
+    long = play(swing(before=0.4, after=0.6, header="x" * 36))
+    short = play(swing(before=0.4, after=0.6))
+
+    assert 390 < long["title_width"][0] <= 408
+    assert short["title_size"] == [26]
 
 
 def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():
