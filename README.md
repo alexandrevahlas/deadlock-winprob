@@ -55,7 +55,7 @@ The logistic's change in logit between two moments splits exactly into one term 
 - A building or Mid Boss makes a card the moment it falls if the team that took it gained at least 10 points since the fight began. A Mid Boss waits for its Rejuvenator pickups, so a steal is credited to the team that stole it.
 - A fight that made no such card and moved the probability by 10 points or more makes one card when it ends.
 - An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
-- The card names the event; the caster panel shows the top three causes with their points and a timeline of every kill and objective.
+- The card names the event; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
 
 Thresholds, hold and cooldown times are in `config/swings.toml`.
 
@@ -99,7 +99,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-The caster panel 15 seconds after the card at the top of this page, on the same recorded match:
+The caster panel 15 seconds after the card at the top of this page, on the same recorded match. Under each swing are its largest causes in the team's favour:
 
 <img src="docs/images/caster-panel.png" width="800" alt="Caster panel at 28:20: win probability curve, stream controls, and the list of swings with their causes">
 
