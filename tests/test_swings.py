@@ -604,3 +604,21 @@ def test_two_minutes_run_from_a_mid_boss_card_and_never_cut_its_settle_wait():
     swings = detect_swings(rows(p, events=tuple(range(200, 460, 10)), changes=changes, stop=520), CONFIG)
 
     assert [(s.trigger, s.start_s, s.end_s) for s in swings] == [("Mid Boss", 200, 330), (None, 331, 450)]
+
+
+def test_a_fight_that_began_before_the_first_pickup_keeps_its_card_during_the_buff():
+    p = steps((0, 0.50), (210, 0.65))
+    info = mid_boss_info(180, {215: [3, 0]}, {180: 0}, window_end_s=395)
+
+    swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [(None, 200, 240, None), ("Rejuv push", 215, 395, None)]
+
+
+def test_a_fight_over_in_the_recaps_second_is_covered_by_it_whenever_it_began():
+    p = steps((0, 0.50), (210, 0.65))
+    info = mid_boss_info(180, {215: [3, 0]}, {180: 0}, window_end_s=225)  # both revives used at once
+
+    swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)
+
+    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [(None, 200, 240, "in Rejuv push"), ("Rejuv push", 215, 240, None)]

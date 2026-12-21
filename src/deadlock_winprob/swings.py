@@ -16,8 +16,8 @@ Three recaps are made whatever the change: the end of the laning phase and a Rej
 ends, once the fight going on is over, and a rift once a team secures it (see rift_swing).
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
-airs before the end of lanes, a Rejuvenator buff gets one card, its recap, and two cards are at
-least cooldown_s apart.
+airs before the end of lanes, what starts during a Rejuvenator buff is covered by its recap, and
+two cards are at least cooldown_s apart.
 """
 
 import tomllib
@@ -148,7 +148,8 @@ class SwingDetector:
         t_s = row["t_s"]
         self.recent = [*self.recent, row][-self.config.hold_s :]
         previous, self.previous = self.previous, row
-        laning, in_buff = not self.lanes_done, bool(self.pushes)
+        laning = not self.lanes_done
+        buff_s = min((push["base"]["t_s"] + 1 for push in self.pushes.values()), default=None)
         if previous is not None and is_event(previous["features"], row["features"]):
             if self.fight is None:
                 self.fight = new_fight(previous, t_s)
@@ -157,12 +158,14 @@ class SwingDetector:
                 self.fight["mid_boss_s"] = t_s
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
+        if swings[1] is not None:
+            buff_s = 0  # the buff's recap goes out in this second and covers whatever else ends in it
         in_rift = self.rift is not None and self.rift["fight"] is not None
         swings += [self.rift_swing(row), self.lanes_swing(row)]
-        return [self.decided(swing, laning, in_buff, in_rift) for swing in swings if swing is not None]
+        return [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
 
-    def decided(self, swing: Swing, laning: bool, in_buff: bool, in_rift: bool) -> Swing:
-        held = self.held(swing, laning, in_buff, in_rift)
+    def decided(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> Swing:
+        held = self.held(swing, laning, buff_s, in_rift)
         team = 0 if swing.after >= swing.before else 1
         if held is None and pregame_outweighs(team, swing.before_row, swing.after_row, self.config.threshold_pts):
             held = "pre-game edge"
@@ -170,14 +173,15 @@ class SwingDetector:
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
 
-    def held(self, swing: Swing, laning: bool, in_buff: bool, in_rift: bool) -> str | None:
-        """Why a swing stays off the overlay, or None. laning and in_buff are the state before its
-        second; in_rift is whether a rift secured during a fight waits for its recap."""
+    def held(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> str | None:
+        """Why a swing stays off the overlay, or None. laning is the state before its second;
+        buff_s is the first pickup of the Rejuvenator buff under way; in_rift is whether a rift
+        secured during a fight waits for its recap."""
         if swing.trigger == "End of lanes":
             return None
         if laning:
             return "laning"
-        if in_buff and swing.trigger not in ("Mid Boss", "Rejuv push"):
+        if buff_s is not None and swing.start_s >= buff_s and swing.trigger not in ("Mid Boss", "Rejuv push"):
             return "in Rejuv push"
         if in_rift and swing.trigger is None:
             return "in Rift"
