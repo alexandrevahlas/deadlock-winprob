@@ -175,8 +175,9 @@ class DelayBuffer:
 
 
 class Gate:
-    """Decides which messages go towards the overlay. Swings held by the detector
-    (cooldown, a recap that covers them) never do. In manual mode an on-air swing waits until send(id), and drop(id) discards it."""
+    """Decides which messages go towards the overlay. Swings held by the detector (cooldown, a recap
+    that covers them) never do. In manual mode an on-air swing waits until send(id), and drop(id)
+    discards it."""
 
     def __init__(self, mode: str = "auto") -> None:
         self.set_mode(mode)

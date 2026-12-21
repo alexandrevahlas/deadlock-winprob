@@ -2,8 +2,9 @@
 
 A card at the end of a fight names what happened in it, not the biggest model cause: the building
 kind or the Mid Boss the gaining team took with the most points, else "Team fight" if it won the
-kills, else the biggest cause. Lane Guardians are named only when they are the biggest cause. The panel shows the top
-3 causes with their points, with each second's souls credited to that second's kills and buildings.
+kills, else the biggest cause. Lane Guardians are named only when they are the biggest cause. The
+panel shows the top 3 causes with their points, with each second's souls credited to that second's
+kills and buildings.
 """
 
 from typing import Any
@@ -215,9 +216,9 @@ def make_card(
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
     the team that gained: two lines for the overlay, and the top causes with points for the panel.
-    trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second from
-    before to after, to credit souls to their events; owner is the team the trigger belongs to (the
-    team with the Rejuvenator buff, or that took the rift), named in the header."""
+    trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second
+    from before to after, to credit souls to their events; owner is the team the trigger belongs to
+    (the team with the Rejuvenator buff, or that took the rift), named in the header."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
     split = card_causes(model, before, after, rows)
