@@ -31,7 +31,6 @@ REPLAY_URL = "http://replay{cluster_id}.valve.net/1422450/{match_id}_{salt}.dem.
 REPLAY_SERVER = "http://localhost:3100"
 DOWNLOAD_PARTS = 8  # ranged requests per replay; one stream gets a quarter of the bandwidth
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"  # newer replays are zstd despite the .bz2 name
-USER_AGENT = "deadlock-winprob"
 
 
 def salt_urls(manifest: dict[str, Any]) -> list[str]:
@@ -66,7 +65,7 @@ def replay_url(match_id: int, cluster_id: int, salt: int) -> str:
 
 
 def _get(url: str, headers: dict[str, str]) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=60) as response:
         return response.read()
 
@@ -74,7 +73,7 @@ def _get(url: str, headers: dict[str, str]) -> bytes:
 def download(url: str, parts: int = DOWNLOAD_PARTS) -> bytes:
     """A whole replay, fetched in `parts` ranged requests at once. Raises HTTPError 404 once
     Valve has deleted it."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"})
+    request = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
     with urllib.request.urlopen(request, timeout=60) as response:
         size = int(response.headers["Content-Range"].rsplit("/", 1)[1])
     chunk = -(-size // parts)
