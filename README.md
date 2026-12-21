@@ -18,7 +18,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | 32 of 33 named causes match the official match data; 1 to 6 cards per 10 minutes |
+| Swing cards (8 recorded matches) | 32 of the 33 causes the match data can confirm match it; 1 to 6 cards per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 Details: [model report](docs/model-report.md), [swings report](docs/swings-report.md), [pre-game report](docs/pregame-report.md), [live parity](docs/live-parity.md), [training data](docs/training-data.md).
@@ -90,7 +90,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 
 `watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages:
 
-- `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. It gets every message after the stream delay, so cards land with the broadcast.
+- `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
 Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons go in `frontend/assets/`, which ships empty: without an image a card shows the team's initial. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
