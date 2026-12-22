@@ -118,7 +118,6 @@ class StreamServer:
         self.paused = False
         self.ended = False
         self.last_status: dict[str, Any] | None = None
-        self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
@@ -227,11 +226,9 @@ class StreamServer:
         if cmd == "send":
             for passed in self.gate.send(str(value)):
                 self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
-                self.decisions[passed["id"]] = "sent"
             self.send_status()
         elif cmd == "drop":
             if str(value) in self.gate.pending():
-                self.decisions[str(value)] = "dropped"
                 self.card_log.settle(str(value), "dropped")
             self.gate.drop(str(value))
             self.swung_at.pop(str(value), None)

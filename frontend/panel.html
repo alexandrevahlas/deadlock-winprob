@@ -471,10 +471,11 @@ let feedError = "";
 
 function clearGame() {
     ticks = []; swings = []; events = []; cardStates = {}; lastRejuv = null;
-    for (const id of ["p0", "p1", "warnings"]) document.getElementById(id).replaceChildren();
+    for (const id of ["p0", "p1", "warnings", "sync-result"]) document.getElementById(id).replaceChildren();
     turn(live, 0.5, 0.5);
     live.querySelector("time").textContent = " ";
     renderFeed({state: "waiting"}, "");
+    document.getElementById("feed-clock").textContent = clock(0);
     document.getElementById("rejuv").textContent = "no Mid Boss yet";
     document.getElementById("urn").textContent = "no urn picked up yet";
     renderSwings();

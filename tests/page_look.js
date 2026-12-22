@@ -29,7 +29,7 @@
         width: [document.documentElement.scrollWidth, innerWidth],
         dial: dial(document.querySelector(".now .dial")), clock: about(document.querySelector(".now .dial time")), tab: about(document.querySelector(".now .tab")),
         pct: [about(id("p0")), about(id("p1"))], logos: [...document.querySelectorAll(".now .logo img")].filter(seen).map(box), needles: document.querySelectorAll(".needle").length,
-        feed: id("feed")?.textContent ? about(id("feed")) : null, offline: about(id("offline")), warnings: about(id("warnings")), note: id("note-text")?.value, note_saved: about(id("note-saved")), kept: !!window.kept?.isConnected, rejuv: about(id("rejuv")), card: about(id("card")), teams_open: !!id("teams")?.open,
+        feed: id("feed")?.textContent ? about(id("feed")) : null, offline: about(id("offline")), warnings: about(id("warnings")), note: id("note-text")?.value, note_saved: about(id("note-saved")), kept: !!window.kept?.isConnected, rejuv: about(id("rejuv")), feed_clock: id("feed-clock")?.textContent, sync: id("sync-result")?.textContent, card: about(id("card")), teams_open: !!id("teams")?.open,
         swings: [...document.querySelectorAll("#swings > li")].filter(seen).map(swing),
         notes: about(id("notes")), problem: about(id("problem")),
         fonts: {...window.canvasFonts, ...Object.fromEntries([...document.querySelectorAll("#chart text")].map((t) => [t.textContent, getComputedStyle(t).fontFamily]))},

@@ -128,7 +128,7 @@ SCENES = {
         ]),
     "next match": scene(
         *GAME, *SWINGS, status(**STATES), rejuv(NOW_S, SPLIT, [1, 2]), {"type": "urn", "team": 0, "t_s": NOW_S, "returned_s": None, "souls": None},
-        WARNING, {"type": "end", "error": "live feed lost"}, status({"state": "ended"}), steps=[
+        {"type": "sync", "offset_s": 20, "suggested_delay_s": 0}, WARNING, {"type": "end", "error": "live feed lost"}, status({"state": "ended"}), steps=[
             {"at": 1}, {"at": 2, "run": LOST}, {"at": 3, "run": BACK + "; canvasFonts = {}", "messages": [settings(), status({"state": "waiting"})]},
             {"at": 4, "messages": [tick(10, 0.38), status()]}, {"at": 5, "messages": [{"type": "end", "winner": 1}, status({"state": "ended"})]},
         ]),
@@ -414,6 +414,9 @@ def test_a_program_started_again_for_the_next_match_leaves_nothing_of_the_last_o
     assert [p["text"] if p else "" for p in waiting["pct"]] == ["", ""] and waiting["clock"]["text"] == ""
     assert "56%" in before["fonts"] and "56%" not in waiting["fonts"]  # the end of the curve
     assert before["warnings"]["text"] and not waiting["warnings"]["text"]
+    assert (before["feed_clock"], before["sync"]) == ("35:25", "feed is 20 s behind stream")
+    assert (waiting["feed_clock"], waiting["sync"]) == ("0:00", "")
+    assert before["dial"]["share"] == pytest.approx(0.562) and waiting["dial"]["share"] == 0.5
     assert waiting["swings"] == [] and waiting["feed"]["text"] == "Waiting for the game"
     for seen in (waiting, started):
         assert seen["rejuv"]["text"] == "no Mid Boss yet" and "no urn picked up yet" in seen["page"]

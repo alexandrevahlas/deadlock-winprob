@@ -155,7 +155,7 @@ def test_the_server_puts_a_manual_card_in_the_overlay_queue_only_after_send():
     assert [m for _, m in server.delay.waiting] == []
     server.command({"cmd": "send", "value": "swing-1"})
     assert [m["id"] for _, m in server.delay.waiting] == ["swing-1"]
-    assert server.decisions == {"swing-1": "sent"}
+    assert server.status()["cards"]["swing-1"]["state"] == "queued"
 
 
 def test_lowering_a_mistyped_delay_releases_the_waiting_messages_at_the_new_delay():
