@@ -22,7 +22,17 @@ from pathlib import Path
 from typing import BinaryIO
 
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
+from deadlock_winprob.live_events import (
+    DEFAULT_SERVER,
+    NO_DOCKER,
+    TROUBLE,
+    RawEvent,
+    broadcast_events_url,
+    live_events,
+    recording_line,
+    spectate,
+    until_stopped,
+)
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, Ratings, aired_ratings_file, live_night_shift_ratings, save_ratings
@@ -65,7 +75,7 @@ def ensure_container(run: Run = run_command) -> None:
     if state == "running":
         return
     if state == "no docker":
-        raise WatchError("Docker is not running: start Docker Desktop, then try again.")
+        raise WatchError(f"{NO_DOCKER}: start Docker Desktop, then try again.")
     args = ["docker", "start", CONTAINER] if state == "stopped" else ["docker", "run", "-d", "--name", CONTAINER, "-p", "3000:3000", IMAGE]
     result = run(args)
     if result.returncode != 0:
@@ -182,7 +192,8 @@ def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, clos
         for event in events:
             if stop.is_set():
                 return
-            recording.write(event)
+            if event.name != TROUBLE:
+                recording.write(event)
             if recording.problem and not warned:
                 warned = True
                 yield RawEvent(WARNING, recording.problem, event.received)
@@ -270,7 +281,9 @@ def watch(
     if ratings is not None:
         keep_ratings(ratings, recording)
     stop, closed = threading.Event(), threading.Event()
-    events = recorded(live_events(broadcast_events_url(broadcast, server)), recording, stop, closed)
+    url = broadcast_events_url(broadcast, server)
+    # forever: there is no page here to open the match again from
+    events = recorded(until_stopped(lambda left: live_events(url, left, ensure_container, True), stop), recording, stop, closed)
     print(f"recording to {recording}, notes to {notes}; Ctrl-C stops")
     if open_pages:
         # Not the overlay: a tab with it would count as the stream, and cards would be on air with OBS closed.

@@ -6,7 +6,7 @@ from functools import cache
 import pytest
 
 from pages import needs_browser, play
-from test_panel_page import GAME, NOW_S, scene, status, tick
+from test_panel_page import GAME, NOW_S, rejuv, scene, status, tick
 from test_start_pages import MATCH, RESET, click, start_scene
 
 pytestmark = needs_browser
@@ -43,6 +43,7 @@ SCENES = {
         {"at": 4, "messages": [RESET]},
     ]),
     "hole told to a panel opened late": scene(*GAME, gap(NOW_S, NOW_S + 60), tick(NOW_S + 60, 0.5), status()),
+    "rejuvenator from before the hole": scene(*GAME, rejuv(NOW_S, [None, None], [0, 3])),
     "start": start_scene(
         {}, {"messages": [{**MATCH, "why": WHY[0]}]}, {"messages": [{**MATCH, "why": ""}]}, {"messages": [LOST]},
         {"run": click("again")}, {"messages": [{**MATCH, "why": ""}]},
@@ -82,6 +83,12 @@ def test_the_panel_says_which_minutes_were_missed():
 
 def test_a_panel_opened_after_the_cut_says_it_too():
     assert "was missed: a Mid Boss or a Rejuvenator then is not counted." in played()["hole told to a panel opened late"][0]["page"]
+
+
+def test_the_panel_gives_no_time_for_a_rejuvenator_from_before_the_hole():
+    page = played()["rejuvenator from before the hole"][0]["page"]
+
+    assert "Rejuvenator picked up, time left not known" in page and "no Rejuvenator picked up yet" not in page
 
 
 def test_the_start_page_says_why_and_offers_to_try_again_only_once_the_match_is_lost():

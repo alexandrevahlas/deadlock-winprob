@@ -5,7 +5,7 @@
 <p>
 <label>Match id <input id="match" inputmode="numeric"></label>
 <label><input id="night-shift" type="checkbox" checked> Night Shift game</label>
-<button id="open">Open the match</button> <button id="stop">Stop</button>
+<button id="open">Open the match</button> <button id="stop">Stop</button> <button id="again" hidden>Try again</button>
 </p>
 <p id="state"></p>
 <p id="settings"></p>
@@ -17,15 +17,17 @@ let socket = null, last = null;
 function send(message) { last = message; socket.send(JSON.stringify(message)); }
 // No form: Enter in a field must not open a match, only the button does.
 byId("open").onclick = () => send({cmd: "open", match_id: Number(byId("match").value), night_shift: byId("night-shift").checked, confirmed: []});
+byId("again").onclick = () => send({cmd: "again", confirmed: []});
 byId("stop").onclick = () => send({cmd: "stop", confirmed: []});
 function showSettings(m) {
     byId("settings").textContent = `Delay ${m.delay_s} s, cards ${m.mode}, ${m.team_names.join(" vs ")}`;
     byId("warning").textContent = m.warning || "";
 }
 function showMatch(m) {
+    byId("again").hidden = m.state !== "lost";
     byId("state").textContent = [
         m.opening ? "opening " + m.opening : "", m.match_id ? m.match_id + " " + m.state : "no match",
-        m.ratings_note, m.error, ...m.warnings, m.viewer ? "" : "The viewer is not running",
+        m.why, m.ratings_note, m.error, ...m.warnings, m.viewer ? "" : "The viewer is not running",
     ].filter(Boolean).join(". ");
 }
 function connect() {

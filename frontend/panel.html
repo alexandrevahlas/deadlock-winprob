@@ -33,6 +33,7 @@
     <div class="middle">
         <div id="dial"></div>
         <div id="feed" role="status"></div>
+        <div id="missed" class="status"></div>
         <div id="rejuv" class="status"></div>
         <div id="urn" class="status"></div>
     </div>
@@ -208,11 +209,12 @@ function renderProb() {
     showNow(live, last.p_team0, last.t_s);
 }
 
-function renderFeed({state, silent_s, behind_s, on_stream}, error) {
+function renderFeed({state, silent_s, behind_s, on_stream, why}, error) {
+    const behind = silent_s ? "No new data for " + silent_s + " s" : behind_s ? "Catching up, " + behind_s + " s behind" : "";
     const silent = "no new data for " + silent_s + " s";
     feed.textContent = {
         waiting: "Waiting for the game",
-        late: (silent_s ? "No new data for " + silent_s + " s" : "Catching up, " + behind_s + " s behind") + (on_stream ? "" : ", the stream does not show it"),
+        late: [behind && behind + (on_stream ? "" : ", the stream does not show it"), why].filter(Boolean).join(". "),
         paused: "Game paused" + (silent_s ? ", " + silent : ""),
         ended: error || "Game over",
     }[state] ?? "";
@@ -251,13 +253,22 @@ function renderRejuv() {
     const last = ticks[ticks.length - 1];
     if (!last) return;
     const lines = lastRejuv.buffs.flatMap((buff, team) => (buff ? [teamLine(team, ": " + buffText(buff, last.t_s))] : []));
-    document.getElementById("rejuv").replaceChildren(...(lines.length ? lines : ["Mid Boss down, no Rejuvenator picked up yet"]));
+    const none = lastRejuv.pickups.some(Boolean)
+        ? "Rejuvenator picked up, time left not known"
+        : "Mid Boss down, no Rejuvenator picked up yet";
+    document.getElementById("rejuv").replaceChildren(...(lines.length ? lines : [none]));
 }
 
 function teamLine(team, text) {
     const line = element("div");
     line.append(element("b", "t" + team, names()[team]), text);
     return line;
+}
+
+function renderMissed() {
+    const missed = gaps.filter((gap) => gap.to_s > gap.from_s + 1);  // not a new connection that skipped no second
+    document.getElementById("missed").replaceChildren(...missed.map((gap) => element("p", "",
+        clock(gap.from_s) + " to " + clock(gap.to_s) + " was missed: a Mid Boss or a Rejuvenator then is not counted.")));
 }
 
 function urnText(urn) {
@@ -276,6 +287,7 @@ function addGap(gap) {
     if (gap.to_s <= gap.from_s) return;  // the feed came back in the same second, in a pause: nothing was missed
     gaps.push(gap);
     if (lastUrn && lastUrn.returned_s === null) lastUrn = null;  // it may have been returned in the hole
+    renderMissed();
     renderRejuv();
     renderUrn();
     drawCurve();
@@ -529,6 +541,7 @@ function clearGame() {
     renderFeed({state: "waiting"}, "");
     document.getElementById("feed-clock").textContent = clock(0);
     document.getElementById("pregame").textContent = "Night Shift odds off";
+    renderMissed();
     renderRejuv();
     renderUrn();
     renderSwings();

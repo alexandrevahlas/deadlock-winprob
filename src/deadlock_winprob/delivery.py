@@ -147,12 +147,14 @@ def pipeline(
         team_names = names()
         if "t_s" in row:
             tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+            if row.get("unsure"):
+                tick["unsure"] = True
             yield {**tick, "pregame": True} if ratings is not None and ratings.applied else tick
             if previous is not None and row.get("night_shift") != previous.get("night_shift"):
                 previous = None  # the Night Shift odds start here: their jump is no change of the game
             if previous is not None and (happened := second_events(previous["features"], row["features"])):
                 yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
-            previous = row
+            previous = None if row.get("unsure") else row
             mid_boss = row["mid_bosses"][-1] if row["mid_bosses"] else None
             if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
                 yield {"type": "rejuv", "t_s": row["t_s"], **mid_boss}
@@ -165,6 +167,8 @@ def pipeline(
             yield {"type": "gap", "from_s": row["gap_from_s"], "to_s": row["gap_to_s"]}
             previous = None
         # Gaps and the end are fed too: a gap drops what was under way, the end closes it.
+        if row.get("unsure"):
+            row = {"gap_from_s": row["t_s"], "gap_to_s": row["t_s"]}  # no card is measured from it
         for swing in detector.feed({**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row):
             yield swing_message(swing, model, config, team_names)
         if "end" in row:

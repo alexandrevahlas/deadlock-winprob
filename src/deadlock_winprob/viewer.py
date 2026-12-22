@@ -29,8 +29,8 @@ from websockets.http11 import Request, Response
 from deadlock_winprob.broadcasts import BROADCAST_MAX_AGE_S, ConfirmSpectate, broadcast_for, open_broadcasts
 from deadlock_winprob.delivery import STREAM_CONFIG, load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
-from deadlock_winprob.feed_clock import noted
-from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
+from deadlock_winprob.feed_clock import clock_of_same_match, noted
+from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate, until_stopped
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
@@ -96,7 +96,7 @@ class Viewer:
         files: Files | None = None,
         get: Fetch = fetch,
         get_url: Callable[[int], str] = spectate,
-        feed: Callable[[str], Iterable[RawEvent]] = lambda url: live_events(broadcast_events_url(url)),
+        feed: Callable[[str], Iterable[RawEvent]] | None = None,
         start_server: Callable[[], None] = ensure_container,
     ) -> None:
         self.files = files or Files()
@@ -177,12 +177,21 @@ class Viewer:
         if recording is not None:
             events = paced(read_recording(recording), speed)
         else:
-            events = self.feed(self.address(match_id, confirmed, session.stop))
+            events = self.follow(self.address(match_id, confirmed, session.stop), session.stop)
         return lambda publish, heard: run_feed(noted(events, heard), model, self.config, ratings, Roster(heroes), session.stop, publish)
 
-    def address(self, match_id: int, confirmed: bool, stop: threading.Event, warn: Callable[[str], None] = lambda text: None) -> str:
+    def follow(self, url: str, stop: threading.Event) -> Iterable[RawEvent]:
+        """The live events of a broadcast, until stop is set."""
+        if self.feed is not None:
+            return self.feed(url)
+        return until_stopped(lambda left: live_events(broadcast_events_url(url), left, self.start_server), stop)
+
+    def address(
+        self, match_id: int, confirmed: bool, stop: threading.Event, warn: Callable[[str], None] = lambda text: None, again: bool = False
+    ) -> str:
         """The broadcast address of a match: one already open, one obtained here before, else a spectate.
-        warn hears about a spectate that could not be counted."""
+        warn hears about a spectate that could not be counted. again: a match that was open here, whose
+        address is used whatever its age, so it never takes a spectate."""
         try:
             broadcasts = open_broadcasts(self.get)
         except (OSError, HTTPException, ValueError, TypeError):
@@ -191,7 +200,7 @@ class Viewer:
             if stop.is_set():
                 raise WatchError("Stopped before it was opened.")
             now = time.time()
-            held = {m: url for m, (url, at) in self.addresses.items() if now - at < BROADCAST_MAX_AGE_S}
+            held = {m: url for m, (url, at) in self.addresses.items() if again or now - at < BROADCAST_MAX_AGE_S}
             url = broadcast_for(match_id, held | broadcasts, self.files.spectate_log, now, confirmed, self.get_url, warn)
             if match_id not in held:
                 self.addresses[match_id] = (url, now)
@@ -206,6 +215,8 @@ class Viewer:
         if current is not None and current.header["match_id"] == match_id and (not current.stop.is_set() or self.ended_unseen()):
             return
         session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
+        if current is not None and current.header["match_id"] == match_id and current.path is not None and recording is None:
+            session.measure_with(clock_of_same_match(current.clock))
         self.replace(session)
         if session.path in self.closed:  # the time of a match whose file was deleted
             del self.closed[session.path]

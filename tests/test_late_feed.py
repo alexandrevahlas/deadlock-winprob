@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from deadlock_winprob import stream_server
+from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.stream_server import StreamServer
 
@@ -119,6 +119,17 @@ def test_a_stall_is_late_until_the_feed_has_caught_up_and_not_only_until_the_nex
     assert {json.dumps(state) for now, state in seen.items() if now >= 109} == {'{"state": "live"}'}
 
 
+@pytest.mark.parametrize("same", [True, False])
+def test_a_match_40_s_behind_that_is_opened_again_is_not_live(broadcast, same):
+    """The best second of the match still counts. Another match has its own."""
+    at = broadcast().play(steady(0, 60)).wait(100)
+    at.server.reset(None, same_match=same)
+    at.play([(s, s, s + 40) for s in range(61, 64)])
+
+    assert at.feed() == ({"state": "late", "silent_s": 0, "behind_s": 40, "on_stream": True} if same else {"state": "live"})
+    assert [m["late"] for moment, m in at.to_overlay if m["type"] == "late" and moment > 100] == ([True] if same else [])
+
+
 def test_a_feed_seven_seconds_behind_is_live(broadcast):
     at, states = broadcast(), set()
     at.play([*steady(0, 60), *steady(61, 200, late_by=7)], each=lambda now: states.add(at.feed()["state"]))
@@ -205,6 +216,28 @@ def test_a_pause_that_follows_a_stall_reaches_the_stream_with_its_delay(broadcas
     assert at.feed() == {"state": "paused", "silent_s": 0}
     assert not at.hidden()
     assert [m["late"] for _, m in at.to_overlay if m["type"] == "late"] == [True, False]
+
+
+def test_a_feed_lost_in_a_pause_is_late_since_the_game_may_go_on(broadcast):
+    at = broadcast().play([*steady(0, 60), ("pause", 60, 60)])
+    at.server.trouble("No connection to Valve, trying again by itself")
+
+    assert at.wait(69).feed() == {"state": "paused", "silent_s": 0}
+    late = {"state": "late", "silent_s": 30, "behind_s": 30, "on_stream": True, "why": "No connection to Valve, trying again by itself"}
+    assert at.wait(90).feed() == late and at.hidden()
+    at.server.trouble("")
+    at.server.heard(tick=90 * TICKS_PER_S)
+    assert at.wait(90.5).feed() == {"state": "paused", "silent_s": 0} and not at.hidden()
+
+
+def test_the_delay_can_be_measured_while_the_percentage_waits(broadcast):
+    """The feed has caught up, so its clock is right again."""
+    at = broadcast().play(steady(0, 60))
+    at.publish({"type": "tick", "t_s": GAME_S + 60, "p_team0": 0.6, "odds": "", "unsure": True})
+    at.server.command({"cmd": "sync", "value": str(GAME_S + 80)})
+
+    assert at.feed()["why"] == feed_clock.UNSURE and at.hidden()
+    assert {"type": "sync", "offset_s": 20, "suggested_delay_s": 0} in [m for _, m in at.to_panel]
 
 
 # A new connection

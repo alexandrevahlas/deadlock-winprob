@@ -22,6 +22,7 @@ from typing import Any, TextIO
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
+    TROUBLE,
     GaveUp,
     RawEvent,
     broadcast_events_url,
@@ -43,6 +44,8 @@ def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None
     Rejuvenator pickups, the rifts and Soul Urns seen, and each team's souls and kills (information for the cards, never a model
     input); a row per gap; a last row
     {"end": true} with the winner once a Core falls, or the error if the stream stopped early.
+    After missed seconds, "unsure" marks the rows whose p_team0 cannot be trusted yet: a hero is dead, and
+    nobody saw since when.
 
     With ratings that apply to the match, p_team0 also carries the pre-game edge of the two rosters,
     fading out by pregame.FADE_S; the row then keeps the game-state model's own probability in p_model
@@ -82,6 +85,7 @@ def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None
                 "features": row,
                 "p_team0": round(p_shown, 6),
                 **extra,
+                **({"unsure": True} if tracker.unsure else {}),
                 "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
                 "urns": [urn.info() for urn in tracker.urns],
@@ -170,14 +174,15 @@ def main() -> None:
         return
     try:
         url = broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server)
+        events = (event for event in live_events(url) if event.name != TROUBLE)
         if args.command == "record":
             out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
-            write_recording(live_events(url), out)
+            write_recording(events, out)
         else:
             ratings, note = live_night_shift_ratings(args.match_id, ratings=args.ratings) if args.pregame else (None, "")
             if note:
                 print(note, file=sys.stderr)  # the rows go to stdout
-            _write(run(live_events(url), load(args.model), ratings), args.out)
+            _write(run(events, load(args.model), ratings), args.out)
     except (GaveUp, urllib.error.URLError) as error:
         raise SystemExit(f"match {args.match_id}: {error}") from error
 

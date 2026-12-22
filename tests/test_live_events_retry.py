@@ -1,9 +1,10 @@
 """How the live client follows a match whose feed is lost (brief 22, part B, rules 1 to 5), on a clock the
 test moves.
 
-live_events(url, stop, restart):
+live_events(url, stop, restart, forever):
 - stop is an Event: it ends the wait between two tries at once;
-- restart starts the live server again when it refuses the connection.
+- restart starts the live server again when it refuses the connection;
+- forever is for `watch`, which has no button to try again: it goes on every 5 minutes after the first 15.
 Among the events of the match it puts its own TROUBLE events, whose data says why the feed is lost, in words, or
 "" once the match goes on. They are not recorded.
 """
@@ -15,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import nullcontext
-from http.client import RemoteDisconnected
+from http.client import IncompleteRead, RemoteDisconnected
 
 import pytest
 
@@ -34,6 +35,7 @@ NO_VALVE = "No connection to Valve"
 NO_SERVER = "The live server is not answering"
 NO_DOCKER = "Docker is not running"
 NO_MATCH = "Valve no longer has this match, it may be over"
+NOT_BACK = "The feed did not come back"
 
 
 def tick(number: int) -> bytes:
@@ -92,9 +94,9 @@ class Evening:
     def restart(self) -> None:
         self.restarts.append(self.now)
 
-    def follow(self, restart=None) -> list[str]:
+    def follow(self, restart=None, forever=False) -> list[str]:
         """Play the match to its end, and give the names of its events."""
-        for event in live_events(URL, self, restart or self.restart):
+        for event in live_events(URL, self, restart or self.restart, forever):
             self.events.append(event)
         return [event.name for event in self.events if event.name != TROUBLE]
 
@@ -187,7 +189,9 @@ def test_a_live_server_that_waits_for_ever_is_given_up_on_too(evening):
     assert 15 * MINUTE <= match.now - 1000 <= 16 * MINUTE
 
 
-@pytest.mark.parametrize("connection", [lambda: answer_500(VALVE_GONE), [CONNECTED]], ids=["refused", "nothing but hello"])
+@pytest.mark.parametrize("connection", [
+    lambda: answer_500(VALVE_GONE), [CONNECTED], [CONNECTED, tick(0)],
+], ids=["refused", "nothing but hello", "tick 0"])  # fmt: skip
 def test_a_match_that_never_sent_anything_keeps_its_3_tries(evening, connection):
     match = evening(connection)
 
@@ -195,6 +199,10 @@ def test_a_match_that_never_sent_anything_keeps_its_3_tries(evening, connection)
         match.follow()
 
     assert match.waits == [MINUTE] * 2
+
+
+def raise_(problem):
+    raise problem
 
 
 def docker_closed():
@@ -226,6 +234,18 @@ def test_the_reason_is_said_in_words(evening, problem, restart, why):
     assert match.told()[-1] == why
 
 
+@pytest.mark.parametrize("problem", [IncompleteRead(b"{"), ConnectionResetError(54, "reset")], ids=repr)
+def test_an_error_that_is_cut_while_it_is_read_is_tried_again(evening, problem):
+    def cut():
+        answer = answer_500(VALVE_SILENT)
+        answer.read = lambda: raise_(problem)
+        return answer
+
+    match = evening([CONNECTED, tick(1)], cut, [CONNECTED, tick(2), END])
+
+    assert match.follow()[-2:] == ["tick_end", "end"]
+
+
 def test_the_reason_goes_with_the_first_new_second_of_the_match_and_not_before(evening):
     match = evening([CONNECTED, tick(640)], refused, [CONNECTED, tick(640)], refused, [CONNECTED, tick(640), tick(704), END])
 
@@ -252,6 +272,46 @@ def test_a_live_server_that_does_not_start_is_asked_every_30_s_at_most(evening):
 
     between = [later - earlier for earlier, later in zip(match.restarts, match.restarts[1:])]
     assert len(match.restarts) >= 25 and min(between) >= 30
+
+
+def test_with_docker_closed_the_reason_does_not_change_from_one_try_to_the_next(evening):
+    match = evening([CONNECTED, tick(1)], refused)
+
+    with pytest.raises(GaveUp, match=NO_DOCKER):
+        match.follow(docker_closed)
+
+    assert match.told() == [NO_SERVER, NO_DOCKER]  # first for the connection that closed
+
+
+def test_once_docker_is_back_the_reason_is_no_longer_docker(evening):
+    match = evening([CONNECTED, tick(1)], refused, refused, lambda: answer_500(VALVE_SILENT), refused, [CONNECTED, tick(2), END])
+
+    match.follow(docker_closed)
+
+    assert match.told() == [NO_SERVER, NO_DOCKER, NO_VALVE, NO_SERVER, ""]
+
+
+@pytest.mark.parametrize("silence", [20 * MINUTE, 120 * MINUTE])
+def test_watch_goes_on_every_5_minutes_after_15_and_the_match_comes_back(evening, silence):
+    match = evening([CONNECTED, tick(1)], lambda: [CONNECTED, tick(2), END] if match.now >= 1000 + silence else refused())
+
+    assert match.follow(forever=True)[-2:] == ["tick_end", "end"]
+    assert match.waits == [5] * 60 + [30] * 20 + [5 * MINUTE] * ((silence - 15 * MINUTE) // (5 * MINUTE))
+    assert match.told() == [NO_SERVER, NOT_BACK, ""]
+
+
+def test_watch_asks_again_a_live_server_that_waits_for_ever(evening):
+    match = evening([CONNECTED, tick(1), *[15, KEEP_ALIVE] * 400], [CONNECTED, *[15, KEEP_ALIVE] * 400], [CONNECTED, tick(2), END])
+
+    assert match.follow(forever=True)[-2:] == ["tick_end", "end"]
+    assert match.now <= 1000 + 30 * MINUTE
+
+
+def test_watch_gives_up_too_on_a_match_that_never_sent_anything(evening):
+    match = evening([CONNECTED, tick(0)])
+
+    with pytest.raises(GaveUp, match="gave up after 3 attempts"):
+        match.follow(forever=True)
 
 
 def test_a_live_server_that_answers_is_never_restarted(evening):

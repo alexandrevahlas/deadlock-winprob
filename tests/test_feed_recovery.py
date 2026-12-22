@@ -15,22 +15,22 @@ import json
 import threading
 import time
 import urllib.parse
+from types import SimpleNamespace
 
 import pytest
 
-from deadlock_winprob import live_events as live_module, stream_server as server_module, watch as watch_module
+from deadlock_winprob import feed_clock, live_events as live_module, stream_server, viewer as viewer_module, watch as watch_module
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import read_recording
-from deadlock_winprob.start import Start
+from deadlock_winprob.start import MatchScreen, Start
 from deadlock_winprob.watch import WatchError
-from live_fixtures import building, end, pawn, stream, ticks
+from live_fixtures import boss_killed, building, buildings, end, pawn, rejuv, stream, tick_end, ticks
 from live_server import LiveServer
 from test_after_a_cut import HERO, rejoined
 from test_delivery import LOOSE, MODEL
 from test_start import CARD, FIRST, SECOND, WALKER_DOWN, Api, Desk, card, card_is, files, match_is, status, tick_at  # noqa: F401
 from test_viewer import free_port
 
-# BRIEF 21 marks what depends on late-feed: FEED_LATE_S and the late state.
 GAME = stream({130.0: WALKER_DOWN}, until=200.0)[:-1]  # one card at 2:20, still live
 TRYING = ", trying again by itself"
 NO_SERVER, NO_VALVE, NO_DOCKER = "The live server is not answering", "No connection to Valve", "Docker is not running"
@@ -44,7 +44,8 @@ def live(monkeypatch):
     server.use(monkeypatch)
     monkeypatch.setattr(live_module, "RECONNECT_WAIT_S", 0.2)
     monkeypatch.setattr(live_module, "SLOW_RECONNECT_WAIT_S", 0.2)
-    monkeypatch.setattr(server_module, "FEED_LATE_S", 0.4)
+    for name, seconds in {"LATE_S": 0.4, "LIVE_S": 0.3, "USUAL_LAG_S": 0.2, "SILENT_S": 0.4}.items():
+        monkeypatch.setattr(feed_clock, name, seconds)
     yield server
     server.stop()
 
@@ -263,7 +264,7 @@ def test_the_feed_is_late_until_the_hero_dead_after_the_cut_is_back(files, live)
 
 @pytest.mark.parametrize("delay", [0, 1])
 def test_the_line_stays_off_the_stream_for_exactly_the_unsure_seconds(files, live, delay):
-    """BRIEF 21: {"type": "late", "late"} is how an overlay hears that what is on stream is late."""
+    """An overlay hears {"type": "late", "late"} before the first second it must not show."""
 
     async def play(desk):
         _, panel, overlay = await opened(desk, live)
@@ -271,22 +272,25 @@ def test_the_line_stays_off_the_stream_for_exactly_the_unsure_seconds(files, liv
         await overlay.until(tick_at(199))
         live.next.append(back(health={HERO: 0}))
         live.cut()
-        await panel.until(tick_at(239))
+        await overlay.until(tick_at(239))
         live.send(pawn(240.25, HERO, 2, health=800), *ticks(240.25, 242.0))
-        await overlay.until(tick_at(241))
+        sure = overlay.seen.index(await overlay.until(tick_at(240)))
+        await overlay.until(lambda m: m == {"type": "late", "late": False}, sure)  # after it, so no old % comes back
         shown, late = {}, False
         for message in overlay.seen:
             late = message["late"] if message["type"] == "late" else late
             if message["type"] == "tick":
                 shown[message["t_s"]] = not late
-        assert not any(shown[t] for t in range(230, 240)) and shown[199] and shown[241]
+        assert not any(shown[t] for t in range(230, 240)) and shown[199]
 
     evening(files, live, play)
 
 
-def test_a_percentage_that_is_old_when_the_match_is_opened_again_does_not_look_live(files, live, monkeypatch):
-    """BRIEF 21: the feed's best value belongs to the broadcast, so it stays when the same match opens again."""
-    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1.5)
+@pytest.mark.parametrize("how", ["again", "by its id", "stopped, then by its id", "another match"])
+def test_a_percentage_that_is_old_when_the_match_is_opened_again_does_not_look_live(files, live, monkeypatch, how):
+    """What was the best second of the match still is, so what Valve had when it was lost is old. Another
+    match has its own."""
+    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 5)
 
     async def play(desk):
         start, panel, _ = await opened(desk, live)
@@ -294,11 +298,51 @@ def test_a_percentage_that_is_old_when_the_match_is_opened_again_does_not_look_l
         live.cut()
         await start.until(match_is("lost"))
         live.unavailable = ""
-        live.next.append(back(at=200.25, until=202.0))  # what Valve had when the feed was lost
-        await start.send("again")
-        after = await panel.switched()
-        await panel.until(lambda m: m["type"] == "tick", after)
-        assert "live" not in [m["feed"]["state"] for m in panel.of("status", after)]
+        live.next.append(back(at=200.25, until=201.0))  # what Valve had when the feed was lost
+        if how == "stopped, then by its id":
+            await start.send("stop")
+            await start.until(match_is("none"))
+        after = len(panel.seen)
+        if how == "again":
+            await start.send("again")
+        else:
+            await start.send("open", match_id=SECOND if how == "another match" else FIRST)
+        await panel.until(tick_at(200), after)
+        await asyncio.sleep(0.1)
+        states = {m["feed"]["state"] for m in panel.of("status", after)} - {"waiting", "ended"}
+        assert states == ({"live"} if how == "another match" else {"late"})
+
+    evening(files, live, play)
+
+
+def test_an_overlay_opened_after_the_cut_gets_no_countdown_from_before_it(files, live):
+    boss = {150.0: [boss_killed(150.0, 4, None, HERO)], 155.0: [rejuv(155.0, HERO, 2, 2)]}
+
+    async def play(desk):
+        _, panel, overlay = await opened(desk, live, stream(boss, until=200.0)[:-1])
+        assert overlay.of("rejuv")[-1]["buffs"][0]
+        live.next.append(back())
+        live.cut()
+        for page in (panel, overlay):
+            await page.until(tick_at(239))
+        later = await desk.page("overlay")
+        await later.until(tick_at(239))
+        for page in (panel, overlay, later):
+            assert page.of("rejuv")[-1]["buffs"] == [None, None]
+
+    evening(files, live, play)
+
+
+def test_the_reason_of_the_match_before_does_not_reach_the_next_one(files, live):
+    async def play(desk):
+        start, panel, _ = await opened(desk, live)
+        before = MatchScreen(desk.program, desk.program.match)
+        live.next.append(GAME)
+        await start.send("open", match_id=SECOND, confirmed=["live"])
+        await panel.until(tick_at(199), await panel.switched())
+        before.trouble(NO_VALVE + TRYING)
+        assert "why" not in (await panel.until(feed_is("late"), await panel.switched()))["feed"]
+        assert start.of("match")[-1]["why"] == ""
 
     evening(files, live, play)
 
@@ -415,6 +459,30 @@ def test_try_again_opens_the_lost_match_with_the_same_choices_and_takes_no_spect
     assert evening(files, live, play).spectated == 1
 
 
+@pytest.mark.parametrize("listed", [False, True], ids=["address of 2 hours ago", "also in the public list"])
+def test_try_again_with_an_old_address_takes_no_spectate_and_asks_nothing(files, live, monkeypatch, listed):
+    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1)
+
+    async def play(desk):
+        start, panel, _ = await opened(desk, live)
+        live.unavailable = "Demo not available: error sending request for url (x)"
+        live.cut()
+        await start.until(match_is("lost"))
+        live.unavailable = ""
+        address, at = desk.program.viewer.addresses[FIRST]
+        desk.program.viewer.addresses[FIRST] = (address, at - 2 * 3600)
+        files.spectate_log.write_text("".join(json.dumps(time.time()) + "\n" for _ in range(6)))  # none left this hour
+        if listed:
+            monkeypatch.setattr(viewer_module, "open_broadcasts", lambda get: {FIRST: "http://dist1-ord1.steamcontent.com/tv/listed"})
+        live.next.append(back())
+        await start.send("again")
+        await panel.until(tick_at(239), after=await panel.switched())
+        assert not start.of("ask")
+        assert ("listed" in live.urls[-1]) == listed
+
+    assert evening(files, live, play).spectated == 1
+
+
 @pytest.mark.parametrize("state", ["none", "live", "ended"])
 def test_try_again_does_nothing_unless_a_match_is_lost(files, live, state):
     async def play(desk):
@@ -463,6 +531,8 @@ def test_the_viewer_comes_back_too_and_shows_the_hole(files, live):
         live.cut()
         await eventually(lambda: shown("tick")[-1]["t_s"] >= 239)
         assert shown("gap") == [{"type": "gap", "from_s": 200, "to_s": 230}] and not shown("end")
+        session = desk.program.viewer.session
+        assert "trouble" not in session.path.read_text() and session.on_page.state(time.monotonic())["state"] in ("live", "late")
 
     assert evening(files, live, play).spectated == 1
 
@@ -472,7 +542,7 @@ def watched(files, live, monkeypatch, tmp_path):
     """Runs `winprob watch` with its own live client, and serve_match in place of its pages."""
 
     def run(serve_match, start_server=lambda: None):
-        live.next.insert(0, GAME)
+        live.next = live.next or [GAME]
         monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 3)
         monkeypatch.setattr(watch_module, "serve_match", serve_match)
         monkeypatch.setattr(watch_module, "ensure_container", start_server)
@@ -501,6 +571,46 @@ def test_watch_starts_the_live_server_again_too(watched, live):
     watched(serve_match, start_server)
 
     assert len(starts) == 2 and seen[-1] == "end" and seen.count("message") == 2
+
+
+def test_watch_goes_on_after_the_limit_and_shows_the_match_again(watched, live, monkeypatch):
+    monkeypatch.setattr(live_module, "RARE_RECONNECT_WAIT_S", 0.2)
+    seen = []
+
+    async def serve_match(events, *args):
+        for event in events:
+            seen.append((event.name, event.data))
+            if len(seen) == len(GAME):
+                live.unavailable = "Demo not available: error sending request for url (x)"
+                live.cut()
+            if event.data == "The feed did not come back":
+                live.next.append([*back(), end()])
+                live.unavailable = ""
+
+    watched(serve_match)
+
+    assert ("trouble", "The feed did not come back") in seen and seen[-1][0] == "end"
+
+
+def test_watch_leaves_the_feed_once_a_core_fell(watched, live):
+    """The live server may go away before the end of the feed: nobody waits for that match any more."""
+    patron = next(index for kind, index, _ in buildings(2) if kind == "boss_tier3")
+    core = [building("boss_tier3", 201.0 + i, patron, 2, 0, health) for i, health in enumerate([0, 3000, 0])]
+    starts, requests = [], []
+
+    live.next.append([*GAME, *[e for i, fall in enumerate(core) for e in (fall, tick_end(201.0 + i))]])
+
+    async def serve_match(events, *args):
+        screen = SimpleNamespace(names=lambda: ("A", "B"), heard=lambda *said: None, trouble=lambda text: None, publish=lambda m: None)
+        await asyncio.to_thread(stream_server.feed, screen, asyncio.get_running_loop(), events, MODEL, LOOSE)
+        live.stop()
+        await asyncio.sleep(1)
+        requests.append(len(live.urls))
+        assert closed(watch_module.RECORDINGS / "5.jsonl.gz")
+
+    watched(serve_match, lambda: starts.append(1))
+
+    assert (requests, len(starts)) == ([1], 1)
 
 
 def test_watch_stops_at_once_while_the_live_server_says_nothing(watched, live):

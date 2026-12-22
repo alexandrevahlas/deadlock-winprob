@@ -6,8 +6,15 @@ import json
 import pytest
 
 from deadlock_winprob.delivery import pipeline
-from live_fixtures import BASE_POSITION, building, buildings, end, entity, hero_killed, pawn, snapshot, stream, tick_end, tick_of, ticks
+from deadlock_winprob.feed_clock import UNSURE, noted
+from deadlock_winprob.live_events import TROUBLE, RawEvent
+from deadlock_winprob.stream_server import only_the_match
+from live_fixtures import (
+    BASE_POSITION, boss_killed, building, buildings, end, entity, hero_killed, pawn, rejuv, rules, snapshot, stream, tick_end,
+    tick_of, ticks,
+)  # fmt: skip
 from test_delivery import LOOSE, MODEL
+from test_late_feed import Broadcast
 
 HERO, OTHER, ENEMY = 101, 102, 107
 CUT, BACK = 130.0, 190.0
@@ -121,6 +128,110 @@ def test_a_card_can_come_again_once_it_is_sure():
     changes = {200.0: [pawn(200.0, HERO, 2, health=800)], 210.0: [building("boss_tier2", 210.0, WALKER, 3, 1, 0, delta="delete")]}
 
     assert [m["start_s"] for m in after_cut(changes, health={HERO: 0}) if m["type"] == "swing"] != []
+
+
+MID_BOSS = {100.0: [boss_killed(100.0, 4, None, HERO)], 105.0: [rejuv(105.0, HERO, 2, 2)]}
+
+
+def countdowns(messages):
+    return [(m["t_s"], m["buffs"]) for m in messages if m["type"] == "rejuv"]
+
+
+def test_a_rejuvenator_from_before_the_cut_is_no_longer_counted_down():
+    """17 of the 24 in the recordings ended before their 3 minutes, and only a message says it."""
+    *before, (at, buffs) = countdowns(after_cut(before=MID_BOSS))
+
+    assert before[-1][1][0]["window_end_s"] == 285
+    assert (at, buffs) == (190, [None, None])
+
+
+def test_ticks_missed_on_the_same_connection_end_the_countdown_too():
+    first = snapshot(0.0) + played(0.25, CUT, MID_BOSS)
+    messages = list(pipeline(first + ticks(BACK, 200.0) + [end()], MODEL, LOOSE))
+
+    assert countdowns(messages)[-1] == (190, [None, None])
+
+
+def test_a_rejuvenator_picked_up_after_the_cut_is_counted_down():
+    changes = {195.0: [boss_killed(195.0, 4, None, ENEMY)], 200.0: [rejuv(200.0, ENEMY, 3, 3)]}
+
+    at, buffs = countdowns(after_cut(changes, before=MID_BOSS))[-1]
+    assert (at, buffs) == (200, [None, {"revives_left": 1, "window_end_s": 380}])
+
+
+def test_a_second_pickup_after_the_cut_does_not_start_the_countdown_again():
+    assert countdowns(after_cut({200.0: [rejuv(200.0, OTHER, 2, 2)]}, before=MID_BOSS))[-1][1] == [None, None]
+
+
+@pytest.mark.parametrize("back", [130.0, 130.5], ids=["the same second", "the next tick"])
+def test_a_new_connection_that_skipped_no_second_keeps_the_countdown(back):
+    assert countdowns(after_cut(at=back, until=150.0, before=MID_BOSS))[-1][1][0]["window_end_s"] == 285
+
+
+def in_a_pause(began=120.0, connected=130.0, **snap):
+    """The snapshot of a connection made `connected - began` seconds into a pause of the game."""
+    out = []
+    for event in rejoined(at=began, **snap):
+        data = json.loads(event.data)
+        if event.name.startswith("game_rules_proxy"):
+            data.update(game_paused=True, pause_start_tick=tick_of(began), total_paused_ticks=0, game_start_time=tick_of(0) / 64)
+        elif event.name == "tick_end" and data["tick"]:
+            data["tick"] += round((connected - began) * 64)
+        out.append(RawEvent(event.name, json.dumps(data), 0.0))
+    return out
+
+
+def paused_ticks(first, last, began=120.0):
+    return [(float(now), tick_end(began + now - first, tick=tick_of(now))) for now in range(first, last)]
+
+
+def on_stream(monkeypatch, script, delay_s, until):
+    """Plays (moment, event) and gives, for each tenth of a second, the feed's state and the second of the game
+    that the stream shows, None while the overlay hides its line."""
+    at, seen = Broadcast(monkeypatch, delay_s=delay_s), {}
+
+    def wait(moment):
+        while round(at.now, 1) < moment:
+            at.wait(round(at.now + 0.1, 1))
+            seen[at.now] = at.feed(), None if at.hidden() else at.server.on_stream.get("tick", {}).get("t_s")
+
+    def events():
+        for moment, event in script:
+            wait(moment)
+            yield event
+
+    server = at.server
+    for message in pipeline(noted(only_the_match(events(), server.publish, server.trouble), server.heard), MODEL, LOOSE):
+        if message["type"] != "end":
+            server.publish(message)
+    wait(until)
+    return seen
+
+
+BEFORE = [(0.0, e) for e in snapshot(0.0)] + [(json.loads(e.data)["game_time"], e) for e in ticks(0.25, 60.0)]
+LOST, FOUND = RawEvent(TROUBLE, "No connection to Valve", 0.0), RawEvent(TROUBLE, "", 0.0)
+
+
+@pytest.mark.parametrize("delay_s", [0, 20])
+@pytest.mark.parametrize("dead", [False, True])
+def test_a_feed_that_comes_back_in_a_pause_never_shows_the_percentage_from_before_the_cut(monkeypatch, delay_s, dead):
+    """Cut at 60 s; the game goes on until 120 s, where it is paused; back at 130 s."""
+    back = [(130.0, e) for e in in_a_pause(health={HERO: 0} if dead else None)]
+    seen = on_stream(monkeypatch, [*BEFORE, (61.0, LOST), (130.0, FOUND), *back, *paused_ticks(131, 230)], delay_s, 230)
+
+    shown = {second for now, (_, second) in seen.items() if now > 75 + delay_s}
+    assert shown == ({None} if dead else {None, 120})
+    waits = {"state": "late", "silent_s": 0, "behind_s": 0, "on_stream": True, "why": UNSURE}
+    assert seen[200][0] == (waits if dead else {"state": "paused", "silent_s": 0})
+
+
+@pytest.mark.parametrize("delay_s", [0, 20])
+def test_a_feed_lost_in_a_pause_stays_late_when_an_old_snapshot_comes_again(monkeypatch, delay_s):
+    pause = [(60.5, e) for e in (rules(60.5, paused=True), tick_end(60.5))] + [(60.5 + i, tick_end(60.5 + i)) for i in range(1, 10)]
+    again = [(float(now), e) for now in range(105, 400, 30) for e in in_a_pause(60.5, 69.0)]
+    seen = on_stream(monkeypatch, [*BEFORE, *pause, (75.0, LOST), *again], delay_s, 400)
+
+    assert {(feed["state"], second) for now, (feed, second) in seen.items() if now > 80 + delay_s} == {("late", None)}
 
 
 def test_the_end_without_a_winner_after_a_cut_is_no_error():

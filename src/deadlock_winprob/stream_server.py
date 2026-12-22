@@ -19,7 +19,7 @@ import threading
 import time
 import traceback
 import urllib.error
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import suppress
 from http import HTTPStatus
 from pathlib import Path
@@ -41,8 +41,19 @@ from deadlock_winprob.delivery import (
     pipeline,
     save_settings,
 )
-from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, noted
-from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
+from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, clock_of_same_match, noted
+from deadlock_winprob.live_events import (
+    DEFAULT_SERVER,
+    NOT_BACK,
+    TROUBLE,
+    GaveUp,
+    NotBack,
+    RawEvent,
+    broadcast_events_url,
+    live_events,
+    read_recording,
+    spectate,
+)
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, Ratings, live_night_shift_ratings, ratings_for_recording
@@ -139,15 +150,16 @@ class StreamServer:
         self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
         self.starts: set[ServerConnection] = set()  # start pages, which show the settings too
 
-    def reset(self, notes: Path | None) -> None:
-        """Forget the match shown so far, before another one: its cards, what waits, and its notes file."""
+    def reset(self, notes: Path | None, same_match: bool = False) -> None:
+        """Forget the match shown so far, before another one: its cards, what waits, and its notes file. The
+        same match opened again only keeps what tells an old second from a new one."""
         shown = bool(self.history)
         self.notes = notes
         self.last_tick = self.last_card = None
         self.gate = Gate(self.settings.mode)
         self.delay = DelayBuffer(self.settings.delay_s)
         self.card_log = CardLog(self.settings.card_s)
-        self.clock = FeedClock()
+        self.clock = clock_of_same_match(self.clock) if same_match else FeedClock()
         self.on_panels, self.on_overlays = Shown(self.clock), Shown(self.clock)
         self.told_late = False
         self.swung_at, self.history, self.on_stream = {}, [], {}
@@ -190,6 +202,10 @@ class StreamServer:
         now = time.monotonic()
         if self.clock.heard(now, paused, tick) and self.last_tick is not None:
             self.add_moment(self.clock.moment(now))
+
+    def trouble(self, text: str) -> None:
+        """Why the feed is lost, as the panel says it, "" once it is back."""
+        self.clock.lost = text
 
     def add_moment(self, moment: Moment) -> None:
         self.on_panels.add(moment)
@@ -315,7 +331,7 @@ class StreamServer:
             self.save_note(value["kind"], str(value.get("text", ""))[:500])
         elif cmd == "sync" and self.last_tick is not None:
             feed = self.feed_state(time.monotonic())
-            if feed["state"] == "late":  # the clock of the feed is an old one
+            if feed["state"] == "late" and feed["behind_s"]:  # the clock of the feed is an old one
                 error = f"the feed is {feed['behind_s']} s behind, so the delay would be wrong"
                 broadcast(self.panels, encode({"type": "sync", "error": error}))
                 return
@@ -353,7 +369,11 @@ class StreamServer:
         """Send the overlays what the delay lets out, and keep what happens to its cards."""
         now = time.monotonic()
         self.follow_cards(now)  # a page that closed is free before the next card goes out
-        for message in self.delay.release(now):
+        out = self.delay.release(now)
+        self.on_overlays.state(now, self.settings.delay_s)
+        if self.on_overlays.late:
+            self.tell_overlays(late=True)  # before a second they must not show
+        for message in out:
             broadcast(self.overlays, encode(message))
             if message["type"] in ("tick", "rejuv"):
                 self.on_stream[message["type"]] = message
@@ -363,10 +383,8 @@ class StreamServer:
                     self.close_waiting()
             elif message["type"] == "swing":
                 self.card_log.released(message["id"], now, self.overlays)
-        self.on_overlays.state(now, self.settings.delay_s)
-        if self.on_overlays.late != self.told_late:
-            self.told_late = self.on_overlays.late
-            broadcast(self.overlays, encode(self.late_message()))
+        if not self.on_overlays.late:
+            self.tell_overlays(late=False)
         self.follow_cards(now)
         self.send_status()
 
@@ -376,6 +394,11 @@ class StreamServer:
             self.gate.drop(card_id)
             self.swung_at.pop(card_id)
             self.card_log.settle(card_id, "not sent")
+
+    def tell_overlays(self, late: bool) -> None:
+        if late != self.told_late:
+            self.told_late = late
+            broadcast(self.overlays, encode(self.late_message()))
 
     def late_message(self) -> dict[str, Any]:
         return {"type": "late", "late": self.told_late}
@@ -460,14 +483,19 @@ def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
     except Exception as error:
         traceback.print_exc()
         reason = error if isinstance(error, (GaveUp, OSError)) else repr(error)
-        yield {"type": "end", "error": f"live feed lost: {reason}"}
+        yield {"type": "end", "error": str(error) if isinstance(error, NotBack) else f"live feed lost: {reason}"}
 
 
-def without_warnings(events: Iterable[RawEvent], publish: Callable[[dict[str, Any]], Any]) -> Iterator[RawEvent]:
-    """The events of the match. A warning put among them by the recording goes to the panel instead."""
+def only_the_match(
+    events: Iterable[RawEvent], publish: Callable[[dict[str, Any]], Any], trouble: Callable[[str], Any]
+) -> Iterator[RawEvent]:
+    """The events of the match, without what this program puts among them: a warning of the recording goes to
+    the panel, and so does why the feed is lost."""
     for event in events:
         if event.name == WARNING:
             publish({"type": "warning", "text": event.data})
+        elif event.name == TROUBLE:
+            trouble(event.data and f"{event.data}, trying again {'every 5 minutes' if event.data == NOT_BACK else 'by itself'}")
         else:
             yield event
 
@@ -477,6 +505,7 @@ class Screen(Protocol):
 
     def names(self) -> tuple[str, str]: ...
     def heard(self, paused: bool | None = None, tick: int | None = None) -> None: ...
+    def trouble(self, text: str) -> None: ...
     def publish(self, message: dict[str, Any]) -> None: ...
 
 
@@ -498,11 +527,19 @@ def feed(
         with suppress(RuntimeError):  # the server is stopping: the next message ends the feed
             loop.call_soon_threadsafe(server.heard, paused, tick)
 
+    def trouble(text: str) -> None:
+        with suppress(RuntimeError):
+            loop.call_soon_threadsafe(server.trouble, text)
+
+    match = noted(only_the_match(events, publish, trouble), heard)
     try:
-        for message in until_lost(pipeline(noted(without_warnings(events, publish), heard), model, config, server.names, ratings)):
+        for message in until_lost(pipeline(match, model, config, server.names, ratings)):
             publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping
+    finally:
+        if isinstance(events, Generator):
+            events.close()  # a Core fell before the end of the feed: nobody follows it any more
 
 
 async def serve_match(
