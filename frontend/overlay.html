@@ -183,7 +183,12 @@ function connect() {
         else if (message.type === "end") lastTick = lastRejuv = null;  // a card on air still finishes
         render();
     };
-    socket.onclose = () => setTimeout(connect, 1000);
+    socket.onclose = () => {
+        // The last % would stay on air as if it were live. The next second brings the odds line back.
+        lastTick = lastRejuv = null;
+        render();
+        setTimeout(connect, 1000);
+    };
 }
 
 // Text is measured to fit its box, so the bundled fonts load before the first card can.

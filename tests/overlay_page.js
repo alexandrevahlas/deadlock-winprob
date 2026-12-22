@@ -48,7 +48,10 @@ const context = vm.createContext({
 vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
 
 setImmediate(() => {
-    for (const message of messages) socket.onmessage({data: JSON.stringify(message)});
+    for (const message of messages) {
+        if (message.type === "close") socket.onclose();
+        else socket.onmessage({data: JSON.stringify(message)});
+    }
     for (const img of [...byId.plate.all("logo"), ...byId.plate.all("icon")]) if (img.src?.includes("missing")) img.onerror();
     const texts = (id, name) => byId[id].all(name).map((e) => e.textContent);
     const shown = (id) => byId[id].classes.includes("shown");
