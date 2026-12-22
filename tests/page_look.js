@@ -31,7 +31,7 @@
         pct: [about(id("p0")), about(id("p1"))], logos: [...document.querySelectorAll(".now .logo img")].filter(seen).map(box), needles: document.querySelectorAll(".needle").length,
         feed: id("feed")?.textContent ? about(id("feed")) : null, offline: about(id("offline")), warnings: about(id("warnings")), note: id("note-text")?.value, note_saved: about(id("note-saved")), kept: !!window.kept?.isConnected, rejuv: about(id("rejuv")), feed_clock: id("feed-clock")?.textContent, sync: id("sync-result")?.textContent, card: about(id("card")), teams_open: !!id("teams")?.open,
         swings: [...document.querySelectorAll("#swings > li")].filter(seen).map(swing),
-        notes: about(id("notes")), problem: about(id("problem")),
+        notes: about(id("notes")), problem: about(id("problem")), trend: id("trend")?.textContent,
         fonts: {...window.canvasFonts, ...Object.fromEntries([...document.querySelectorAll("#chart text")].map((t) => [t.textContent, getComputedStyle(t).fontFamily]))},
         small: [...document.querySelectorAll("body *")].filter((e) => writes(e) && seen(e) && parseFloat(getComputedStyle(e).fontSize) < 12).map((e) => e.innerText),
     };

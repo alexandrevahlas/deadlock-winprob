@@ -63,6 +63,8 @@ form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .side.t1 { flex-direction: row-reverse; text-align: right; }
 .side > div { min-width: 0; }
 .side strong { display: block; font: 700 120px/.86 var(--display); font-variant-numeric: tabular-nums; }
+.old .side strong, .old #dial { opacity: .4; }
+.old #trend { font-weight: 600; }
 .logo:empty { display: none; }
 .logo { flex: none; width: 108px; height: 108px; }
 .logo img { width: 100%; height: 100%; object-fit: contain; }

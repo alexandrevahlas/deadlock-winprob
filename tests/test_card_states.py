@@ -55,7 +55,7 @@ class Desk:
             self.now = round(self.now + 0.1, 1)
             if self.now == int(self.now):
                 if data:
-                    self.server.heard()
+                    self.server.heard(tick=round(self.now) * 64)
                 if data and game:
                     self.seconds += 1
                     self.server.publish({"type": "tick", "t_s": GAME_S + self.seconds, "p_team0": 0.5, "odds": ""})
@@ -307,14 +307,14 @@ def test_a_panel_opened_late_is_told_the_same(desk):
 # The feed
 
 
-def test_ten_seconds_without_data_is_a_late_feed_and_the_next_data_ends_it(desk):
+def test_ten_seconds_without_data_is_a_late_feed(desk):
+    """When it ends is in test_late_feed.py."""
     at = desk()
 
     assert at.run_to(20).feed() == {"state": "live"}
     assert at.run_to(29.9, data=False).feed() == {"state": "live"}
-    assert at.run_to(30, data=False).feed() == {"state": "late", "silent_s": 10}
-    assert at.run_to(47, data=False).feed() == {"state": "late", "silent_s": 27}
-    assert at.run_to(48).feed() == {"state": "live"}
+    assert at.run_to(30, data=False).feed() == {"state": "late", "silent_s": 10, "behind_s": 10, "on_stream": True}
+    assert at.run_to(47, data=False).feed() == {"state": "late", "silent_s": 27, "behind_s": 27, "on_stream": True}
 
 
 def test_a_pause_of_five_minutes_is_a_pause_and_not_a_late_feed(desk):
@@ -341,7 +341,7 @@ def test_data_without_a_new_second_of_the_game_is_late_too(desk):
     at = desk()
     at.run_to(20)
 
-    assert at.run_to(35, game=False).feed() == {"state": "late", "silent_s": 15}
+    assert at.run_to(35, game=False).feed() == {"state": "late", "silent_s": 15, "behind_s": 15, "on_stream": True}
 
 
 def test_before_the_first_second_the_panel_waits_for_the_game(desk):
@@ -396,6 +396,57 @@ def test_the_real_feed_tells_a_pause_from_a_late_feed(monkeypatch):
     assert {states[t] for t in states if 107 <= t <= 119} == {"late"}
 
 
+def test_the_real_feed_is_late_until_it_has_caught_up(monkeypatch):
+    """Through feed(): the server's clock is read from the ticks themselves."""
+    events, moments = [], []
+    for event in stream(until=120.0)[:-1]:
+        game_time = json.loads(event.data).get("game_time", 0.0)
+        events.append(event)
+        moments.append(game_time if game_time <= 30 or game_time >= 87 else 70 + (game_time - 30) / 3.4)  # 40 s of nothing
+
+    states = {moment: state for moment, _, state in played(monkeypatch, events, moments)}
+
+    assert {states[t] for t in states if 5 <= t <= 39} == {"live"}
+    assert {states[t] for t in states if 42 <= t <= 83} == {"late"}
+    assert {states[t] for t in states if 88 <= t <= 119} == {"live"}
+
+
+def test_seconds_that_wait_for_the_event_loop_are_as_old_as_they_are(monkeypatch):
+    """After a stall the feed's thread reads far ahead of the event loop, which still has to publish the seconds."""
+
+    class SlowLoop:
+        waiting: list = []
+
+        def call_soon_threadsafe(self, callback, *args):
+            self.waiting.append((callback, args))
+
+    at, loop = Desk(monkeypatch), SlowLoop()
+    seen = []
+
+    def run_loop():
+        while loop.waiting:
+            callback, args = loop.waiting.pop(0)
+            callback(*args)
+            seen.append((at.now - (at.server.last_tick or {"t_s": at.now})["t_s"], at.feed()["state"]))
+
+    def arriving():
+        for event in stream(until=100.0)[:-1]:
+            game_time = json.loads(event.data).get("game_time", 0.0)
+            if game_time <= 30:
+                at.now = game_time
+                yield event
+                run_loop()
+            else:  # all the rest at once, 100 s after the start
+                at.now = 100.0
+                yield event
+
+    stream_server.feed(at.server, loop, arriving(), fitted_model(), LOOSE)
+    run_loop()
+
+    assert {state for age, state in seen if age >= 12} == {"late"}
+    assert [state for _, state in seen if state != "ended"][-1] == "live"
+
+
 def test_a_warning_of_this_program_is_no_sign_of_life(monkeypatch):
     at, seen = Desk(monkeypatch), []
 
@@ -420,5 +471,5 @@ def test_a_recorded_match_with_a_pause_and_a_hole_in_its_data(monkeypatch):
     at = {game_s: [state for _, g, state in seen if g == game_s] for game_s in (1741, 1355)}
 
     assert set(at[1741]) <= {"live", "paused"} and at[1741].count("paused") >= 35
-    assert set(at[1355]) == {"live", "late"} and at[1355].count("late") >= 20
+    assert set(at[1355]) == {"late"} and len(at[1355]) >= 30  # already 13 s behind when the data stops
     assert not {state for _, game_s, state in seen if game_s and game_s < 1100} - {"live"}

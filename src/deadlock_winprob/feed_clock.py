@@ -1,0 +1,109 @@
+"""How late the live feed is. It sometimes stops for up to a minute, then sends what it missed.
+
+Late is measured on the server's tick count: receive time minus tick time, compared with the smallest
+value of the match. The game clock would not do, it stops in a pause and the tick count does not."""
+
+import json
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from typing import Any
+
+from deadlock_winprob.live_events import RawEvent
+from deadlock_winprob.live_state import said_paused
+
+TICKS_PER_S = 64
+LATE_S = 10  # this far behind, what is shown is late. The feed is normally under 5 s behind, up to 9 s in one recording
+LIVE_S = 5  # late ends under this: with one limit alone the odds line would flicker
+USUAL_LAG_S = 4  # what comes up to this late keeps its own time. Under LIVE_S, or a late stream would stay late
+SILENT_S = 6  # shorter silences are normal while the feed catches up (5.6 s at most in the recordings)
+
+
+@dataclass(frozen=True)
+class Moment:
+    """A second of the game, a change of pause or the end, as it came."""
+
+    expected_at: float  # when it would have come from a feed that never stops
+    arrived_at: float
+    counts_from: float  # the delay of the stream counts from here
+    paused: bool = False
+    ended: bool = False
+
+
+class FeedClock:
+    """Tells when each message should have come. Call heard() and moment() in the order of the feed."""
+
+    def __init__(self) -> None:
+        self.tick_s: float | None = None  # the latest tick, in seconds
+        self.best = 0.0  # the smallest receive time minus tick time
+        self.heard_at = 0.0  # when the last data came
+        self.paused = False
+
+    def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> bool:
+        """Some data came. True when it says that a pause starts or ends."""
+        self.heard_at = now
+        if tick is not None:
+            tick_s = tick / TICKS_PER_S
+            self.best = now - tick_s if self.tick_s is None else min(self.best, now - tick_s)
+            self.tick_s = max(tick_s, self.tick_s or 0)  # a new connection starts again with tick 0
+        changed = paused is not None and paused != self.paused
+        if paused is not None:
+            self.paused = paused
+        return changed
+
+    def counts_from(self, now: float) -> float:
+        """Where the delay of a message that comes now starts, so that a long enough delay hides a stall."""
+        return now if self.tick_s is None else min(now, self.best + self.tick_s + USUAL_LAG_S)
+
+    def moment(self, now: float, message: dict[str, Any] | None = None) -> Moment:
+        """The place in time of what comes now. A feed that is lost ends when we notice it, not earlier."""
+        message = message or {}
+        if "error" in message:
+            return Moment(now, now, now, ended=True)
+        expected_at = now if self.tick_s is None else self.best + self.tick_s
+        return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end")
+
+
+class Shown:
+    """What a page shows after its delay, and whether that is late: live, late, paused, waiting or ended."""
+
+    def __init__(self, clock: FeedClock) -> None:
+        self.clock = clock
+        self.coming: deque[Moment] = deque()
+        self.last: Moment | None = None
+        self.late = False
+
+    def add(self, moment: Moment) -> None:
+        self.coming.append(moment)
+
+    def state(self, now: float, delay_s: float = 0) -> dict[str, Any]:
+        while self.coming and self.coming[0].counts_from + delay_s <= now:
+            self.last = self.coming.popleft()
+        was_late, self.late = self.late, False
+        if self.last is None:
+            return {"state": "waiting"}
+        if self.last.ended:
+            return {"state": "ended"}
+        if self.last.paused:
+            silent_s = whole_s(now - delay_s - self.clock.heard_at)  # its data can stop too
+            return {"state": "paused", "silent_s": silent_s if silent_s >= LATE_S else 0}
+        behind_s = whole_s(now - delay_s - self.last.expected_at)
+        self.late = behind_s >= (LIVE_S if was_late else LATE_S)
+        if not self.late:
+            return {"state": "live"}
+        silent_s = whole_s(now - max(self.last.arrived_at, self.last.counts_from + delay_s))
+        return {"state": "late", "silent_s": silent_s if silent_s >= SILENT_S else 0, "behind_s": behind_s}
+
+
+def whole_s(seconds: float) -> int:
+    return int(round(seconds, 2))
+
+
+def noted(events: Iterable[RawEvent], heard: Callable[[bool | None, int | None], None]) -> Iterator[RawEvent]:
+    """The same events. What they say of a pause, and the tick each group of them ends with, goes to heard."""
+    for event in events:
+        paused = said_paused(event)
+        tick = json.loads(event.data).get("tick") if event.name == "tick_end" else None
+        if paused is not None or isinstance(tick, int):
+            heard(paused, tick)
+        yield event

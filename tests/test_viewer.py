@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from http.client import IncompleteRead
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from websockets.asyncio.client import connect
@@ -377,6 +378,37 @@ def endless(url):
         if event.name == "tick_end" and event.received > 60:
             time.sleep(0.01)
         yield event
+
+
+def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0]))
+
+    def stalled(url):
+        """A minute of the match, 40 s of nothing, then five seconds of it each second."""
+        for event in match_feed(130):
+            s = event.received
+            clock[0] = s if s <= 60 or s >= 110 else 100 + (s - 61) / 5
+            if event.name != "tick_end" or s < 60:
+                yield event
+                continue
+            time.sleep(0.02)
+            yield event
+            if s in (60, 129):
+                clock[0] = {60: 94, 129: 129}[s]  # 34 s after the last data, then up to date
+                time.sleep(0.6)
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: any(m["type"] == "end" for m in page.shown))
+        states = [m for m in page.shown if m["type"] == "feed"]
+        assert {"type": "feed", "state": "late", "silent_s": 34, "behind_s": 34} in states
+        assert any(m["state"] == "late" and m["silent_s"] == 0 and m["behind_s"] >= 35 for m in states)
+        assert states[-1] == {"type": "feed", "state": "live"}
+        assert viewer.session_message()["feed"] == {"state": "live"}  # for a page that opens now
+
+    viewer = viewer_for(files, Api(), feed=stalled)
+    with_pages(viewer, play)
 
 
 def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):

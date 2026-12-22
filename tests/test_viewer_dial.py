@@ -30,6 +30,10 @@ def more(*messages: dict) -> dict:
     return {"type": "messages", "messages": messages}
 
 
+def feed(state: str, **seconds: int) -> dict:
+    return {"type": "feed", "state": state, **seconds}
+
+
 def scene(*messages: dict, steps: list[dict] | None = None, size: tuple[int, int] = (1440, 1000), **changes) -> dict:
     return {"page": "index.html", "folder": "viewer", "look": LOOK, "size": size, "settings": HOME, "messages": messages, "steps": steps or [{"at": 1}], **changes}
 
@@ -56,6 +60,11 @@ SCENES = {
     "both": scene(session(*GAME, {**OLD_REJUV, "pickups": [1, 2], "buffs": BOTH})),
     "home comes last": scene(session(*GAME, *SWINGS), steps=[{"at": 1}, {"at": 2, "messages": [HOME]}], settings={"type": "delay", "delay_s": 0}),
     "long name": scene(session(*GAME, {"type": "end", "winner": 1}, teams=("Leviathan", "WWWWWWWWWWWW WWWWWWWWWWW")), size=(390, 844)),
+    "late": scene(session(*GAME), steps=[
+        {"at": 1}, {"at": 2, "messages": [more(feed("late", silent_s=34, behind_s=34))]}, {"at": 3, "messages": [more(tick(NOW_S + 1, 0.55), feed("late", silent_s=0, behind_s=36))]},
+        {"at": 4, "messages": [more(feed("live"))]}, {"at": 5, "messages": [more(feed("paused", silent_s=0))]}, {"at": 6, "messages": [more(feed("late", silent_s=11, behind_s=11), {"type": "end", "winner": 1})]},
+    ]),
+    "opened late": scene({**session(*GAME), "feed": {"state": "late", "silent_s": 34, "behind_s": 34}}, steps=[{"at": 1}, {"at": 2, "messages": [session(*GAME)]}]),
     "missing": scene(session(*GAME, *SWINGS), missing=[ICONS["Walker Down"]]),
 }
 
@@ -173,3 +182,29 @@ def test_the_tracked_sample_shows_a_picture_for_every_objective():
     swings = [m for m in messages if m["type"] == "swing" and m["card"]["cause"] != "Takes the lead"]
     assert swings
     assert {m["card"]["icon"] for m in swings} - {"Team Fight"} <= set(ICONS)
+
+
+def test_the_viewer_never_says_live_over_an_old_percent():
+    live, silent, catching_up, again, paused, won = played()["late"]
+
+    assert live["tab"]["text"] == "LIVE, 35:25" and live["trend"].endswith("over the last minute")
+    assert silent["tab"]["text"] == "LATE, 35:25" and silent["trend"] == "No new data for 34 s"
+    assert catching_up["tab"]["text"] == "LATE, 35:26" and catching_up["trend"] == "Catching up, 36 s behind"
+    assert silent["pct"][0]["opacity"] <= 0.5 and catching_up["pct"][1]["opacity"] <= 0.5
+    assert again["tab"]["text"] == "LIVE, 35:26" and again["trend"].endswith("over the last minute") and again["pct"][0]["opacity"] == 1
+    assert paused["tab"]["text"] == "PAUSED, 35:26" and paused["pct"][0]["opacity"] == 1
+    assert won["tab"]["text"] == "BUFF ENJOYERS WON AT 35:26" and won["trend"].endswith("over the last minute") and won["pct"][0]["opacity"] == 1
+
+
+def test_nothing_moves_when_the_feed_is_late_or_comes_back():
+    seen = played()["late"][:5]
+
+    assert [view["problem"] for view in seen] == [None] * 5
+    assert [view["dial"]["box"] for view in seen] == [seen[0]["dial"]["box"]] * 5
+
+
+def test_a_viewer_opened_during_a_stall_says_so_and_the_next_match_starts_fresh():
+    late, next_match = played()["opened late"]
+
+    assert late["tab"]["text"] == "LATE, 35:25" and late["trend"] == "No new data for 34 s"
+    assert next_match["tab"]["text"] == "LIVE, 35:25" and next_match["trend"].endswith("over the last minute")

@@ -27,7 +27,7 @@
 
 <section class="now plate" id="now" aria-label="Win probability, live, not delayed">
     <div class="frame"></div>
-    <div class="tab">live, not delayed</div>
+    <div class="tab" id="tab">live, not delayed</div>
     <div class="side t0"><span class="logo" data-team="0"></span><div><strong id="p0"></strong><b id="team0"></b></div></div>
     <div class="middle">
         <div id="dial"></div>
@@ -197,16 +197,20 @@ function renderProb() {
     showNow(live, last.p_team0, last.t_s);
 }
 
-function renderFeed({state, silent_s}, error) {
+function renderFeed({state, silent_s, behind_s, on_stream}, error) {
     const silent = "no new data for " + silent_s + " s";
     feed.textContent = {
         waiting: "Waiting for the game",
-        late: "No new data for " + silent_s + " s",
+        late: (silent_s ? "No new data for " + silent_s + " s" : "Catching up, " + behind_s + " s behind") + (on_stream ? "" : ", the stream does not show it"),
         paused: "Game paused" + (silent_s ? ", " + silent : ""),
         ended: error || "Game over",
     }[state] ?? "";
     feed.className = state === "ended" && error ? "late" : state;
-    document.getElementById("now").classList.toggle("old", state === "late" || (state === "ended" && !!error));
+    const now = document.getElementById("now");
+    now.classList.toggle("old", state === "late" || (state === "ended" && !!error));
+    const tab = (state === "late" ? "late" : "live") + ", not delayed";
+    document.getElementById("tab").textContent = tab;
+    now.setAttribute("aria-label", "Win probability, " + tab);
 }
 
 function buffText(buff, now) {
@@ -343,6 +347,10 @@ function addWarning(text) {
 document.getElementById("sync").onclick = () => send("sync", document.getElementById("stream-clock").value);
 
 function renderSync(message) {
+    if (message.error) {
+        document.getElementById("sync-result").textContent = "Not synced: " + message.error;
+        return;
+    }
     const s = Math.round(message.offset_s);
     document.getElementById("sync-result").textContent = s >= 0
         ? "feed is " + s + " s behind stream"

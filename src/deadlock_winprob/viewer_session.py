@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.delivery import DelayBuffer, pipeline
+from deadlock_winprob.feed_clock import FeedClock, Shown
 from deadlock_winprob.live_events import GaveUp, RawEvent
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import NightShiftRatings
@@ -22,6 +23,7 @@ PLAYERS = 12
 MAX_DELAY_S = 600
 SETTINGS = "viewer.json"  # in the folder of the saved matches
 Publish = Callable[[dict[str, Any]], None]
+Heard = Callable[[bool | None, int | None], None]
 
 
 class Roster:
@@ -82,13 +84,18 @@ def run_feed(
 
 
 class Session:
-    """The messages of one match. Each is saved at once and shown after the spoiler delay."""
+    """The messages of one match. Each is saved at once and shown after the spoiler delay, and so is the state
+    of the feed, which is not saved."""
 
     def __init__(self, header: dict[str, Any], folder: Path | None, delay_s: float = 0) -> None:
         self.header = header
         self.stop = threading.Event()
         self.shown: list[dict[str, Any]] = []
         self.delay = DelayBuffer(delay_s)
+        self.clock = FeedClock()
+        self.on_page = Shown(self.clock)
+        self.feed: dict[str, Any] = {"state": "live"}  # late or paused, as far as the page may know
+        self.started = False
         self.path: Path | None = None
         self.saving = True
         self.file = None
@@ -135,23 +142,36 @@ class Session:
             except OSError as error:
                 self.stop_saving(error)
 
+    def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> None:
+        """Some data came from the feed: what it said about a pause and the server's tick, if it did."""
+        if self.clock.heard(now, paused, tick) and self.started:
+            self.on_page.add(self.clock.moment(now))
+
     def publish(self, message: dict[str, Any], now: float) -> None:
         if self.stop.is_set():
             return
+        moment = self.clock.moment(now, message)
+        if message["type"] in ("tick", "end"):
+            self.started = True
+            self.on_page.add(moment)
         if message["type"] != "end" or self.file is not None:
             saving = self.saving
             self.save(message)
             if saving and not self.saving:
-                self.delay.push({"type": "unsaved"}, now)
-        self.delay.push(message, now)
+                self.delay.push({"type": "unsaved"}, moment.counts_from)
+        self.delay.push(message, moment.counts_from)
         if message["type"] == "end":
             self.close()
 
     def release(self, now: float) -> list[dict[str, Any]]:
-        """Messages whose delay is over."""
+        """Messages whose delay is over, and the state of the feed when it changed."""
         out = self.delay.release(now)
         self.shown.extend(out)
-        return out
+        state = self.on_page.state(now, self.delay.delay_s)
+        if state["state"] in ("waiting", "ended") or state == self.feed:
+            return out
+        self.feed = state
+        return [*out, {"type": "feed", **state}]
 
     def close(self) -> None:
         self.stop.set()

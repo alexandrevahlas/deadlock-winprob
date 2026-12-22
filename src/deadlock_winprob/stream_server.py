@@ -3,9 +3,10 @@
 It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
 - ws://localhost:PORT/panel: every message at once, plus the settings and a status (what happened to
-  each card, and whether the feed is alive); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
+  each card, and whether the feed is late); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
   note, sync, add_team, remove_team, pick_team);
-- ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay.
+- ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay, and whether
+  what is on stream is late.
 """
 
 import argparse
@@ -19,6 +20,7 @@ import time
 import traceback
 import urllib.error
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import suppress
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -29,9 +31,9 @@ from websockets.http11 import Request, Response
 
 from deadlock_winprob.card_log import CardLog
 from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
+from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, noted
 from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
-from deadlock_winprob.live_state import said_paused
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
@@ -46,7 +48,6 @@ FONT_TYPES = {".ttf": "font/ttf"}
 # A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
 ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
 RELEASE_EVERY_S = 0.1
-FEED_LATE_S = 10  # a second comes every 3 s at worst; the longest normal wait in the recordings is 5.3 s
 MAX_DELAY_S = 600
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
@@ -111,12 +112,12 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
-        self.swung_at: dict[str, float] = {}  # swing id -> when it came, for the cards waiting in manual mode
+        self.swung_at: dict[str, float] = {}  # swing id -> where its delay counts from, for the cards waiting in manual mode
         self.card_log = CardLog(settings.card_s)
-        self.heard_at: float | None = None  # when the last data of the feed came
-        self.second_at: float | None = None  # when the last second of the game came
-        self.paused = False
-        self.ended = False
+        self.clock = FeedClock()
+        self.on_panels = Shown(self.clock)
+        self.on_overlays = Shown(self.clock)
+        self.told_late = False  # what the overlays know: hide the odds line and the Rejuv countdown
         self.last_status: dict[str, Any] | None = None
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
@@ -133,40 +134,36 @@ class StreamServer:
         if message["type"] == "warning":
             broadcast(self.panels, encode(message))
             return  # for the caster only
+        moment = self.clock.moment(now, message)
+        if message["type"] in ("tick", "end"):
+            self.add_moment(moment)
         if message["type"] == "tick":
             self.last_tick = message
-            self.second_at = now
         elif message["type"] == "swing":
             self.last_card = message
             if message.get("on_air") is False:
                 self.card_log.settle(message["id"], "held", why=message["held"])
-        elif message["type"] == "end":
-            self.ended = True
         broadcast(self.panels, encode(message))
         for passed in self.gate.offer(message):
-            self.delay.push(passed, now)
+            self.delay.push(passed, moment.counts_from)
         if message["type"] == "swing" and message["id"] in self.gate.pending():
-            self.swung_at[message["id"]] = now
+            self.swung_at[message["id"]] = moment.counts_from
         self.send_status()
 
-    def heard(self, paused: bool | None = None) -> None:
-        """Some data came from the feed. paused: what the game said about a pause, if it did."""
-        self.heard_at = time.monotonic()
-        if self.paused and paused is False:
-            self.second_at = self.heard_at  # the wait for the next second starts now
-        if paused is not None:
-            self.paused = paused
+    def heard(self, paused: bool | None = None, tick: int | None = None) -> None:
+        """Some data came from the feed: what it said about a pause and the server's tick, if it did."""
+        now = time.monotonic()
+        if self.clock.heard(now, paused, tick) and self.last_tick is not None:
+            self.add_moment(self.clock.moment(now))
+
+    def add_moment(self, moment: Moment) -> None:
+        self.on_panels.add(moment)
+        self.on_overlays.add(moment)
 
     def feed_state(self, now: float) -> dict[str, Any]:
-        """Late: no new second of the game for FEED_LATE_S. In a pause none is due, but its data can stop too."""
-        if self.ended:
-            return {"state": "ended"}
-        if self.second_at is None:
-            return {"state": "waiting"}
-        silent_s = int(round(now - (self.heard_at if self.paused else self.second_at), 2))
-        if self.paused:
-            return {"state": "paused", "silent_s": silent_s if silent_s >= FEED_LATE_S else 0}
-        return {"state": "late", "silent_s": silent_s} if silent_s >= FEED_LATE_S else {"state": "live"}
+        """For the panels, which have no delay. on_stream: do the viewers see that it is late?"""
+        state = self.on_panels.state(now)
+        return {**state, "on_stream": self.told_late} if state["state"] == "late" else state
 
     def status(self) -> dict[str, Any]:
         """What happened to each card, and whether the feed is alive: the server keeps it, so every panel says the same."""
@@ -266,6 +263,11 @@ class StreamServer:
         elif cmd == "note" and isinstance(value, dict) and value.get("kind") in NOTE_KINDS:
             self.save_note(value["kind"], str(value.get("text", ""))[:500])
         elif cmd == "sync" and self.last_tick is not None:
+            feed = self.feed_state(time.monotonic())
+            if feed["state"] == "late":  # the clock of the feed is an old one
+                error = f"the feed is {feed['behind_s']} s behind, so the delay would be wrong"
+                broadcast(self.panels, encode({"type": "sync", "error": error}))
+                return
             stream_s = parse_clock(value)
             if not math.isfinite(stream_s):
                 return  # "nan" or "1e400" would be written to the notes as invalid JSON
@@ -307,8 +309,15 @@ class StreamServer:
                 self.on_stream = {}
             elif message["type"] == "swing":
                 self.card_log.released(message["id"], now, self.overlays)
+        self.on_overlays.state(now, self.settings.delay_s)
+        if self.on_overlays.late != self.told_late:
+            self.told_late = self.on_overlays.late
+            broadcast(self.overlays, encode(self.late_message()))
         self.follow_cards(now)
         self.send_status()
+
+    def late_message(self) -> dict[str, Any]:
+        return {"type": "late", "late": self.told_late}
 
     def follow_cards(self, now: float) -> None:
         self.card_log.update(now, self.overlays, self.settings.display == "odds", self.last_tick["t_s"] if self.last_tick else None)
@@ -338,6 +347,8 @@ class StreamServer:
         elif path == "/overlay":
             self.overlays.add(connection)
             await connection.send(encode(self.settings.public()))
+            if self.told_late:
+                broadcast([connection], encode(self.late_message()))
             for message in self.on_stream.values():  # broadcast does not wait, so no newer message gets in between
                 broadcast([connection], encode(message))
             try:
@@ -397,13 +408,6 @@ def without_warnings(events: Iterable[RawEvent], publish: Callable[[dict[str, An
             yield event
 
 
-def heard(server: StreamServer, events: Iterable[RawEvent]) -> Iterator[RawEvent]:
-    """The same events, each noted by the server."""
-    for event in events:
-        server.heard(said_paused(event))
-        yield event
-
-
 def feed(
     server: StreamServer,
     loop: asyncio.AbstractEventLoop,
@@ -418,8 +422,12 @@ def feed(
     def publish(message: dict[str, Any]) -> None:
         loop.call_soon_threadsafe(server.publish, message)
 
+    def heard(paused: bool | None, tick: int | None) -> None:  # in the same queue: a second goes with its own tick
+        with suppress(RuntimeError):  # the server is stopping: the next message ends the feed
+            loop.call_soon_threadsafe(server.heard, paused, tick)
+
     try:
-        for message in until_lost(pipeline(heard(server, without_warnings(events, publish)), model, config, server.names, ratings)):
+        for message in until_lost(pipeline(noted(without_warnings(events, publish), heard), model, config, server.names, ratings)):
             publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping

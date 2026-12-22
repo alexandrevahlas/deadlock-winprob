@@ -77,6 +77,32 @@ def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_program_stops():
     assert next_second["odds"] and "80%" in next_second["odds_text"]
 
 
+LATE, LIVE = {"type": "late", "late": True}, {"type": "late", "late": False}
+
+
+def test_the_odds_line_and_the_rejuv_countdown_leave_while_they_are_late_and_come_back_by_themselves():
+    settings = {"display": "odds", "overlay_rejuv": True}
+    late = play(tick(0.9), REJUV, LATE, **settings)
+    catching_up = play(tick(0.9), REJUV, LATE, tick(0.8, t_s=601), REJUV, **settings)
+    back = play(tick(0.9), REJUV, LATE, tick(0.7, t_s=602), LIVE, **settings)
+
+    assert (late["odds"], late["rejuv"]) == (False, False)
+    assert (catching_up["odds"], catching_up["rejuv"]) == (False, False)
+    assert (back["odds"], back["rejuv"]) == (True, True) and "70%" in back["odds_text"]
+
+
+def test_an_overlay_opened_during_a_stall_shows_no_old_percent():
+    assert not play(LATE, tick(0.9), display="odds")["odds"]
+
+
+def test_a_card_on_screen_finishes_when_the_feed_is_late():
+    assert play(swing(before=0.8, after=0.95), LATE)["card"]
+
+
+def test_a_program_started_again_during_a_stall_shows_the_line_with_its_first_second():
+    assert play(tick(0.9), LATE, {"type": "close"}, tick(0.8, t_s=601), display="odds")["odds"]
+
+
 def test_a_card_on_air_when_the_game_ends_stays_for_its_time():
     assert play(swing(before=0.8, after=0.95), {"type": "end", "winner": 0})["card"]
 
