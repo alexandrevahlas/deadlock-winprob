@@ -66,7 +66,7 @@
             <span id="next-picks" hidden><select id="next0" aria-label="Next team on the left"></select><select id="next1" aria-label="Next team on the right"></select><button id="next-swap">Swap</button></span>
         </div>
         <div class="row"><div><b>Night Shift game</b><p id="night-shift-locked" hidden>Stop the match to change it.</p></div><input id="night-shift" type="checkbox" checked aria-label="Night Shift game"></div>
-        <div class="row"><div><b>Stream delay</b><p class="alert" id="delay-error" hidden>Type a number from 0 to 600.</p></div><label><input id="delay" type="number" min="0" max="600" aria-label="Stream delay"> s</label></div>
+        <div class="row"><div><b>Stream delay</b><p id="ahead" hidden></p><p id="delay-help"></p><p class="alert" id="delay-error" hidden></p></div><span id="match-clock" hidden><input id="stream-clock" placeholder="12:34" autocomplete="off" aria-label="Game time on stream"><button id="match-now">Match</button></span><label><input id="delay" type="number" min="0" max="600" aria-label="Stream delay"> s</label></div>
         <div class="row" id="cards-row"><div><b>Cards</b><p id="cards"></p></div></div>
     </section>
     <section>

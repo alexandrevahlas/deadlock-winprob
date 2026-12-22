@@ -42,6 +42,9 @@ class FeedClock:
         self.paused = False
         self.unsure = False
         self.lost = ""  # while the feed is lost: why, as the panel says it
+        self.came: dict[int, float] = {}  # second of the game -> where its delay counts from
+        self.last_came: tuple[int, float] | None = None  # the latest of them, also one that a pause made longer
+        self.was_paused = False  # since the last second
 
     def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> bool:
         """Some data came. True when it says that a pause starts or ends."""
@@ -54,6 +57,7 @@ class FeedClock:
         changed = paused is not None and paused != self.paused
         if paused is not None:
             self.paused = paused
+            self.was_paused = self.was_paused or paused
         return changed
 
     def counts_from(self, now: float) -> float:
@@ -67,8 +71,22 @@ class FeedClock:
             return Moment(now, now, now, ended=True)
         if message.get("type") == "tick":
             self.unsure = message.get("unsure", False)
+            self.second_came(message.get("t_s", 0), self.counts_from(now))
         expected_at = now if self.tick_s is None else self.best + self.tick_s
         return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end", self.unsure)
+
+    def second_came(self, t_s: int, counts_from: float) -> None:
+        self.last_came = (t_s, counts_from)
+        if not self.was_paused:
+            self.came[t_s] = counts_from
+        self.was_paused = self.paused
+
+    def second_at(self, t_s: int) -> float | None:
+        """Where the delay of this second of the game counts from, also one that has not come yet. None if the feed
+        missed it, or if a pause made it longer: the stream then shows it for the whole pause."""
+        if self.last_came and t_s > self.last_came[0]:
+            return self.last_came[1] + t_s - self.last_came[0]
+        return self.came.get(t_s)
 
 
 def clock_of_same_match(old: FeedClock) -> FeedClock:
