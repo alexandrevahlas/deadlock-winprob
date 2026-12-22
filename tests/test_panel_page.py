@@ -22,9 +22,9 @@ def tick(t_s: int, p_team0: float, **more) -> dict:
     return {"type": "tick", "t_s": t_s, "p_team0": p_team0, "odds": "", **more}
 
 
-def status(feed: dict | None = None, **cards: dict) -> dict:
+def status(feed: dict | None = None, overlays: int = 1, **cards: dict) -> dict:
     """The server's status, in the shape of test_card_states.py."""
-    return {"type": "status", "feed": feed or {"state": "live"}, "cards": cards}
+    return {"type": "status", "feed": feed or {"state": "live"}, "cards": cards, "overlays": overlays}
 
 
 def late(silent_s: int, behind_s: int, on_stream: bool = True) -> dict:
@@ -61,6 +61,7 @@ STATES = {
     "cooldown": {"state": "held", "why": "cooldown"},
     "covered": {"state": "held", "why": "in Rejuv push"},
     "rift": {"state": "held", "why": "in Rift"},
+    "over": {"state": "not sent"},
     "fight": {"state": "held", "why": "no objective"},
 }
 HELD = {name: state["why"] for name, state in STATES.items() if state["state"] == "held"}
@@ -75,6 +76,19 @@ SPLIT = [{"revives_left": 0, "window_end_s": NOW_S - 20}, {"revives_left": 1, "w
 BOTH = [{"revives_left": 1, "window_end_s": NOW_S + 60}, {"revives_left": 2, "window_end_s": NOW_S + 70}]
 
 WIDTHS = (640, 1000, 1101, 1280, 1920)
+
+
+def seconds(first: int, last: int, p_team0: float = 0.8) -> list[dict]:
+    return [tick(t, p_team0) for t in range(first, last + 1)]
+
+
+def gap(from_s: int, to_s: int) -> dict:
+    return {"type": "gap", "from_s": from_s, "to_s": to_s}
+
+
+URN = {"type": "urn", "team": 0, "t_s": 1250, "returned_s": 1300, "souls": 2814}
+CARRIED = {**URN, "returned_s": None, "souls": 0}
+FROM_THE_START = seconds(12, 600)  # the first second can come a little late
 
 SCENES = {
     "live": scene(*GAME, shot=True),
@@ -147,6 +161,32 @@ SCENES = {
         ]),
     "other side ahead": scene(tick(600, 0.4), tick(NOW_S, 0.38)),
     **{f"names at {width}": {**scene(*GAME, team_names=["Leviathan", "The Buff Enjoyers Club"]), "size": [width, 900]} for width in WIDTHS},
+    **{f"overlay places at {width}": {**scene(*GAME, status()), "size": [width, 900]} for width in WIDTHS},
+    "overlay places": scene(*GAME, steps=[{"at": 1, "messages": [status(overlays=n)]} for n in (0, 1, 2)]),
+    "watched from the start": scene(*FROM_THE_START, status()),
+    "joined late": scene(*seconds(1006, 1400), status()),
+    "joined late, then seen": scene(*seconds(1006, 1300), rejuv(1300, BOTH, [1, 2]), URN, status()),
+    "a hole in the feed": scene(*seconds(0, 600), gap(600, 1200), *seconds(1200, 1800), status(), shot=True),
+    "two holes": scene(*seconds(0, 600), gap(600, 700), *seconds(700, 800), gap(800, 1200), *seconds(1200, 1800), status()),
+    "seen before the hole": scene(*seconds(0, 700), rejuv(700, BOTH, [1, 2]), URN, gap(700, 760), *seconds(760, 800), status()),
+    "no hole": scene(*seconds(0, 1800), status(), shot=True),
+    "a hole of no time": scene(*seconds(0, 900), gap(900, 900), *seconds(901, 1800), status(), shot=True),
+    "joined at 2:06": scene(*seconds(126, 700), status()),
+    "a hole before 1:00": scene(*seconds(0, 20), gap(20, 50), *seconds(50, 700), status()),
+    "a hole before 10:00": scene(*seconds(0, 200), gap(200, 300), *seconds(300, 700), status()),
+    "carried into a hole": scene(*seconds(1000, 1250), CARRIED, steps=[
+        {"at": 1}, {"at": 2, "messages": [gap(1250, 1320), *seconds(1320, 1330)]}, {"at": 3, "messages": [{**URN, "returned_s": 1331}]},
+    ]),
+    "next match after a hole": scene(*seconds(1006, 1100), gap(1100, 1200), *seconds(1200, 1300), status(), steps=[
+        {"at": 1}, {"at": 2, "run": LOST}, {"at": 3, "run": BACK, "messages": [settings(), *FROM_THE_START, status()]},
+    ]),
+    "next match in the same program": scene(*seconds(1006, 1100), gap(1100, 1200), *seconds(1200, 1300), status(), steps=[
+        {"at": 1}, {"at": 2, "messages": [{"type": "reset"}]}, {"at": 3, "messages": [*FROM_THE_START, status()]},
+    ]),
+    "the end takes the buttons": scene(*GAME, SWINGS[-1], status(walker=STATES["walker"]), mode="manual", steps=[
+        {"at": 1}, {"at": 2, "messages": [{"type": "end", "winner": 0}, status({"state": "ended"}, walker=STATES["walker"])]},
+        {"at": 3, "messages": [status({"state": "ended"}, walker={"state": "not sent"})]},
+    ]),
     "strip, one team": scene(tick(NOW_S, 0.5), rejuv(NOW_S, [None, BOTH[1]], [0, 3]), page="overlay.html", overlay_rejuv=True),
     "strip, both": scene(tick(NOW_S, 0.5), rejuv(NOW_S, BOTH, [1, 2]), page="overlay.html", overlay_rejuv=True),
     "strip, split": scene(tick(NOW_S, 0.5), rejuv(NOW_S, SPLIT, [1, 2], claimed_by=0), page="overlay.html", overlay_rejuv=True),
@@ -260,7 +300,7 @@ def test_nothing_is_wider_than_the_page_and_no_text_is_under_12_px(name):
         ("on_air", "On air"), ("aired", "Aired at 35:25"), ("closed", "Not shown: no overlay page was open"),
         ("odds", "Not shown: the overlay had the odds line"), ("dropped", "Dropped"), ("laning", "Held: before the end of lanes"),
         ("cooldown", "Held: too soon after another card"), ("covered", "Held: covered by the Rejuvenator recap"), ("rift", "Held: covered by the rift card"),
-        ("fight", "Panel only: no objective for Leviathan"),
+        ("fight", "Panel only: no objective for Leviathan"), ("over", "Not sent: the game is over"),
     ],
 )  # fmt: skip
 def test_each_swing_says_what_really_happened_to_it(name, says):
@@ -290,6 +330,13 @@ def test_only_a_waiting_card_has_buttons_and_the_fresh_one_has_the_big_one():
 
 def test_a_fresh_card_is_sent_with_one_click():
     assert view("send fresh")["sent"] == [{"cmd": "send", "value": "walker"}]
+
+
+def test_a_waiting_card_keeps_its_buttons_until_the_end_is_on_stream_then_says_why_they_went():
+    waiting, ended, gone = [seen["swings"][0] for seen in played()["the end takes the buttons"]]
+
+    assert len(waiting["buttons"]) == len(ended["buttons"]) == 2
+    assert gone["buttons"] == [] and gone["state"] == "Not sent: the game is over"
 
 
 def test_an_old_card_asks_for_a_second_click():
@@ -460,6 +507,109 @@ def test_the_end_of_the_game_and_a_lost_feed_are_said():
     assert "game over" in view("ended")["page"].lower()
     assert view("ended with an error")["feed"]["text"] == "live feed lost: gave up after 5 attempts"
     assert view("ended with an error")["pct"][0]["opacity"] <= 0.5 and view("ended")["pct"][0]["opacity"] == 1
+
+
+# What the panel can know
+
+
+def test_the_panel_says_in_how_many_places_the_overlay_is_open():
+    none, one, two = [seen["overlays"]["text"] for seen in played()["overlay places"]]
+
+    assert none == "The overlay is open in 0 places"
+    assert one == "The overlay is open in 1 place"
+    assert two == "The overlay is open in 2 places"
+
+
+@pytest.mark.parametrize("name", ["watched from the start", "a hole before 1:00", "a hole of no time"])
+def test_a_match_watched_from_the_start_can_say_that_there_was_no_mid_boss(name):
+    page = view(name)["page"]
+
+    assert "no Mid Boss yet" in page and "no urn picked up yet" in page and "seen since" not in page
+
+
+@pytest.mark.parametrize(("name", "since"), [("joined late", "16:46"), ("a hole in the feed", "20:00"), ("two holes", "20:00")])
+def test_a_match_joined_late_or_with_a_hole_says_since_when_it_has_seen_none(name, since):
+    """What fell in a hole is not known either, so it counts from the end of the last one."""
+    page = view(name)["page"]
+
+    assert f"no Mid Boss seen since {since}" in page and f"no urn seen since {since}" in page
+    assert "no Mid Boss yet" not in page and "no urn picked up yet" not in page
+
+
+@pytest.mark.parametrize(("name", "since"), [("joined at 2:06", "2:06"), ("a hole before 10:00", "5:00")])
+def test_before_10_00_only_a_mid_boss_can_have_been_missed(name, since):
+    page = view(name)["page"]
+
+    assert f"no Mid Boss seen since {since}" in page and "no urn picked up yet" in page
+
+
+def test_an_urn_carried_into_a_hole_is_not_said_to_be_carried_after_it():
+    before, after, returned = [seen["page"] for seen in played()["carried into a hole"]]
+
+    assert "Leviathan carrying since 20:50" in before
+    assert "no urn seen since 22:00" in after and "carrying" not in after
+    assert "Leviathan returned it at 22:11, +2814 souls" in returned
+
+
+@pytest.mark.parametrize("name", ["joined late, then seen", "seen before the hole"])
+def test_a_mid_boss_and_an_urn_that_were_seen_are_said_as_always(name):
+    seen = view(name)
+
+    assert "seen since" not in seen["page"]
+    assert "revive left" in seen["rejuv"]["text"] and "Leviathan returned it at 21:40, +2814 souls" in seen["page"]
+
+
+@pytest.mark.parametrize("name", ["next match after a hole", "next match in the same program"])
+def test_the_next_match_does_not_keep_the_hole_of_the_last_one(name):
+    before, _, after = played()[name]
+
+    assert "no Mid Boss seen since 20:00" in before["page"]
+    assert "no Mid Boss yet" in after["page"] and "seen since" not in after["page"]
+
+
+def is_filled(name: str, minute: float) -> bool:
+    """Is the chart coloured between "Even" and Leviathan's 80% at this minute? The match goes from 0:00 to 30:00."""
+    seen = view(name)
+    image, box = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"]))), seen["curve"]
+    left, right, top, bottom = box["left"] + 46, box["right"] - 52, box["top"] + 10, box["bottom"] - 26  # inside the labels
+    above, under = (image[int(bottom - p * (bottom - top)), int(left + (right - left) * minute / 30), :3] for p in (0.9, 0.65))
+    return bool(abs(above - under).max() > 0.02)
+
+
+def has_line(name: str, minute: float) -> bool:
+    """Is there any of the curve itself, in Leviathan's colour, at this minute?"""
+    seen = view(name)
+    image, box = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"]))), seen["curve"]
+    column = image[int(box["top"]) : int(box["bottom"]), int(box["left"] + 46 + (box["right"] - box["left"] - 98) * minute / 30), :3]
+    return any(hue(pixel) == AMBER for pixel in column.tolist())
+
+
+@pytest.mark.parametrize("drawn", [has_line, is_filled])
+def test_the_curve_has_a_hole_where_the_feed_was_cut(drawn):
+    minutes = (2, 9, 11, 14, 19, 21, 28)
+
+    assert [drawn("a hole in the feed", minute) for minute in minutes] == [True, True, False, False, False, True, True]
+    assert [drawn("no hole", minute) for minute in minutes] == [True] * 7
+
+
+def chart(name: str):
+    """The pixels of the curve and its labels."""
+    seen = view(name)
+    left, top, right, bottom = (int(seen["curve"][side]) for side in ("left", "top", "right", "bottom"))
+    return matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"])))[top:bottom, left:right]
+
+
+def test_the_hole_has_a_shade_of_its_own_as_in_the_viewer():
+    changed = (chart("a hole in the feed") != chart("no hole")).any(axis=2)
+    width = changed.shape[1] - 98  # without the room for the labels
+
+    above = changed[40]  # between the curve and the top
+    assert above[46 + width * 11 // 30 : 46 + width * 19 // 30].all()
+    assert not above[: 46 + width * 9 // 30].any() and not above[46 + width * 21 // 30 :].any()
+
+
+def test_a_hole_of_no_time_does_not_change_the_curve():
+    assert (chart("a hole of no time") == chart("no hole")).all()
 
 
 # Teams, chart, Rejuvenators

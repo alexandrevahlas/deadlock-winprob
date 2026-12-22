@@ -219,6 +219,22 @@ def test_the_panel_is_told_only_what_changed(desk):
     assert [m["cards"]["walker"]["age_s"] for m in at.run_to(25).told] == list(range(1, 11))
 
 
+# How many overlay pages are open
+
+
+def test_the_panel_is_told_how_many_overlay_pages_are_open(desk):
+    at = desk()
+    at.run_to(5)
+    at.told.clear()
+
+    assert at.server.status()["overlays"] == 1
+    at.server.overlays.add("OBS")
+    at.run_to(5.2)
+    at.close_overlay()
+    at.run_to(5.4)
+    assert [m["overlays"] for m in at.told] == [2, 0]  # told at once, although nothing else changed
+
+
 # Manual mode
 
 
@@ -273,6 +289,69 @@ def test_a_dropped_card_and_a_held_one_say_so(desk):
     assert at.run_to(100).card("walker") == {"state": "dropped"}
     assert at.card("fight") == {"state": "held", "why": "no objective"}
     assert at.on_stream == []
+
+
+@pytest.mark.parametrize("winner", [0, None])
+def test_a_waiting_card_can_be_sent_until_the_end_of_the_match_is_on_stream(desk, winner):
+    at = desk(mode="manual", delay_s=20)
+    at.run_to(5).swing("walker")
+    at.run_to(8).swing("patron")
+    at.run_to(30).server.publish({"type": "end", "winner": winner})
+
+    assert at.run_to(45, data=False).card("walker")["state"] == "waiting"
+    at.click("send", "walker")
+    assert at.run_to(45.1, data=False).card("walker") == {"state": "on air"}
+    assert at.run_to(49.8, data=False).card("patron")["state"] == "waiting"
+    assert at.run_to(50.1, data=False).card("patron") == {"state": "not sent"}
+    assert at.run_to(60, data=False).card("walker")["state"] == "aired"  # a card on screen finishes
+    assert at.on_stream == ["walker"]
+
+
+@pytest.mark.parametrize("cmd", ["send", "drop"])
+def test_a_click_that_comes_after_the_end_changes_nothing(desk, cmd):
+    at = desk(mode="manual")
+    at.run_to(5).swing("walker")
+    at.run_to(10).server.publish({"type": "end", "winner": 0})
+    at.run_to(10.1, data=False).click(cmd, "walker")
+
+    assert at.run_to(20, data=False).card("walker") == {"state": "not sent"}
+    assert at.on_stream == []
+
+
+def test_a_delay_changed_after_the_end_moves_the_moment_the_buttons_go(desk):
+    at = desk(mode="manual", delay_s=20)
+    at.run_to(5).swing("walker")
+    at.run_to(30).server.publish({"type": "end", "winner": 0})
+    at.click("delay", 60)
+
+    assert at.run_to(89.8, data=False).card("walker")["state"] == "waiting"
+    assert at.run_to(90.1, data=False).card("walker") == {"state": "not sent"}
+
+
+def test_the_end_changes_only_the_cards_that_wait_for_a_click(desk):
+    at = desk(mode="manual", delay_s=20)
+    at.run_to(5).swing("walker")
+    at.swing("fight", held="no objective")
+    at.swing("shrine")
+    at.swing("guardian")
+    at.click("drop", "shrine")
+    at.click("mode", "auto")
+    at.run_to(29).swing("patron")
+    at.run_to(30).server.publish({"type": "end", "winner": 0})
+
+    assert at.run_to(50.1, data=False).card("walker") == at.card("guardian") == {"state": "not sent"}
+    assert at.card("fight") == {"state": "held", "why": "no objective"} and at.card("shrine") == {"state": "dropped"}
+    assert at.card("patron") == {"state": "on air"}
+
+
+def test_a_lost_feed_is_not_the_end_of_the_game_so_its_cards_can_still_be_sent(desk):
+    at = desk(mode="manual")
+    at.run_to(5).swing("walker")
+    at.run_to(10).server.publish({"type": "end", "error": "live feed lost: gave up after 5 attempts"})
+
+    assert at.run_to(20, data=False).card("walker")["state"] == "waiting"
+    at.click("send", "walker")
+    assert at.run_to(20.1, data=False).card("walker") == {"state": "on air"}
 
 
 def test_a_panel_opened_late_is_told_the_same(desk):

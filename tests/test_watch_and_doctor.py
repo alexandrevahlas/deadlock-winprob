@@ -213,6 +213,22 @@ def test_a_mistake_in_a_config_file_takes_no_spectate(ratings_used, tmp_path, mo
     assert spectates == []
 
 
+def test_watch_opens_the_panel_and_not_the_overlay(ratings_used, tmp_path, monkeypatch):
+    """A browser tab with the overlay would count as the stream: cards would be "on air" with OBS closed."""
+
+    class Now:  # a timer that does not wait
+        def __init__(self, seconds, run) -> None:
+            self.start = run
+
+    ratings_used([])  # and leaves every other part of `watch` faked
+    opened = []
+    monkeypatch.setattr(watch_module.webbrowser, "open", opened.append)
+    monkeypatch.setattr(watch_module.threading, "Timer", Now)
+    watch_module.watch(5, tmp_path / "model.json", port=0)
+
+    assert opened == ["http://localhost:0/panel.html"]
+
+
 def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_used, capsys):
     assert ratings_used(AssertionError("not needed"), pregame=False) is None
     assert "ratings" not in capsys.readouterr().out
