@@ -10,8 +10,10 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 
 import argparse
 import asyncio
+import errno
 import json
 import math
+import os
 import threading
 import time
 import traceback
@@ -44,6 +46,7 @@ ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsa
 RELEASE_EVERY_S = 0.1
 MAX_DELAY_S = 600
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
+WARNING = "warning"  # an event from this program, not from the live feed
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
 
 
@@ -65,6 +68,24 @@ def parse_clock(text: str) -> float:
     """A game clock as typed: "12:34" or seconds."""
     minutes, _, seconds = str(text).strip().rpartition(":")
     return (int(minutes) * 60 if minutes else 0) + float(seconds)
+
+
+def reason(error: Exception) -> str:
+    """Why a file could not be written, in words: "No space left on device"."""
+    return (error.strerror if isinstance(error, OSError) else None) or str(error)
+
+
+def append_line(path: Path, line: str) -> None:
+    """Add a line to a file, whole or not at all: half of one, left by a full disk, would damage the next."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_bytes() if path.exists() else b""
+    cut = bool(old) and not old.endswith(b"\n")  # a crash left half a line
+    data = (("\n" if cut else "") + line + "\n").encode()
+    with path.open("ab", buffering=0) as f:
+        size = f.tell()
+        if f.write(data) < len(data):
+            f.truncate(size)
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
 class StreamServer:
@@ -100,6 +121,9 @@ class StreamServer:
     def publish(self, message: dict[str, Any]) -> None:
         """A new message from the pipeline: to the panels now, to the overlays through the gate and the delay."""
         self.history.append(message)
+        if message["type"] == "warning":
+            broadcast(self.panels, encode(message))
+            return  # for the caster only
         if message["type"] == "tick":
             self.last_tick = message
         elif message["type"] == "swing":
@@ -211,7 +235,8 @@ class StreamServer:
             self.save_note("sync", describe_offset(result["offset_s"]), **result)
 
     def save_note(self, kind: str, text: str, **extra: float) -> None:
-        """Append a note with game time, wall time, the current % and the last card; flushed at once."""
+        """Append a note with game time, wall time, the current % and the last card; written at once. The
+        panels hear that it is saved, or why it is not."""
         if self.notes is None:
             return
         tick, card = self.last_tick or {}, self.last_card or {}
@@ -224,10 +249,12 @@ class StreamServer:
             "last_card": {"id": card["id"], "lines": card["card"]["lines"]} if card else None,
             **extra,
         }
-        self.notes.parent.mkdir(parents=True, exist_ok=True)
-        with self.notes.open("a") as f:
-            f.write(encode(note) + "\n")
-        broadcast(self.panels, encode({"type": "note", **note}))
+        message = {"type": "note", **note}
+        try:
+            append_line(self.notes, encode(note))
+        except (OSError, UnicodeEncodeError) as error:
+            message = {"type": "note", "kind": kind, "error": reason(error)}
+        broadcast(self.panels, encode(message))
 
     async def release_loop(self) -> None:
         while True:
@@ -309,6 +336,15 @@ def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield {"type": "end", "error": f"live feed lost: {reason}"}
 
 
+def without_warnings(events: Iterable[RawEvent], publish: Callable[[dict[str, Any]], Any]) -> Iterator[RawEvent]:
+    """The events of the match. A warning put among them by the recording goes to the panel instead."""
+    for event in events:
+        if event.name == WARNING:
+            publish({"type": "warning", "text": event.data})
+        else:
+            yield event
+
+
 def feed(
     server: StreamServer,
     loop: asyncio.AbstractEventLoop,
@@ -319,9 +355,13 @@ def feed(
 ) -> None:
     """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
     fails, the panel and overlay get an end message with the error instead of a frozen number."""
+
+    def publish(message: dict[str, Any]) -> None:
+        loop.call_soon_threadsafe(server.publish, message)
+
     try:
-        for message in until_lost(pipeline(events, model, config, server.names, ratings)):
-            loop.call_soon_threadsafe(server.publish, message)
+        for message in until_lost(pipeline(without_warnings(events, publish), model, config, server.names, ratings)):
+            publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping
 

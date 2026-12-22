@@ -17,6 +17,7 @@
         <div class="link" id="connection">connecting</div>
         <div class="status" id="pregame">Night Shift odds off</div>
     </div>
+    <div class="row" id="warnings"></div>
     <canvas id="curve"></canvas>
 </section>
 
@@ -257,8 +258,23 @@ for (const button of document.querySelectorAll("button.note")) {
 }
 document.getElementById("save-note").onclick = () => {
     send("note", {kind: "text", text: document.getElementById("note-text").value});
-    document.getElementById("note-text").value = "";
 };
+
+function noteAnswered(message) {
+    // The typed text leaves its box only once it is saved, and only if nothing else was typed since.
+    const box = document.getElementById("note-text"), status = document.getElementById("note-saved");
+    if (message.error) status.textContent = "not saved: " + message.error;
+    else status.textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
+    if (!message.error && message.kind === "text" && box.value === message.text) box.value = "";
+}
+
+function addWarning(text) {
+    const line = document.createElement("span");
+    line.className = "link lost";
+    line.textContent = text;
+    document.getElementById("warnings").append(line);
+}
+
 document.getElementById("sync").onclick = () => send("sync", document.getElementById("stream-clock").value);
 
 function renderSync(message) {
@@ -385,6 +401,7 @@ function connect() {
     socket.onopen = () => {
         connection("connected", "on");
         ticks = []; swings = []; events = []; pending = new Set();
+        document.getElementById("warnings").replaceChildren();
     };
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
@@ -396,7 +413,8 @@ function connect() {
         }
         else if (message.type === "teams") teamsChanged(message);
         else if (message.type === "sync") renderSync(message);
-        else if (message.type === "note") document.getElementById("note-saved").textContent = "saved: " + message.kind + " at " + clock(message.game_s || 0);
+        else if (message.type === "note") noteAnswered(message);
+        else if (message.type === "warning") addWarning(message.text);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
         else if (message.type === "urn") renderUrn(message);
         else if (message.type === "event") { events.push(message); renderTimeline(); }

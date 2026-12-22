@@ -55,4 +55,11 @@ const forms = (input.steps ?? []).map((step) => {
     }
     return [get("team-status").textContent, get("team-name").value];
 });
-console.log(JSON.stringify({options, selected, listed, sent, forms}));
+const notes = (input.notes ?? []).map((step) => {
+    if (step.type !== undefined) get("note-text").value = step.type;
+    if (step.save) get("save-note").onclick();
+    if (step.connect) socket.onopen();
+    if (step.message) socket.onmessage({data: JSON.stringify(step.message)});
+    return {box: get("note-text").value, status: get("note-saved").textContent, warnings: get("warnings").children.map((w) => w.textContent)};
+});
+console.log(JSON.stringify({options, selected, listed, sent, forms, notes}));
