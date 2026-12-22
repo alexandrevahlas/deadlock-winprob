@@ -27,6 +27,10 @@ def status(feed: dict | None = None, **cards: dict) -> dict:
     return {"type": "status", "feed": feed or {"state": "live"}, "cards": cards}
 
 
+def late(silent_s: int, behind_s: int, on_stream: bool = True) -> dict:
+    return status({"state": "late", "silent_s": silent_s, "behind_s": behind_s, "on_stream": on_stream})
+
+
 def swing(name: str, *args, held: str | None = None, **more) -> dict:
     return {**message(*args, **more), "id": name, "held": held, "on_air": held is None}
 
@@ -88,7 +92,16 @@ SCENES = {
         {"at": 2, "messages": [tick(NOW_S + 1, 0.55), status(**{**STATES, "walker": {"state": "waiting", "age_s": 11, "fresh_s": 49}})]},
         {"at": 3, "messages": [status(**{**STATES, "walker": {"state": "waiting", "age_s": 60, "fresh_s": 0}})]},
     ]),
-    "late": scene(*GAME, status(), steps=[{"at": 1}, {"at": 2, "messages": [status({"state": "late", "silent_s": 12})]}, {"at": 4, "messages": [status()]}]),
+    "late": scene(*GAME, status(), steps=[
+        {"at": 1}, {"at": 2, "messages": [late(silent_s=34, behind_s=34)]}, {"at": 3, "messages": [tick(NOW_S + 1, 0.55), late(silent_s=0, behind_s=36)]}, {"at": 4, "messages": [status()]},
+    ]),
+    "late, hidden by the delay": scene(*GAME, steps=[
+        {"at": 1, "messages": [late(silent_s=34, behind_s=34, on_stream=False)]}, {"at": 2, "messages": [late(silent_s=0, behind_s=36, on_stream=False)]},
+    ]),
+    "sync refused": scene(*GAME, steps=[
+        {"at": 1, "messages": [{"type": "sync", "error": "the feed is 36 s behind, so the delay would be wrong"}]},
+        {"at": 2, "messages": [{"type": "sync", "offset_s": -30, "suggested_delay_s": 30}]},
+    ]),
     "paused": scene(*GAME, status({"state": "paused", "silent_s": 0})),
     "paused and silent": scene(*GAME, status({"state": "paused", "silent_s": 25})),
     "lost": scene(*GAME, *SWINGS, status(**STATES), steps=[
@@ -366,13 +379,31 @@ def test_a_small_dial_is_the_big_one_with_the_part_that_moved_in_a_lighter_tone(
 # The feed
 
 
-def test_a_late_feed_is_said_with_its_seconds_and_dims_the_percent():
-    before, late, after = played()["late"]
+def test_a_late_feed_is_said_with_its_seconds_and_dims_the_percent_until_it_has_caught_up():
+    before, silent, catching_up, after = played()["late"]
 
     assert before["feed"] is None and after["feed"] is None
-    assert late["feed"]["text"] == "No new data for 12 s"
-    assert late["pct"][0]["opacity"] <= 0.5 and late["pct"][1]["opacity"] <= 0.5
+    assert silent["feed"]["text"] == "No new data for 34 s"
+    assert catching_up["feed"]["text"] == "Catching up, 36 s behind"
+    for seen in (silent, catching_up):
+        assert seen["pct"][0]["opacity"] <= 0.5 and seen["pct"][1]["opacity"] <= 0.5
+        assert seen["feed"]["color"] == silent["feed"]["color"]
     assert before["pct"][0]["opacity"] == after["pct"][0]["opacity"] == 1
+
+
+def test_the_panel_says_when_the_delay_hides_the_stall():
+    silent, catching_up = played()["late, hidden by the delay"]
+
+    assert silent["feed"]["text"] == "No new data for 34 s, the stream does not show it"
+    assert catching_up["feed"]["text"] == "Catching up, 36 s behind, the stream does not show it"
+    assert silent["pct"][0]["opacity"] <= 0.5  # the caster's own % is old all the same
+
+
+def test_a_refused_sync_says_why_and_the_next_one_replaces_it():
+    refused, done = played()["sync refused"]
+
+    assert refused["sync"] == "Not synced: the feed is 36 s behind, so the delay would be wrong"
+    assert done["sync"] and "Not synced" not in done["sync"]
 
 
 def test_a_pause_is_said_as_a_pause():

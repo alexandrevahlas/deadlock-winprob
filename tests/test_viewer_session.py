@@ -7,7 +7,7 @@ import pytest
 
 from deadlock_winprob.model import Model
 from deadlock_winprob.swings import load_config
-from deadlock_winprob.viewer_session import Roster, Session, load_session, run_feed, saved_sessions
+from deadlock_winprob.viewer_session import Roster, Session, load_session, read_lines, run_feed, saved_sessions
 from live_fixtures import building, buildings, stream
 from test_delivery import KILL, LOOSE, MODEL
 from viewer_feed import match_feed
@@ -141,3 +141,76 @@ def test_a_match_shows_the_fight_it_ends_in_and_no_swing_for_a_fight_cut_by_a_ga
 
     assert seen(won) == ["swing", "end"]
     assert seen(cut) == ["gap", "end"]
+
+
+# A feed that stops for a while and then sends what it missed (see test_late_feed.py)
+
+
+def followed(session: Session, until: float, moments: list[tuple[int, float]]) -> list[tuple[float, dict]]:
+    """What the page gets, and when: these seconds of the game arrive at these moments."""
+    got, waiting, now = [], list(moments), 0.0
+    while now < until:
+        now = round(now + 0.25, 2)
+        while waiting and waiting[0][1] <= now:
+            second, moment = waiting.pop(0)
+            session.heard(moment, tick=second * 64)
+            session.publish(tick(second), moment)
+        got += [(now, message) for message in session.release(now)]
+    return got
+
+
+STALL = [*((s, s) for s in range(61)), *((s, 100 + (s - 61) / 5) for s in range(61, 110)), *((s, s) for s in range(110, 200))]
+
+
+def test_the_viewer_says_that_its_feed_is_late_until_it_has_caught_up(tmp_path):
+    session = Session(dict(HEADER), tmp_path)
+    states = [(now, {k: v for k, v in m.items() if k != "type"}) for now, m in followed(session, 199, STALL) if m["type"] == "feed"]
+
+    assert states[0] == (70, {"state": "late", "silent_s": 10, "behind_s": 10})
+    assert (99, {"state": "late", "silent_s": 39, "behind_s": 39}) in states
+    assert (105, {"state": "late", "silent_s": 0, "behind_s": 19}) in states
+    assert states[-1][1] == {"state": "live"} and 108 <= states[-1][0] <= 109
+    assert session.feed == {"state": "live"}
+    assert not any(m["type"] == "feed" for m in session.shown)
+
+
+def test_the_state_of_the_feed_is_not_saved_with_the_match(tmp_path):
+    session = Session(dict(HEADER), tmp_path)
+    followed(session, 199, STALL)
+    session.close()
+
+    assert not any(m["type"] == "feed" for m in read_lines(session.path))
+
+
+def test_a_spoiler_delay_that_hides_the_stall_shows_each_second_at_its_time(tmp_path):
+    session = Session(dict(HEADER), tmp_path, delay_s=60)
+    got = followed(session, 260, STALL)
+
+    assert not any(m["type"] == "feed" for _, m in got)
+    shown = [(m["t_s"], now) for now, m in got if m["type"] == "tick"]
+    assert [second for second, _ in shown] == list(range(200))
+    assert all(60 <= now - second <= 64.5 for second, now in shown)
+
+
+def test_nothing_says_that_the_feed_stopped_before_the_spoiler_delay_is_over(tmp_path):
+    session = Session(dict(HEADER), tmp_path, delay_s=20)
+    states = [now for now, m in followed(session, 199, STALL) if m["type"] == "feed"]
+
+    assert states[0] == 90
+
+
+def test_a_pause_is_shown_as_one_behind_the_spoiler_delay(tmp_path):
+    session = Session(dict(HEADER), tmp_path, delay_s=20)
+    for second in range(61):
+        session.heard(second, tick=second * 64)
+        session.publish(tick(second), second)
+        session.release(second)
+    session.heard(60, paused=True, tick=60 * 64)
+    states = {}
+    for now in range(61, 200):
+        session.heard(now, tick=now * 64)
+        session.release(now)
+        states[now] = session.feed
+
+    assert {state["state"] for now, state in states.items() if now < 80} == {"live"}
+    assert {state["state"] for now, state in states.items() if now > 80} == {"paused"}
