@@ -136,7 +136,7 @@ class Viewer:
         return {
             "type": "match",
             "match_id": match_id,
-            "mode": None,  # its mode in the public match list, None if it is not listed
+            "mode": None,  # its mode in the public match list, None if it is not listed or the list was not read
             "opened_at": time.time(),
             "teams": ["", ""],  # the team picked for each side, "" for Amber or Sapphire
             "asked_ratings": pregame,

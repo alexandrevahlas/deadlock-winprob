@@ -15,11 +15,12 @@ from deadlock_winprob.delivery import DelayBuffer, pipeline
 from deadlock_winprob.feed_clock import FeedClock, Shown
 from deadlock_winprob.live_events import GaveUp, NotBack, RawEvent
 from deadlock_winprob.model import Model
-from deadlock_winprob.pregame import NightShiftRatings
+from deadlock_winprob.pregame import PRIVATE_LOBBY, NightShiftRatings
 from deadlock_winprob.swings import SwingConfig
 
 STREAM_TEAMS = {2: 0, 3: 1}
 PLAYERS = 12
+MODES = {1: "Unranked", PRIVATE_LOBBY: "Private lobby", 4: "Ranked"}  # ECitadelMatchMode
 MAX_DELAY_S = 600
 SETTINGS = "viewer.json"  # in the folder of the saved matches
 Publish = Callable[[dict[str, Any]], None]
@@ -45,11 +46,22 @@ class Roster:
         return True
 
 
+def mode_in(event: RawEvent) -> str | None:
+    """The match mode if the event is game rules that give one of MODES."""
+    if not event.name.startswith("game_rules_proxy_entity_"):
+        return None
+    return MODES.get(json.loads(event.data).get("match_mode"))
+
+
 def followed(events: Iterable[RawEvent], roster: Roster, stop: threading.Event, publish: Publish) -> Iterator[RawEvent]:
-    """Events until stop is set, with a roster message each time a player becomes known."""
+    """Events until stop is set, with a roster message each time a player becomes known, and one message
+    for the match mode, which does not change."""
+    mode = None
     for event in events:
         if stop.is_set():
             return
+        if mode is None and (mode := mode_in(event)) is not None:
+            publish({"type": "mode", "mode": mode})
         if roster.feed(event):
             publish({"type": "roster", "players": list(roster.players.values())})
         yield event
