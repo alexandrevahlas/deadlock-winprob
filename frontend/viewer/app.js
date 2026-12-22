@@ -138,9 +138,7 @@ function drawMatch() {
   $("state").hidden = !!last || !$("state").textContent; // then it is on the frame of the dial
   $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
-  const late = lateText(match);
-  const problem = header.error ?? end?.error ?? late ?? (last || end ? null : waitingText(header));
-  $("now").classList.toggle("old", late !== null);
+  const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem ?? "";
   $("confirm").hidden = header.state !== "confirm";
@@ -165,8 +163,10 @@ function drawNow(last, ticks) {
   showNow(live, last.p, last.t);
   const before = minuteAgo(ticks);
   const change = before && Math.round(100 * (last.p - before.p));
-  $("trend").textContent = before === null ? "" : change === 0 ? "Steady over the last minute"
-    : `${teamName(change > 0 ? 0 : 1)} up ${Math.abs(change)} ${Math.abs(change) === 1 ? "point" : "points"} over the last minute`;
+  const late = lateText(match);
+  $("now").classList.toggle("old", late !== null);
+  $("trend").textContent = late ?? (before === null ? "" : change === 0 ? "Steady over the last minute"
+    : `${teamName(change > 0 ? 0 : 1)} up ${Math.abs(change)} ${Math.abs(change) === 1 ? "point" : "points"} over the last minute`);
   drawRosters();
 }
 

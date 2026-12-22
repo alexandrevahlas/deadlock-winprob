@@ -229,9 +229,10 @@ def test_the_dial_stands_on_a_gold_line():
 
 
 @pytest.mark.parametrize("name", PANELS)
-def test_the_panel_always_says_its_numbers_are_live_and_not_delayed(name):
+def test_the_panel_says_live_or_late_and_always_that_its_numbers_are_not_delayed(name):
     for seen in played()[name]:
-        assert seen["tab"]["text"].lower() == "live, not delayed"
+        late = seen["feed"] is not None and seen["feed"]["text"].startswith(("No new data", "Catching up"))
+        assert seen["tab"]["text"].lower() == ("late, not delayed" if late else "live, not delayed")
         assert seen["needles"] == 0
 
 

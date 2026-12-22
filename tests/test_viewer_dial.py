@@ -187,17 +187,24 @@ def test_the_tracked_sample_shows_a_picture_for_every_objective():
 def test_the_viewer_never_says_live_over_an_old_percent():
     live, silent, catching_up, again, paused, won = played()["late"]
 
-    assert live["tab"]["text"] == "LIVE, 35:25" and live["problem"] is None
-    assert silent["tab"]["text"] == "LATE, 35:25" and silent["problem"]["text"] == "No new data for 34 s"
-    assert catching_up["tab"]["text"] == "LATE, 35:26" and catching_up["problem"]["text"] == "Catching up, 36 s behind"
+    assert live["tab"]["text"] == "LIVE, 35:25" and live["trend"].endswith("over the last minute")
+    assert silent["tab"]["text"] == "LATE, 35:25" and silent["trend"] == "No new data for 34 s"
+    assert catching_up["tab"]["text"] == "LATE, 35:26" and catching_up["trend"] == "Catching up, 36 s behind"
     assert silent["pct"][0]["opacity"] <= 0.5 and catching_up["pct"][1]["opacity"] <= 0.5
-    assert again["tab"]["text"] == "LIVE, 35:26" and again["problem"] is None and again["pct"][0]["opacity"] == 1
+    assert again["tab"]["text"] == "LIVE, 35:26" and again["trend"].endswith("over the last minute") and again["pct"][0]["opacity"] == 1
     assert paused["tab"]["text"] == "PAUSED, 35:26" and paused["pct"][0]["opacity"] == 1
-    assert won["tab"]["text"] == "BUFF ENJOYERS WON AT 35:26" and won["problem"] is None and won["pct"][0]["opacity"] == 1
+    assert won["tab"]["text"] == "BUFF ENJOYERS WON AT 35:26" and won["trend"].endswith("over the last minute") and won["pct"][0]["opacity"] == 1
+
+
+def test_nothing_moves_when_the_feed_is_late_or_comes_back():
+    seen = played()["late"][:5]
+
+    assert [view["problem"] for view in seen] == [None] * 5
+    assert [view["dial"]["box"] for view in seen] == [seen[0]["dial"]["box"]] * 5
 
 
 def test_a_viewer_opened_during_a_stall_says_so_and_the_next_match_starts_fresh():
     late, next_match = played()["opened late"]
 
-    assert late["tab"]["text"] == "LATE, 35:25" and late["problem"]["text"] == "No new data for 34 s"
-    assert next_match["tab"]["text"] == "LIVE, 35:25" and next_match["problem"] is None
+    assert late["tab"]["text"] == "LATE, 35:25" and late["trend"] == "No new data for 34 s"
+    assert next_match["tab"]["text"] == "LIVE, 35:25" and next_match["trend"].endswith("over the last minute")

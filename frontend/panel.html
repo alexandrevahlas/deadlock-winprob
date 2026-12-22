@@ -27,7 +27,7 @@
 
 <section class="now plate" id="now" aria-label="Win probability, live, not delayed">
     <div class="frame"></div>
-    <div class="tab">live, not delayed</div>
+    <div class="tab" id="tab">live, not delayed</div>
     <div class="side t0"><span class="logo" data-team="0"></span><div><strong id="p0"></strong><b id="team0"></b></div></div>
     <div class="middle">
         <div id="dial"></div>
@@ -206,7 +206,11 @@ function renderFeed({state, silent_s, behind_s, on_stream}, error) {
         ended: error || "Game over",
     }[state] ?? "";
     feed.className = state === "ended" && error ? "late" : state;
-    document.getElementById("now").classList.toggle("old", state === "late" || (state === "ended" && !!error));
+    const now = document.getElementById("now");
+    now.classList.toggle("old", state === "late" || (state === "ended" && !!error));
+    const tab = (state === "late" ? "late" : "live") + ", not delayed";
+    document.getElementById("tab").textContent = tab;
+    now.setAttribute("aria-label", "Win probability, " + tab);
 }
 
 function buffText(buff, now) {
