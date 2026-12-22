@@ -320,6 +320,17 @@ def test_the_command_reports_a_port_in_use_and_a_missing_recording_in_one_line(c
     assert [line.split(":")[0] for line in err] == ["error", "error"]
 
 
+@pytest.mark.parametrize("port", [99999, -1])
+def test_the_viewer_refuses_a_port_that_does_not_exist(monkeypatch, capsys, port):
+    """Linux would take another one, and the page would be at another address than the one shown."""
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    args = cli.parse_args(["viewer", "--port", str(port)])
+    assert args.run(args) == 1
+    assert capsys.readouterr().err == f"error: port {port} does not exist: choose one from 0 to 65535 with --port.\n"
+    assert opened == []
+
+
 class Page:
     """A page connected to a running viewer: what it was told, and what it shows."""
 

@@ -50,7 +50,7 @@ from deadlock_winprob.viewer_session import (
     save_settings,
     saved_sessions,
 )
-from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, ensure_container, spectates_left
+from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, check_port_number, ensure_container, spectates_left
 
 PORT = 8780
 PAGES = {  # path -> file in frontend/; dial.css and dial.js are also the overlay's and the panel's
@@ -404,6 +404,7 @@ class Viewer:
 
 def run_viewer(port: int = PORT, open_page: bool = True, recording: Path | None = None, speed: float = 1.0, pregame: bool = False) -> None:
     """Serve the viewer until Ctrl-C. A recording starts playing at once; a live match is opened from the page."""
+    check_port_number(port, "--port")
     viewer = Viewer()
     url = f"http://localhost:{port}"
 

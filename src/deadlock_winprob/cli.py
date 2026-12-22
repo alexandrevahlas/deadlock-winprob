@@ -70,6 +70,9 @@ def cmd_viewer(args: argparse.Namespace) -> int:
         return 1
     try:
         run_viewer(args.port, not args.no_browser, args.recording, args.speed, args.pregame)
+    except WatchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     except OSError as error:
         print(f"error: could not serve the viewer on port {args.port}: {error}", file=sys.stderr)
         return 1
