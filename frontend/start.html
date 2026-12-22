@@ -1,46 +1,81 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Start</title></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Start</title>
+<link rel="stylesheet" href="dial.css">
+<link rel="stylesheet" href="start.css">
+</head>
 <body>
-<p>
-<label>Match id <input id="match" inputmode="numeric"></label>
-<label><input id="night-shift" type="checkbox" checked> Night Shift game</label>
-<button id="open">Open the match</button> <button id="stop">Stop</button> <button id="again" hidden>Try again</button>
-</p>
-<p id="state"></p>
-<p id="settings"></p>
-<p id="warning"></p>
-<p><a href="/panel.html">Panel</a> <a href="/overlay.html">Overlay</a></p>
-<script>
-const byId = (id) => document.getElementById(id);
-let socket = null, last = null;
-function send(message) { last = message; socket.send(JSON.stringify(message)); }
-// No form: Enter in a field must not open a match, only the button does.
-byId("open").onclick = () => send({cmd: "open", match_id: Number(byId("match").value), night_shift: byId("night-shift").checked, confirmed: []});
-byId("again").onclick = () => send({cmd: "again", confirmed: []});
-byId("stop").onclick = () => send({cmd: "stop", confirmed: []});
-function showSettings(m) {
-    byId("settings").textContent = `Delay ${m.delay_s} s, cards ${m.mode}, ${m.team_names.join(" vs ")}`;
-    byId("warning").textContent = m.warning || "";
-}
-function showMatch(m) {
-    byId("again").hidden = m.state !== "lost";
-    byId("state").textContent = [
-        m.opening ? "opening " + m.opening : "", m.match_id ? m.match_id + " " + m.state : "no match",
-        m.why, m.ratings_note, m.error, ...m.warnings, m.viewer ? "" : "The viewer is not running",
-    ].filter(Boolean).join(". ");
-}
-function connect() {
-    socket = new WebSocket("ws://" + location.host + "/start");
-    socket.onmessage = (event) => {
-        const m = JSON.parse(event.data);
-        if (m.type === "settings") showSettings(m);
-        else if (m.type === "match") showMatch(m);
-        else if (m.type === "ask" && confirm(m.text)) send({...last, confirmed: [...last.confirmed, m.ask]});
-    };
-    socket.onclose = () => setTimeout(connect, 1000);
-}
-connect();
-</script>
+<p id="offline" class="alert" hidden>The program is not running. Start it again: this page then comes back by itself.</p>
+<nav><b>Start</b><a id="panel" href="/panel.html" target="_blank">Caster panel</a><a id="viewer" target="_blank">Match viewer</a><span id="viewer-off" hidden>The viewer is not running</span></nav>
+<div id="alerts"></div>
+
+<main class="plate">
+    <div class="frame"></div>
+    <h1 class="tab" id="tab"></h1>
+    <div class="side t0" id="side0"><span class="logo"></span><select id="team0" aria-label="Team on the left"></select><small>Amber side, left</small></div>
+    <div class="middle">
+        <div id="open-form">
+            <label for="match" id="match-label">Match id</label>
+            <input id="match" inputmode="numeric" autocomplete="off">
+            <button id="open" class="main"></button>
+            <p class="alert" id="match-error" hidden></p>
+            <p id="cost"></p>
+            <button id="public" class="link">Pick a public match</button>
+        </div>
+        <div id="now" hidden>
+            <strong id="clock"></strong>
+            <p id="state"></p>
+            <p id="night-shift-says"></p>
+        </div>
+        <div class="buttons"><button id="again" class="main" hidden>Try again</button><a id="open-panel" class="button main" href="/panel.html" target="_blank" hidden>Open the caster panel</a><a id="open-viewer" class="button" target="_blank" hidden>Open the viewer</a><button id="stop" hidden>Stop</button></div>
+    </div>
+    <div class="side t1" id="side1"><span class="logo"></span><select id="team1" aria-label="Team on the right"></select><small>Sapphire side, right</small></div>
+    <button id="swap">Swap sides</button>
+</main>
+
+<div id="sides" class="notice" hidden><p><b></b><span></span></p><button id="swap-sides" class="main">Swap sides</button><button id="keep-sides">Keep</button></div>
+
+<section id="team-form" class="notice" hidden>
+    <label for="team-name">Team name</label>
+    <input id="team-name" maxlength="24" autocomplete="off">
+    <label for="team-logo">Logo</label>
+    <label class="drop"><span class="logo" id="preview"></span><span><span id="file-name"></span><u id="choose"></u></span><input id="team-logo" type="file" accept=".png,.svg,.webp,.jpg,.jpeg"></label>
+    <div><button id="save-team" class="main">Save and use</button><button id="cancel-team">Cancel</button><button id="remove-team" hidden>Remove this team</button></div>
+    <p class="alert" id="team-status" hidden></p>
+</section>
+
+<section id="public-list" hidden>
+    <h2>Public matches</h2>
+    <p class="alert" id="public-error" hidden></p>
+    <ul id="public-matches"></ul>
+    <p>Night Shift games are private and never listed here.</p>
+</section>
+
+<div class="columns">
+    <section>
+        <h2 id="match-title">This match</h2>
+        <div class="row" id="next-row" hidden><div><b>Match id</b></div><div id="next-form"></div></div>
+        <div class="row" id="next-team-row" hidden>
+            <div><b>Teams</b><p id="next-names"></p></div>
+            <button id="next-teams">Change</button>
+            <span id="next-picks" hidden><select id="next0" aria-label="Next team on the left"></select><select id="next1" aria-label="Next team on the right"></select><button id="next-swap">Swap</button></span>
+        </div>
+        <div class="row"><div><b>Night Shift game</b><p id="night-shift-locked" hidden>Stop the match to change it.</p></div><input id="night-shift" type="checkbox" checked aria-label="Night Shift game"></div>
+        <div class="row"><div><b>Stream delay</b><p class="alert" id="delay-error" hidden>Type a number from 0 to 600.</p></div><label><input id="delay" type="number" min="0" max="600" aria-label="Stream delay"> s</label></div>
+        <div class="row" id="cards-row"><div><b>Cards</b><p id="cards"></p></div></div>
+    </section>
+    <section>
+        <h2>On stream</h2>
+        <div class="row"><div><b>Overlay for OBS</b><p>Browser source, 1920 by 1080.</p><p id="copied" hidden></p></div><a id="copy" class="button main">Copy link</a></div>
+        <div class="row"><div><b>Check the picture</b><p id="overlays"></p></div><button id="test-card"></button></div>
+        <div class="row"><div><b>Recorded match</b><p>Shows on stream, marked TEST.</p></div><button id="sample">Play it</button></div>
+        <p class="alert" id="refused" hidden></p>
+    </section>
+</div>
+<script src="dial.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

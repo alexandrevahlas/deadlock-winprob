@@ -1,6 +1,6 @@
-"""The team list: each team's name and logo file, registered once on the caster panel and then picked
+"""The team list: each team's name and logo file, registered once on the start page and then picked
 for a side. Kept as {name: logo file} in data/teams.json, with the logos in frontend/assets/. Until the
-list is changed on the panel it is the one in config/teams.json."""
+list is changed there it is the one in config/teams.json."""
 
 import base64
 import binascii

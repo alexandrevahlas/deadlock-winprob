@@ -20,6 +20,7 @@ let settings = {display: "cards", card_s: 8, overlay_rejuv: false, team_names: [
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
+let testCard = null;  // stays until the server hides it
 let late = false;  // the server says when the last % is too old to show
 
 function logo(team) {
@@ -135,7 +136,7 @@ function buildCard(message) {
     card.style.left = card.style.right = "auto";
     card.style[settings.card_side] = settings.card_edge_px + "px";
     card.style.bottom = settings.card_bottom_px + "px";
-    card.replaceChildren(element("div", "title", "Win probability"), plate);
+    card.replaceChildren(element("div", "title", message.test ? "TEST" : "Win probability"), plate);
     for (const roll of card.querySelectorAll(".roll")) fitRoll(roll);
     for (const text of card.querySelectorAll(".line:not(.team), .credit")) shrink(text);
     for (const text of card.querySelectorAll(".line.team, .name")) fitName(text);
@@ -146,6 +147,7 @@ const queue = [];
 
 function showCard(message) {
     if (settings.display !== "cards") return;
+    if (testCard) return;
     queue.push(message);
     if (hideTimer === null) showNext();
 }
@@ -167,14 +169,22 @@ function teamName(team) {
     return element("span", "name t" + team, settings.team_names[team]);
 }
 
+function showTestCard(message) {
+    clearGame();
+    testCard = message.card;
+    if (testCard) buildCard(testCard);
+}
+
+const mark = (message) => (message.test ? [element("span", "label", "TEST")] : []);
+
 function render() {
     const showOdds = settings.display === "odds" && lastTick !== null && !late;
     odds.classList.toggle("shown", showOdds);
     if (showOdds) {
         const [p0, p1] = percents(lastTick.p_team0);
-        odds.replaceChildren(teamName(0), element("span", "figure", p0 + "%"), element("span", "dot", "·"), element("span", "figure", p1 + "%"), teamName(1));
+        odds.replaceChildren(...mark(lastTick), teamName(0), element("span", "figure", p0 + "%"), element("span", "dot", "·"), element("span", "figure", p1 + "%"), teamName(1));
     }
-    if (settings.display !== "cards") {
+    if (settings.display !== "cards" && !testCard) {
         card.classList.remove("shown");
         queue.length = 0;  // the panel already says that these are not shown
     }
@@ -183,7 +193,7 @@ function render() {
     const running = buffs.flatMap((buff, team) => (buff && buff.window_end_s > lastTick.t_s ? [[team, buff.window_end_s - lastTick.t_s]] : []));
     rejuv.classList.toggle("shown", running.length > 0);
     if (running.length) {
-        rejuv.replaceChildren(...running.flatMap(([team, left]) => [teamName(team), element("span", "label", "Rejuv"), element("span", "figure", clock(left))]));
+        rejuv.replaceChildren(...mark(lastTick), ...running.flatMap(([team, left]) => [teamName(team), element("span", "label", "Rejuv"), element("span", "figure", clock(left))]));
     }
 }
 
@@ -205,6 +215,7 @@ function connect() {
         else if (message.type === "tick") lastTick = message;
         else if (message.type === "rejuv") lastRejuv = message;
         else if (message.type === "swing") showCard(message);
+        else if (message.type === "test_card") showTestCard(message);
         else if (message.type === "late") late = message.late;
         else if (message.type === "end") lastTick = lastRejuv = null;  // a card on air still finishes
         render();
@@ -213,6 +224,7 @@ function connect() {
         // The last % would stay on air as if it were live. The next second brings the odds line back.
         // The cards go too: the panel counts this page as a new one when it connects again.
         clearGame();
+        testCard = null;
         render();
         setTimeout(connect, 1000);
     };

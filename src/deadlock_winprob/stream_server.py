@@ -3,8 +3,9 @@
 It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
 - ws://localhost:PORT/panel: every message at once, plus the settings and a status (what happened to
-  each card, whether the feed is late, and how many overlay pages are open); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
-  note, sync, add_team, remove_team, pick_team);
+  each card, whether the feed is late, and how many overlay pages are open); the panel sends commands back
+  (send, drop, mode, delay, display, names, overlay_rejuv, note, sync, add_team, remove_team, pick_team,
+  swap_sides, keep_sides);
 - ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay, and whether
   what is on stream is late.
 """
@@ -54,14 +55,15 @@ from deadlock_winprob.live_events import (
     read_recording,
     spectate,
 )
-from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
+from deadlock_winprob.live_runner import DEFAULT_MODEL, Players, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
+from deadlock_winprob.sides import swapped_sides, wrong_teams
 from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-PAGES = {f"/{name}": name for name in ("overlay.html", "panel.html", "style.css", "dial.css", "dial.js")}
+PAGES = {f"/{name}": name for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 ASSETS = FRONTEND / "assets"
 FONTS = FRONTEND / "fonts"
@@ -149,15 +151,23 @@ class StreamServer:
         self.overlays: set[ServerConnection] = set()
         self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
         self.starts: set[ServerConnection] = set()  # start pages, which show the settings too
+        self.last_teams: dict[int, str] = {}  # account id -> the team they last played for, for this match
+        self.players: Players = ((), ())
+        self.kept: tuple[str, str] | None = None  # the picks the caster kept although they look wrong
+        self.sides = ""  # what the pages say about them
+        self.wrong_teams = False  # it says that a team is wrong: swapping would not help
+        self.testing = False  # the recorded match plays: everything says TEST, with no delay
+        self.test_card: dict[str, Any] | None = None
 
-    def reset(self, notes: Path | None, same_match: bool = False) -> None:
+    def reset(self, notes: Path | None, same_match: bool = False, testing: bool = False) -> None:
         """Forget the match shown so far, before another one: its cards, what waits, and its notes file. The
-        same match opened again only keeps what tells an old second from a new one."""
+        same match opened again only keeps what tells an old second from a new one, and the teams the caster kept."""
         shown = bool(self.history)
         self.notes = notes
         self.last_tick = self.last_card = None
         self.gate = Gate(self.settings.mode)
-        self.delay = DelayBuffer(self.settings.delay_s)
+        self.testing = testing
+        self.delay = DelayBuffer(0 if testing else self.settings.delay_s)
         self.card_log = CardLog(self.settings.card_s)
         self.clock = clock_of_same_match(self.clock) if same_match else FeedClock()
         self.on_panels, self.on_overlays = Shown(self.clock), Shown(self.clock)
@@ -165,7 +175,35 @@ class StreamServer:
         self.swung_at, self.history, self.on_stream = {}, [], {}
         if shown:
             broadcast(self.panels | self.overlays, encode({"type": "reset"}))
+        self.show_test_card(None)
+        self.players, self.last_teams = ((), ()), {}
+        self.kept = self.kept if same_match else None
+        self.check_sides()
         self.send_status()
+
+    def show_test_card(self, card: dict[str, Any] | None) -> None:
+        """At once, whatever the delay: it only shows where the cards stand."""
+        if card != self.test_card:
+            self.test_card = card
+            broadcast(self.overlays, encode({"type": "test_card", "card": card}))
+
+    def seen(self, players: Players) -> None:
+        """Who plays on each side, when it changed."""
+        self.players = players
+        self.check_sides()
+
+    def check_sides(self) -> None:
+        """Tell the pages when the players say that the picks are wrong. Nothing changes by itself."""
+        swapped = wrong = ""
+        if self.names() != self.kept:
+            swapped = swapped_sides(self.last_teams, self.players, self.names())
+            wrong = "" if swapped else wrong_teams(self.last_teams, self.players, self.names())
+        if (swapped or wrong) != self.sides:
+            self.sides, self.wrong_teams = swapped or wrong, bool(wrong)
+            broadcast(self.panels | self.starts, encode(self.sides_message()))
+
+    def sides_message(self) -> dict[str, Any]:
+        return {"type": "sides", "text": self.sides, "wrong_teams": self.wrong_teams}
 
     def behind_s(self, now: float) -> float:
         """How long until everything on its way to the overlay is out."""
@@ -177,6 +215,8 @@ class StreamServer:
     def publish(self, message: dict[str, Any]) -> None:
         """A new message from the pipeline: to the panels now, to the overlays through the gate and the delay."""
         now = time.monotonic()
+        if self.testing:
+            message = {**message, "test": True}
         self.history.append(message)
         if message["type"] == "warning":
             broadcast(self.panels, encode(message))
@@ -261,7 +301,7 @@ class StreamServer:
             self.teams = teams
         except (ValueError, OSError) as failure:
             error = str(failure)
-        broadcast(self.panels, encode(self.teams_message(error)))
+        broadcast(self.panels | self.starts, encode(self.teams_message(error)))
 
     def with_team(self, name: str, value: dict[str, Any]) -> dict[str, str]:
         """The list with this team registered. Without a file it keeps the logo it has, in the list or on stream."""
@@ -275,12 +315,13 @@ class StreamServer:
         return {**self.teams, name: logo}
 
     def set_names(self, names: list[str]) -> None:
-        """Both team names, each with its registered logo. A new name that is not registered has none:
-        the last team's logo must not stay beside it."""
-        old = zip(self.settings.team_names, self.settings.team_logos)
-        self.settings.team_logos = [self.teams.get(n, logo if n == before else "") for n, (before, logo) in zip(names, old)]
+        """Both team names, each with its registered logo, or the one it had on either side. A new name that is
+        not registered has none: the last team's logo must not stay beside it."""
+        logos = {**dict(zip(self.settings.team_names, self.settings.team_logos)), **self.teams}
+        self.settings.team_logos = [logos.get(name, "") for name in names]
         self.settings.team_names = names
         self.send_settings()
+        self.check_sides()
 
     def command(self, message: Any) -> None:
         if not isinstance(message, dict):
@@ -306,7 +347,8 @@ class StreamServer:
                 return
             self.settings.delay_s = delay
             self.warning = ""
-            self.delay.set_delay(self.settings.delay_s)
+            if not self.testing:
+                self.delay.set_delay(self.settings.delay_s)
             self.send_settings()
         elif cmd == "display" and value in DISPLAYS:
             self.settings.display = value
@@ -324,6 +366,11 @@ class StreamServer:
                 self.set_names(self.settings.team_names)
         elif cmd == "remove_team" and value in self.teams:
             self.change_teams(lambda: {name: logo for name, logo in self.teams.items() if name != value})
+        elif cmd == "swap_sides":
+            self.set_names(self.settings.team_names[::-1])
+        elif cmd == "keep_sides":
+            self.kept = self.names()
+            self.check_sides()
         elif cmd == "overlay_rejuv":
             self.settings.overlay_rejuv = bool(value)
             self.send_settings()
@@ -370,7 +417,7 @@ class StreamServer:
         now = time.monotonic()
         self.follow_cards(now)  # a page that closed is free before the next card goes out
         out = self.delay.release(now)
-        self.on_overlays.state(now, self.settings.delay_s)
+        self.on_overlays.state(now, self.delay.delay_s)
         if self.on_overlays.late:
             self.tell_overlays(late=True)  # before a second they must not show
         for message in out:
@@ -417,6 +464,8 @@ class StreamServer:
             self.panels.add(connection)
             await connection.send(encode(self.settings_message()))
             await connection.send(encode(self.teams_message()))
+            if self.sides:
+                await connection.send(encode(self.sides_message()))
             history = self.history
             for message in history:
                 if self.history is not history:
@@ -434,6 +483,8 @@ class StreamServer:
         elif path == "/overlay":
             self.overlays.add(connection)
             await connection.send(encode(self.settings.public()))
+            if self.test_card:
+                broadcast([connection], encode({"type": "test_card", "card": self.test_card}))
             if self.told_late:
                 broadcast([connection], encode(self.late_message()))
             for message in self.on_stream.values():  # broadcast does not wait, so no newer message gets in between
@@ -506,6 +557,7 @@ class Screen(Protocol):
     def names(self) -> tuple[str, str]: ...
     def heard(self, paused: bool | None = None, tick: int | None = None) -> None: ...
     def trouble(self, text: str) -> None: ...
+    def seen(self, players: Players) -> None: ...
     def publish(self, message: dict[str, Any]) -> None: ...
 
 
@@ -531,9 +583,18 @@ def feed(
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(server.trouble, text)
 
+    last_seen: Players | None = None
+
+    def seen(players: Players) -> None:
+        nonlocal last_seen
+        if players != last_seen:
+            last_seen = players
+            with suppress(RuntimeError):
+                loop.call_soon_threadsafe(server.seen, players)
+
     match = noted(only_the_match(events, publish, trouble), heard)
     try:
-        for message in until_lost(pipeline(match, model, config, server.names, ratings)):
+        for message in until_lost(pipeline(match, model, config, server.names, ratings, seen)):
             publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping
