@@ -167,6 +167,8 @@ SCENES = {
     "joined late": scene(*seconds(1006, 1400), status()),
     "joined late, then seen": scene(*seconds(1006, 1300), rejuv(1300, BOTH, [1, 2]), URN, status()),
     "a hole in the feed": scene(*seconds(0, 600), gap(600, 1200), *seconds(1200, 1800), status(), shot=True),
+    "the last thing was a hole": scene(*seconds(0, 1200), gap(1200, 1500), status(), shot=True),
+    "no hole yet": scene(*seconds(0, 1200), status(), shot=True),
     "two holes": scene(*seconds(0, 600), gap(600, 700), *seconds(700, 800), gap(800, 1200), *seconds(1200, 1800), status()),
     "seen before the hole": scene(*seconds(0, 700), rejuv(700, BOTH, [1, 2]), URN, gap(700, 760), *seconds(760, 800), status()),
     "no hole": scene(*seconds(0, 1800), status(), shot=True),
@@ -615,6 +617,10 @@ def test_the_hole_has_a_shade_of_its_own_as_in_the_viewer():
     above = changed[40]  # between the curve and the top
     assert above[46 + width * 11 // 30 : 46 + width * 19 // 30].all()
     assert not above[: 46 + width * 9 // 30].any() and not above[46 + width * 21 // 30 :].any()
+
+
+def test_a_hole_does_not_run_over_the_percent_before_the_next_second_comes():
+    assert (chart("the last thing was a hole") == chart("no hole yet")).all()
 
 
 def test_a_hole_of_no_time_does_not_change_the_curve():

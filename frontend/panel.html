@@ -149,7 +149,7 @@ function paintCurve() {
         if (x(t) > left + 16 && x(t) < right - 16) ctx.fillText(clock(t), x(t), h - 10);
     }
     ctx.fillStyle = color("--grid");
-    for (const gap of gaps) ctx.fillRect(x(gap.from_s), top, x(gap.to_s) - x(gap.from_s), bottom - top);
+    for (const gap of gaps) ctx.fillRect(x(gap.from_s), top, Math.min(x(gap.to_s), right) - x(gap.from_s), bottom - top);
     // Team0's %, in the color of the team that is ahead: the same line drawn in each half.
     const line = new Path2D(), area = new Path2D();
     area.moveTo(x(t0), y(0.5));
