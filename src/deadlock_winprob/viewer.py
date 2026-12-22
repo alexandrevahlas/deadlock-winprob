@@ -25,13 +25,13 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from deadlock_winprob.broadcasts import OTHER_GAME, ConfirmSpectate, broadcast_for, open_broadcasts, public_modes
-from deadlock_winprob.find_match import HEROES_CACHE, Fetch, fetch, hero_names
+from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
+from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, night_shift_ratings
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, UNKNOWN_RECORDING, night_shift_ratings, ratings_for_recording
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
@@ -152,7 +152,10 @@ class Viewer:
                 listed = False
             if header["mode"] == OTHER_GAME:
                 raise WatchError(f"This match is {OTHER_GAME}: the model only knows the normal one.")
-        if pregame and listed:
+        if pregame and recording is not None:
+            ratings = ratings_for_recording(recording, self.files.history)
+            header["ratings_note"] = "" if ratings is not None else UNKNOWN_RECORDING
+        elif pregame and listed:
             ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
         elif pregame:
             header["ratings_note"] = LIST_UNREADABLE

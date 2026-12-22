@@ -11,6 +11,16 @@ export const percents = (p) => { const a = Math.min(99, Math.max(1, Math.round(1
 // Said for as long as a delay holds everything back, the same whether the match is on or not.
 export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay is ${seconds} seconds, or the broadcast has not started.`;
 
+// The model learned from ranked matches, and is corrected on Night Shift games once their odds are on.
+export const lessCalibrated = ({ mode, nightShift }) => mode !== "Ranked" && !nightShift;
+
+// The tick a minute before the last one, if the odds were made the same way then: the Night Shift
+// odds coming on is no change of the game.
+export function minuteAgo(ticks) {
+  const last = ticks.at(-1);
+  return ticks.findLast((k) => k.t <= last.t - 60 && k.nightShift === last.nightShift) ?? null;
+}
+
 // An event of the feed in words, to go after the team's name.
 export function eventAction({ what, count }) {
   if (what === "kill") return `got ${count === 1 ? "a kill" : `${count} kills`}`;

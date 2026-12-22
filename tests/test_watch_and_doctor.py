@@ -14,7 +14,7 @@ from deadlock_winprob import doctor, watch as watch_module
 from deadlock_winprob.delivery import encode, pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.model import Model, save
-from deadlock_winprob.pregame import NightShiftRatings, Ratings
+from deadlock_winprob.pregame import NightShiftRatings, Ratings, aired_ratings, aired_ratings_file
 from deadlock_winprob.watch import WatchError, ensure_container, recorded, spectate_logged, spectates_left
 from live_fixtures import hero_killed, pawn, stream
 from swing_fixtures import fitted_model
@@ -137,7 +137,7 @@ def ratings_used(tmp_path, monkeypatch):
 
 def test_pregame_leaves_a_public_match_alone_and_says_so(ratings_used, capsys):
     assert ratings_used([{"match_id": 5, "match_mode_parsed": "Ranked"}]) is None
-    assert "in the public list (Ranked), so player ratings stay off" in capsys.readouterr().out
+    assert "in the public list (Ranked), so Night Shift odds stay off" in capsys.readouterr().out
 
 
 def test_pregame_stays_off_when_the_public_list_cannot_be_read(ratings_used, capsys):
@@ -153,10 +153,10 @@ def test_pregame_stays_off_when_the_ratings_file_is_damaged_and_names_it(ratings
 
 
 def test_pregame_rates_an_unlisted_match_once_enough_of_its_players_are_known(ratings_used):
-    ratings = ratings_used([{"match_id": 6, "match_mode_parsed": "Ranked"}])
+    listed = [{"match_id": 6, "match_mode_parsed": "Ranked"}]
 
-    assert ratings.edge(range(6), range(100, 106), 0) == 1.0
-    assert ratings.edge(range(5), range(100, 107), 0) == 0.0
+    assert ratings_used(listed).edge(range(6), range(100, 106), 0) == 1.0
+    assert ratings_used(listed).edge(range(5), range(100, 107), 0) == 0.0  # another match: once on, they stay on
 
 
 def test_the_panel_says_pregame_odds_are_on_only_while_ratings_are_applied():
@@ -165,6 +165,20 @@ def test_the_panel_says_pregame_odds_are_on_only_while_ratings_are_applied():
 
     assert flags(None) == flags(NightShiftRatings()) == {False}  # none of its players is known
     assert flags(Ratings()) == {True}
+
+
+def test_watch_keeps_the_ratings_of_a_night_shift_game_next_to_its_recording(ratings_used, tmp_path, monkeypatch):
+    ratings = ratings_used([])  # and leaves every other part of `watch` faked
+    recording = tmp_path / "recordings" / "5.jsonl.gz"
+    assert not aired_ratings_file(recording).exists()  # nothing was streamed, so there is no recording
+
+    async def serve_match(events, *args):
+        list(events)
+
+    monkeypatch.setattr(watch_module, "serve_match", serve_match)
+    monkeypatch.setattr(watch_module, "live_events", lambda url: iter(stream(until=2.0)))
+    assert watch_module.watch(5, tmp_path / "model.json", open_pages=False, pregame=True) == recording
+    assert aired_ratings(recording).players == ratings.players
 
 
 def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_used, capsys):

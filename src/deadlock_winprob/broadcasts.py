@@ -7,30 +7,17 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from deadlock_winprob.find_match import ACTIVE_URL, NORMAL_GAME_MODE, Fetch, fetch
+from deadlock_winprob.find_match import Fetch, fetch
 from deadlock_winprob.live_events import spectate
 from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
 
 BROADCASTS_URL = "https://api.deadlock-api.com/v1/matches/live/urls"
 BROADCAST_MAX_AGE_S = 3600
-OTHER_GAME = "Street Brawl or another game mode"
 LOW_SPECTATES = 2  # from here on a spectate is asked for, to keep some for a Night Shift broadcast
 
 
 class ConfirmSpectate(WatchError):
     """Opening the match takes one of the last spectates of the hour."""
-
-
-def public_modes(get: Fetch = fetch) -> dict[int, str]:
-    """Match id -> mode ("Ranked", "Unranked") of the top 200 public live matches, OTHER_GAME for the
-    game modes the model does not know. A match in the list always has a mode: only a match that is
-    not listed can be a Night Shift game."""
-    modes = {}
-    for m in json.loads(get(ACTIVE_URL)):
-        if isinstance(m, dict) and "match_id" in m:
-            normal = m.get("game_mode") in (None, NORMAL_GAME_MODE)
-            modes[m["match_id"]] = (m.get("match_mode_parsed") or "Unknown mode") if normal else OTHER_GAME
-    return modes
 
 
 def open_broadcasts(get: Fetch = fetch, now: float | None = None) -> dict[int, str]:

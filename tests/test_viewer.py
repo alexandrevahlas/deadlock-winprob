@@ -19,6 +19,7 @@ from websockets.exceptions import InvalidStatus
 
 from deadlock_winprob import cli, doctor, viewer as viewer_module, watch
 from deadlock_winprob.model import Model, save
+from deadlock_winprob.pregame import aired_ratings_file
 from deadlock_winprob.stream_server import ASSETS
 from deadlock_winprob.viewer import SAMPLES, Files, Viewer
 from deadlock_winprob.watch import WatchError, spectates_left
@@ -722,6 +723,7 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
 
     recording = tmp_path / "157000001.jsonl.gz"
     list(watch.recorded(match_feed(), recording, threading.Event()))
+    aired_ratings_file(recording).write_text(files.ratings.read_text())  # watched with the Night Shift odds
     viewer = Viewer(files, refuse, refuse, refuse, refuse)
 
     async def play(page):
@@ -732,6 +734,20 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
 
     with_pages(viewer, play)
     assert not files.sessions.exists()
+
+
+def test_a_recording_not_known_to_be_night_shift_plays_without_the_ratings(files, tmp_path):
+    recording = tmp_path / "157000001.jsonl.gz"
+    list(watch.recorded(match_feed(), recording, threading.Event()))
+    viewer = viewer_for(files, Api())
+
+    async def play(page):
+        viewer.open(157000001, True, recording=recording, speed=1000)
+        await page.until(lambda: page.shown and page.shown[-1]["type"] == "end")
+        assert {m["p_team0"] for m in page.shown if m["type"] == "tick"} == {0.5}
+        assert "not in the Night Shift history" in viewer.session.header["ratings_note"]
+
+    with_pages(viewer, play)
 
 
 def test_another_site_cannot_connect(files):

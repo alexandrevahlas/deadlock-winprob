@@ -15,7 +15,7 @@
         <span class="logo" data-team="1"></span>
         <div class="status" id="clock"></div>
         <div class="link" id="connection">connecting</div>
-        <div class="status" id="pregame">pre-game odds off</div>
+        <div class="status" id="pregame">Night Shift odds off</div>
     </div>
     <canvas id="curve"></canvas>
 </section>
@@ -391,7 +391,7 @@ function connect() {
         if (message.type === "settings") { settings = message; renderSettings(); }
         else if (message.type === "tick") {
             ticks.push(message); renderProb(); renderRejuv(); drawCurve();
-            document.getElementById("pregame").textContent = message.pregame ? "pre-game odds on" : "pre-game odds off";
+            document.getElementById("pregame").textContent = message.pregame ? "Night Shift odds on" : "Night Shift odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
         else if (message.type === "teams") teamsChanged(message);

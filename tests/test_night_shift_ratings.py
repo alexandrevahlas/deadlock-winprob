@@ -21,11 +21,12 @@ def ratings_file(tmp_path):
 def test_public_matches_never_get_ratings(tmp_path, ratings_file, mode):
     ratings, note = night_shift_ratings(1, mode, tmp_path / "none.json", ratings_file)
     assert ratings is None
-    assert note == f"This match is in the public list ({mode}), so player ratings stay off."
+    assert note == f"This match is in the public list ({mode}), so Night Shift odds stay off."
 
 
-def test_an_unlisted_match_with_night_shift_rosters_gets_ratings(tmp_path, ratings_file):
-    ratings, note = night_shift_ratings(1, None, tmp_path / "none.json", ratings_file)
+@pytest.mark.parametrize("mode", [None, "PrivateLobby"])
+def test_an_unlisted_match_or_private_lobby_with_night_shift_rosters_gets_ratings(tmp_path, ratings_file, mode):
+    ratings, note = night_shift_ratings(1, mode, tmp_path / "none.json", ratings_file)
     assert note == ""
     assert ratings.edge(RATED[:6], RATED[6:], 1_797_000_000) == pytest.approx(2.0)
     assert ratings.applied

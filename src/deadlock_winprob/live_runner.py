@@ -32,7 +32,7 @@ from deadlock_winprob.live_events import (
 )
 from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, add_prior, load_ratings, prior_logit, ratings_for_recording
+from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, NightShiftRatings, Ratings, add_prior, live_night_shift_ratings, night_shift_model, prior_logit, ratings_for_recording
 
 DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "model.json"
 
@@ -44,11 +44,14 @@ def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None
     input); a row per gap; a last row
     {"end": true} with the winner once a Core falls, or the error if the stream stopped early.
 
-    With ratings, p_team0 also carries the pre-game edge of the two rosters, fading out by
-    pregame.FADE_S; the row then keeps the game-state model's own probability in p_model and the
-    edge's part of the logit in prior_logit. Ratings are read at the stream's first receive time
-    (the match start, or the join time for a stream joined late)."""
+    With ratings that apply to the match, p_team0 also carries the pre-game edge of the two rosters,
+    fading out by pregame.FADE_S; the row then keeps the game-state model's own probability in p_model
+    and the edge's part of the logit in prior_logit. NightShiftRatings also bring the Night Shift
+    correction: it multiplies both parts of the logit, and night_shift says how many players the edge
+    counts. Ratings are read
+    at the stream's first receive time (the match start, or the join time for a stream joined late)."""
     joined_at_s = None
+    corrected = night_shift_model(model)
     tracker = Tracker()
     first_received: list[float] = []
 
@@ -62,18 +65,22 @@ def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None
         if isinstance(item, GameState):
             joined_at_s = item.t_s if joined_at_s is None else joined_at_s
             row = features(item)
-            p_model = model.predict(row)
             extra: dict[str, Any] = {}
-            if ratings is not None:
-                at = int(first_received[0])
-                prior = prior_logit(ratings.edge(tracker.accounts(TEAM0), tracker.accounts(TEAM1), at), item.t_s)
-                extra = {"p_model": round(p_model, 6), "prior_logit": round(prior, 6)}
-                p_model = add_prior(p_model, prior)
+            edge = 0.0 if ratings is None else ratings.edge(tracker.accounts(TEAM0), tracker.accounts(TEAM1), int(first_received[0]))
+            if ratings is None or not ratings.applied:
+                p_shown = model.predict(row)
+            else:
+                night_shift = isinstance(ratings, NightShiftRatings)
+                used = corrected if night_shift else model
+                p_model = used.predict(row)
+                prior = used.slope_at(item.t_s) * prior_logit(edge, item.t_s)
+                p_shown = add_prior(p_model, prior)
+                extra = {"p_model": round(p_model, 6), "prior_logit": round(prior, 6)} | ({"night_shift": ratings.most_players} if night_shift else {})
             yield {
                 "t_s": item.t_s,
                 "joined_at_s": joined_at_s,
                 "features": row,
-                "p_team0": round(p_model, 6),
+                "p_team0": round(p_shown, 6),
                 **extra,
                 "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
@@ -118,14 +125,17 @@ def _write(rows: Iterable[dict[str, Any]], out: Path | None) -> None:
 
 
 def replay(
-    recording: Path, model_path: Path, out: Path | None, speed: float | None = None, fast: bool = False, ratings_path: Path | None = None
+    recording: Path, model_path: Path, out: Path | None, speed: float | None = None, fast: bool = False, pregame: bool = False
 ) -> None:
     """Feed a recording through the same code as a live match. Without --fast it plays at real time.
-    With ratings_path (--pregame), a recorded DLNS game is rated only from the games before it."""
+    With pregame, a recorded Night Shift game gets the odds it was shown with."""
     events: Iterable[RawEvent] = read_recording(recording)
     if not fast:
         events = paced(events, speed or 1.0)
-    _write(run(events, load(model_path), ratings_for_recording(recording, ratings=ratings_path) if ratings_path else None), out)
+    ratings = ratings_for_recording(recording) if pregame else None
+    if pregame and ratings is None:
+        print(UNKNOWN_RECORDING, file=sys.stderr)
+    _write(run(events, load(model_path), ratings), out)
 
 
 def parse_args() -> argparse.Namespace:
@@ -135,7 +145,7 @@ def parse_args() -> argparse.Namespace:
     record.add_argument("--out", type=Path, help="default: recordings/<match_id>.jsonl.gz")
     live = commands.add_parser("live", help="probabilities for a live match")
     live.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    live.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
+    live.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
     live.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
     for command in (record, live):
         command.add_argument("match_id", type=int)
@@ -145,8 +155,7 @@ def parse_args() -> argparse.Namespace:
     play = commands.add_parser("replay", help="probabilities from a recording")
     play.add_argument("recording", type=Path)
     play.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    play.add_argument("--pregame", action="store_true", help="add the pre-game rating edge (Night Shift games only)")
-    play.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
+    play.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
     play.add_argument("--out", type=Path)
     pace = play.add_mutually_exclusive_group()
     pace.add_argument("--speed", type=float)
@@ -157,7 +166,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     if args.command == "replay":
-        replay(args.recording, args.model, args.out, args.speed, args.fast, args.ratings if args.pregame else None)
+        replay(args.recording, args.model, args.out, args.speed, args.fast, args.pregame)
         return
     try:
         url = broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server)
@@ -165,7 +174,10 @@ def main() -> None:
             out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
             write_recording(live_events(url), out)
         else:
-            _write(run(live_events(url), load(args.model), load_ratings(args.ratings) if args.pregame else None), args.out)
+            ratings, note = live_night_shift_ratings(args.match_id, ratings=args.ratings) if args.pregame else (None, "")
+            if note:
+                print(note, file=sys.stderr)  # the rows go to stdout
+            _write(run(live_events(url), load(args.model), ratings), args.out)
     except (GaveUp, urllib.error.URLError) as error:
         raise SystemExit(f"match {args.match_id}: {error}") from error
 

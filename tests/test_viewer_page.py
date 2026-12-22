@@ -46,6 +46,19 @@ def test_a_delay_with_nothing_to_show_says_so_without_telling_if_the_match_is_on
 
 
 @needs_node
+def test_the_change_over_the_last_minute_never_spans_the_night_shift_odds_coming_on():
+    ticks = [{"t": t, "p": 0.6 if t < 300 else 0.8, "nightShift": t >= 300} for t in range(200, 340)]
+    assert call(("minuteAgo", ticks), ("minuteAgo", ticks[:90])) == [None, ticks[29]]
+    assert call(("minuteAgo", [*ticks, {"t": 360, "p": 0.8, "nightShift": True}])) == [ticks[100]]
+
+
+@needs_node
+def test_the_less_calibrated_note_goes_only_while_the_night_shift_odds_are_on():
+    matches = [{"mode": None, "nightShift": True}, {"mode": None, "nightShift": False}, {"mode": None, "nightShift": None}, {"mode": "Unranked", "nightShift": None}, {"mode": "Ranked", "nightShift": None}]
+    assert call(*(("lessCalibrated", m) for m in matches)) == [False, True, True, True, False]
+
+
+@needs_node
 @pytest.mark.parametrize("script", ["app.js", "chart.js"])
 def test_the_scripts_parse(script):
     subprocess.run([NODE, "--check", PAGE / script], check=True, capture_output=True)
@@ -66,3 +79,12 @@ def test_a_delay_typed_without_pressing_set_is_sent_before_the_match_is_opened()
     script = (PAGE / "app.js").read_text()
     follow = script[script.index('$("open-form").addEventListener') : script.index("const sendDelay")]
     assert follow.index("reportValidity()") < follow.index("sendDelay();") < follow.index('send("open"')
+
+
+def test_the_pages_use_the_night_shift_flag_of_each_second():
+    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.html").read_text()
+    assert "p: m.p_team0, nightShift: m.pregame === true })" in app
+    assert "const before = minuteAgo(ticks);" in app
+    assert 'else if (m.type === "ratings") match.ratings = m.applied;' in app
+    assert "lessCalibrated({ mode: header.mode, nightShift: ratings })" in app and "const { header, ratings, rejuv } = match;" in app
+    assert 'message.pregame ? "Night Shift odds on" : "Night Shift odds off"' in panel

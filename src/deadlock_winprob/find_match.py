@@ -20,6 +20,7 @@ STEAM_ID64_BASE = 76561197960265728
 HEROES_CACHE = Path(__file__).resolve().parents[2] / "data" / "heroes.json"
 STREAMERS = Path("streamers.toml")
 NORMAL_GAME_MODE = 1  # Street Brawl and other modes are left out
+OTHER_GAME = "Street Brawl or another game mode"
 
 Fetch = Callable[[str], bytes]
 
@@ -28,6 +29,18 @@ def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read()
+
+
+def public_modes(get: Fetch = fetch) -> dict[int, str]:
+    """Match id -> mode ("Ranked", "Unranked") of the top 200 public live matches, OTHER_GAME for the
+    game modes the model does not know. A match in the list always has a mode: only a match that is
+    not listed can be a Night Shift game."""
+    modes = {}
+    for m in json.loads(get(ACTIVE_URL)):
+        if isinstance(m, dict) and "match_id" in m:
+            normal = m.get("game_mode") in (None, NORMAL_GAME_MODE)
+            modes[m["match_id"]] = (m.get("match_mode_parsed") or "Unknown mode") if normal else OTHER_GAME
+    return modes
 
 
 @dataclass(frozen=True)
