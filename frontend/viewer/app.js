@@ -119,7 +119,8 @@ function stateText({ header, ticks, end, feed }) {
 // The % on screen is an old one: the feed stopped, or is still sending what it missed.
 function lateText({ header, end, feed }) {
   if (feed?.state !== "late" || end || header.stopping || header.state !== "live") return null;
-  return feed.silent_s ? `No new data for ${feed.silent_s} s` : `Catching up, ${feed.behind_s} s behind`;
+  if (feed.silent_s) return `No new data for ${feed.silent_s} s`;
+  return feed.behind_s ? `Catching up, ${feed.behind_s} s behind` : feed.why;
 }
 
 function waitingText({ state, stopping }) {

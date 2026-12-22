@@ -167,7 +167,9 @@ SCENES = {
     "joined late": scene(*seconds(1006, 1400), status()),
     "joined late, then seen": scene(*seconds(1006, 1300), rejuv(1300, BOTH, [1, 2]), URN, status()),
     "a hole in the feed": scene(*seconds(0, 600), gap(600, 1200), *seconds(1200, 1800), status(), shot=True),
-    "the last thing was a hole": scene(*seconds(0, 1200), gap(1200, 1500), status(), shot=True),
+    "the last thing was a hole": scene(*seconds(0, 1200), gap(1200, 1500), status(), shot=True, steps=[
+        {"at": 2, "run": "document.getElementById('missed').hidden = true"},  # its line moves the chart by part of a pixel
+    ]),
     "no hole yet": scene(*seconds(0, 1200), status(), shot=True),
     "two holes": scene(*seconds(0, 600), gap(600, 700), *seconds(700, 800), gap(800, 1200), *seconds(1200, 1800), status()),
     "seen before the hole": scene(*seconds(0, 700), rejuv(700, BOTH, [1, 2]), URN, gap(700, 760), *seconds(760, 800), status()),
@@ -271,10 +273,12 @@ def test_the_dial_stands_on_a_gold_line():
 
 
 @pytest.mark.parametrize("name", PANELS)
-def test_the_panel_says_live_or_late_and_always_that_its_numbers_are_not_delayed(name):
+def test_the_panel_says_live_late_lost_or_over_and_always_that_its_numbers_are_not_delayed(name):
     for seen in played()[name]:
-        late = seen["feed"] is not None and seen["feed"]["text"].startswith(("No new data", "Catching up"))
-        assert seen["tab"]["text"].lower() == ("late, not delayed" if late else "live, not delayed")
+        feed = seen["feed"]["text"] if seen["feed"] else ""
+        words = {"No new data": "late", "Catching up": "late", "Game over": "over", "live feed lost": "lost"}
+        word = next((word for text, word in words.items() if feed.startswith(text)), "live")
+        assert seen["tab"]["text"].lower() == f"{word}, not delayed"
         assert seen["needles"] == 0
 
 

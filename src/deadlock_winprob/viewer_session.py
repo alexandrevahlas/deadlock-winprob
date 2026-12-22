@@ -13,7 +13,7 @@ from typing import Any
 
 from deadlock_winprob.delivery import DelayBuffer, pipeline
 from deadlock_winprob.feed_clock import FeedClock, Shown
-from deadlock_winprob.live_events import GaveUp, RawEvent
+from deadlock_winprob.live_events import GaveUp, NotBack, RawEvent
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import NightShiftRatings
 from deadlock_winprob.swings import SwingConfig
@@ -77,7 +77,7 @@ def run_feed(
             publish(message)
             ended = ended or message["type"] == "end"
     except (GaveUp, OSError) as error:
-        problem = f"The live feed was lost: {error}"
+        problem = str(error) if isinstance(error, NotBack) else f"The live feed was lost: {error}"
     finally:
         if not ended:
             publish({"type": "end", "error": problem})
@@ -92,8 +92,7 @@ class Session:
         self.stop = threading.Event()
         self.shown: list[dict[str, Any]] = []
         self.delay = DelayBuffer(delay_s)
-        self.clock = FeedClock()
-        self.on_page = Shown(self.clock)
+        self.measure_with(FeedClock())
         self.feed: dict[str, Any] = {"state": "live"}  # late or paused, as far as the page may know
         self.started = False
         self.path: Path | None = None
@@ -104,6 +103,10 @@ class Session:
             self.path = folder / f"{header['match_id']}.jsonl"
             if self.path.exists():
                 self.path = folder / f"{header['match_id']}-{int(time.time())}.jsonl"
+
+    def measure_with(self, clock: FeedClock) -> None:
+        self.clock = clock
+        self.on_page = Shown(clock)
 
     def save(self, message: dict[str, Any]) -> None:
         """Append to the match's file, created at the first message so a match that never streams leaves none."""

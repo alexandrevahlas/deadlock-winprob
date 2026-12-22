@@ -1082,7 +1082,7 @@ def test_stop_then_open_changes_the_switch_and_takes_no_new_match(files):
     evening(files, api, play)
 
     assert (api.spectated, api.opened) == (1, [FIRST, FIRST])
-    recordings = sorted(files.recordings.glob(f"{FIRST}*.jsonl.gz"), key=lambda path: path.stat().st_mtime)
+    recordings = sorted(files.recordings.glob(f"{FIRST}*.jsonl.gz"), key=lambda path: len(path.name))
     assert len(recordings) == 2  # the second does not overwrite the first
     # A replay and the session report show each one as it was shown on stream.
     assert [aired_ratings_file(path).exists() for path in recordings] == [True, False]

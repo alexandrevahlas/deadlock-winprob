@@ -16,6 +16,7 @@ TICKS_PER_S = 64
 LATE_S = 10  # this far behind, what is shown is late. The feed is normally under 5 s behind, up to 9 s in one recording
 LIVE_S = 5  # late ends under this: with one limit alone the odds line would flicker
 USUAL_LAG_S = 4  # what comes up to this late keeps its own time. Under LIVE_S, or a late stream would stay late
+UNSURE = "The % waits until the dead heroes respawn"
 SILENT_S = 6  # shorter silences are normal while the feed catches up (5.6 s at most in the recordings)
 
 
@@ -28,6 +29,7 @@ class Moment:
     counts_from: float  # the delay of the stream counts from here
     paused: bool = False
     ended: bool = False
+    unsure: bool = False  # its % cannot be trusted yet, after missed seconds
 
 
 class FeedClock:
@@ -36,14 +38,17 @@ class FeedClock:
     def __init__(self) -> None:
         self.tick_s: float | None = None  # the latest tick, in seconds
         self.best = 0.0  # the smallest receive time minus tick time
-        self.heard_at = 0.0  # when the last data came
+        self.heard_at = 0.0  # when the last new data came
         self.paused = False
+        self.unsure = False
+        self.lost = ""  # while the feed is lost: why, as the panel says it
 
     def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> bool:
         """Some data came. True when it says that a pause starts or ends."""
-        self.heard_at = now
         if tick is not None:
             tick_s = tick / TICKS_PER_S
+            if self.tick_s is None or tick_s > self.tick_s:  # not an old snapshot sent again
+                self.heard_at = now
             self.best = now - tick_s if self.tick_s is None else min(self.best, now - tick_s)
             self.tick_s = max(tick_s, self.tick_s or 0)  # a new connection starts again with tick 0
         changed = paused is not None and paused != self.paused
@@ -60,8 +65,17 @@ class FeedClock:
         message = message or {}
         if "error" in message:
             return Moment(now, now, now, ended=True)
+        if message.get("type") == "tick":
+            self.unsure = message.get("unsure", False)
         expected_at = now if self.tick_s is None else self.best + self.tick_s
-        return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end")
+        return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end", self.unsure)
+
+
+def clock_of_same_match(old: FeedClock) -> FeedClock:
+    """For a match that is opened again: what was its best second still is, so an old one does not look live."""
+    clock = FeedClock()
+    clock.tick_s, clock.best = old.tick_s, old.best
+    return clock
 
 
 class Shown:
@@ -86,13 +100,18 @@ class Shown:
             return {"state": "ended"}
         if self.last.paused:
             silent_s = whole_s(now - delay_s - self.clock.heard_at)  # its data can stop too
-            return {"state": "paused", "silent_s": silent_s if silent_s >= LATE_S else 0}
-        behind_s = whole_s(now - delay_s - self.last.expected_at)
-        self.late = behind_s >= (LIVE_S if was_late else LATE_S)
+            behind_s = silent_s = silent_s if silent_s >= LATE_S else 0
+            late = silent_s > 0 and self.clock.lost != ""  # the game may go on without us
+        else:
+            behind_s = whole_s(now - delay_s - self.last.expected_at)
+            silent_s = whole_s(now - max(self.last.arrived_at, self.last.counts_from + delay_s))
+            late = behind_s >= (LIVE_S if was_late else LATE_S)
+        self.late = late or self.last.unsure
         if not self.late:
-            return {"state": "live"}
-        silent_s = whole_s(now - max(self.last.arrived_at, self.last.counts_from + delay_s))
-        return {"state": "late", "silent_s": silent_s if silent_s >= SILENT_S else 0, "behind_s": behind_s}
+            return {"state": "paused", "silent_s": silent_s} if self.last.paused else {"state": "live"}
+        out = {"state": "late", "silent_s": silent_s if late and silent_s >= SILENT_S else 0, "behind_s": behind_s if late else 0}
+        why = self.clock.lost or (UNSURE if self.last.unsure else "")
+        return {**out, "why": why} if why else out
 
 
 def whole_s(seconds: float) -> int:

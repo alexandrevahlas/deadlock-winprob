@@ -19,6 +19,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from deadlock_winprob import cli, doctor, viewer as viewer_module, watch
+from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.model import Model, save
 from deadlock_winprob.pregame import aired_ratings_file
 from deadlock_winprob.stream_server import ASSETS
@@ -420,6 +421,33 @@ def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeyp
 
     viewer = viewer_for(files, Api(), feed=stalled)
     with_pages(viewer, play)
+
+
+@pytest.mark.parametrize(("next_match", "state"), [(158000001, "late"), (158000002, "live")])
+def test_a_match_40_s_behind_that_is_opened_again_does_not_look_live(files, monkeypatch, next_match, state):
+    clock = [0.0]
+    monkeypatch.setattr(viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0]))
+    behind_s = [0, 40]
+
+    def feed(url):
+        late = behind_s.pop(0)
+        for event in match_feed(60 + late):
+            clock[0] = event.received + late
+            yield event
+            if event.name == "tick_end":
+                time.sleep(0.005)
+        if not late:
+            raise GaveUp("lost")
+
+    async def play(page):
+        await page.send("open", match_id=158000001)
+        await page.until(lambda: any(m["type"] == "end" for m in page.shown))
+        await page.send("open", match_id=next_match)
+        await page.until(lambda: page.header["match_id"] == next_match and any(m.get("t_s", 0) > 90 for m in page.shown) and behind_s == [])
+        told = {m["state"] for m in page.shown if m["type"] == "feed"}
+        assert (told or {"live"}) == {state}  # the page is told only what is not live
+
+    with_pages(viewer_for(files, Api(), feed=feed), play)
 
 
 def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):

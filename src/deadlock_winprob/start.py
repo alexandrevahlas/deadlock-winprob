@@ -28,7 +28,7 @@ from websockets.http11 import Request, Response
 from deadlock_winprob.broadcasts import ConfirmSpectate
 from deadlock_winprob.delivery import encode, load_saved_settings
 from deadlock_winprob.find_match import OTHER_GAME, Fetch, fetch, public_modes
-from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, spectate
+from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import LIST_UNREADABLE, Ratings, night_shift_ratings
 from deadlock_winprob.stream_server import ASSETS, FRONTEND, MAX_MESSAGE_BYTES, StreamServer, allowed_origins, feed, static_page
@@ -73,6 +73,8 @@ class Match:
     confirmed: set[str]
     state: str = "live"  # then "ended", or "lost" when the live feed gave up, with the reason in error
     error: str = ""
+    why: str = ""  # its feed is lost for now: why, as the page says it
+    again: bool = False  # Try again: the address it had, and never a new match of the 6 an hour
     ratings_note: str = ""
     warnings: list[str] = field(default_factory=list)  # what could not be saved, for the start page
     stop: threading.Event = field(default_factory=threading.Event)
@@ -93,6 +95,12 @@ class MatchScreen:
         if self.match is self.start.match:
             self.start.server.heard(paused, tick)
 
+    def trouble(self, text: str) -> None:
+        if self.match is self.start.match:
+            self.match.why = text
+            self.start.server.trouble(text)
+            self.start.send_match()
+
     def publish(self, message: dict[str, Any]) -> None:
         if self.match is self.start.match:
             self.start.publish(message)
@@ -104,17 +112,18 @@ class Start:
         files: Files | None = None,
         get: Fetch = fetch,
         get_url: Callable[[int], str] = spectate,
-        feed: Callable[[str], Iterable[RawEvent]] = lambda url: live_events(broadcast_events_url(url)),
+        feed: Callable[[str], Iterable[RawEvent]] | None = None,
         start_server: Callable[[], None] = ensure_container,
     ) -> None:
         self.files = files or Files()
-        self.get, self.feed, self.start_server = get, feed, start_server
+        self.get, self.start_server = get, start_server
         self.viewer = Viewer(self.files, get, get_url, feed, start_server)
         self.config = self.viewer.config
         self.server: StreamServer | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.viewer_on = False
         self.match: Match | None = None  # the one on the panel and the overlay
+        self.last_id: int | None = None  # the last match opened, also once it was stopped
         self.opening: Match | None = None  # the one that takes its place once it has opened
         self.tasks: set[asyncio.Task] = set()
 
@@ -126,6 +135,7 @@ class Start:
             "state": match.state if match else "none",
             "opening": opening and opening.match_id,
             "ratings_note": match.ratings_note if match else "",
+            "why": match.why if match else "",
             "error": error or (match.error if match else ""),
             "warnings": match.warnings if match else [],
             "viewer": self.viewer_on,
@@ -181,7 +191,8 @@ class Start:
         self.opening = None
         self.leave()
         self.match = new
-        self.server.reset(self.files.recordings / f"{new.match_id}.notes.jsonl")
+        self.server.reset(self.files.recordings / f"{new.match_id}.notes.jsonl", same_match=new.match_id == self.last_id)
+        self.last_id = new.match_id
         if new.teams:
             self.server.set_names(new.teams)
         self.send_match()
@@ -195,11 +206,11 @@ class Start:
         model = load_model(self.files.model)
         self.start_server()
         ratings = self.ratings(new)
-        url = self.viewer.address(new.match_id, "spectate" in new.confirmed, new.stop, lambda text: self.warn(new, text))
+        url = self.viewer.address(new.match_id, "spectate" in new.confirmed, new.stop, lambda text: self.warn(new, text), new.again)
         recording = self.files.recordings / f"{new.match_id}.jsonl.gz"
         if recording.exists():
             recording = self.files.recordings / f"{new.match_id}-{time.time_ns() // 1_000_000}.jsonl.gz"
-        events = recorded(self.feed(url), recording, new.stop, new.closed)
+        events = recorded(self.viewer.follow(url, new.stop), recording, new.stop, new.closed)
         return self.with_ratings_kept(events, new, ratings, recording), model, ratings
 
     def with_ratings_kept(self, events: Iterable[RawEvent], match: Match, ratings: Ratings | None, recording: Path) -> Iterator[RawEvent]:
@@ -207,7 +218,7 @@ class Start:
         never sends anything leaves no file behind."""
         waiting = ratings is not None
         for event in events:
-            if waiting:
+            if waiting and event.name != TROUBLE:
                 waiting = False
                 if recording.exists():
                     keep_ratings(ratings, recording, lambda text: self.warn(match, text))
@@ -245,7 +256,7 @@ class Start:
         self.server.publish(message)
         if message["type"] == "end":
             self.match.error = message.get("error", "")
-            self.match.state = "lost" if self.match.error else "ended"
+            self.match.state, self.match.why = "lost" if self.match.error else "ended", ""
             self.send_match()
 
     def leave(self) -> None:
@@ -260,7 +271,7 @@ class Start:
         elif self.match is not None:
             self.check_leaving(confirmed)
             self.leave()
-            self.server.reset(None)
+            self.server.reset(None, same_match=True)
         self.send_match()
 
     def command(self, client: ServerConnection, message: Any) -> None:
@@ -274,6 +285,9 @@ class Start:
                     raise ValueError(teams)
                 teams = [clean_name(t) for t in teams]
             self.open(client, Match(match_id, message.get("night_shift") is not False, teams, confirmed))
+        elif message.get("cmd") == "again":
+            if self.match is not None and self.match.state == "lost" and self.opening is None:
+                self.open(client, Match(self.match.match_id, self.match.night_shift, None, {"delay"}, again=True))
         elif message.get("cmd") == "stop":
             self.stop(confirmed)
 

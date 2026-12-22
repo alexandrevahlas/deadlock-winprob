@@ -40,6 +40,7 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
 """
 
 import json
+import math
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -65,8 +66,11 @@ PATRON_OBJECTIVE = 9  # ECitadelTeamObjective Titan, killed when a Patron's firs
 # A respawned hero is near full health; a dead one can show some health at the base before that
 # (233 of 1895 in a recorded match), and a respawn has been seen at 1665 of 2149.
 RESPAWN_HEALTH_SHARE = 0.5
+BASE_RADIUS = 2500  # around the Patron: where the pawns of dead heroes with some health stand
 REJUV_PICKUP, REJUV_REVIVE, REJUV_WINDOW_END = 4, 5, 6
 REJUV_WINDOW_S = 180
+DEATHS_MATTER_FROM_S = 600  # before it, not knowing since when a hero is dead changes no % by a point
+LONGEST_DEATH_S = 120  # over every death in the recordings (95 s): after this, the one of the snapshot is over
 RIFT_WARNING = "#Citadel_HUD_Koth_Warning"
 URN_PICKUP, URN_RETURN, RIFT_SECURED = 1, 2, 3  # team message kinds
 # A capture message this soon after the last one belongs to the same rift (its souls split between
@@ -106,10 +110,12 @@ class MidBoss:
     team_first_pickup_s: dict[int, int] = field(default_factory=dict)
     team_revives: Counter[int] = field(default_factory=Counter)
     team_ended_s: dict[int, int] = field(default_factory=dict)
+    end_not_known: set[int] = field(default_factory=set)
 
     def buff(self, team: int) -> dict[str, int] | None:
-        """One team's revives left and the end of its buff, None if it picked up no Rejuvenator."""
-        if team not in self.team_first_pickup_s:
+        """One team's revives left and the end of its buff, None if it picked up no Rejuvenator or if
+        seconds were missed since."""
+        if team not in self.team_first_pickup_s or team in self.end_not_known:
             return None
         end = self.team_first_pickup_s[team] + REJUV_WINDOW_S
         return {
@@ -182,6 +188,8 @@ class Tracker:
     dead: set[int] = field(default_factory=set)  # pawn indices
     healthy_tick: dict[int, int] = field(default_factory=dict)  # last tick a pawn was seen alive
     died_s: dict[int, int] = field(default_factory=dict)  # pawn index -> second of its current death
+    unsure_until_s: int = 0  # they are all back by then
+    unsure: set[int] = field(default_factory=set)  # pawns dead when the match came back: nobody saw since when
     winner: int | None = None
     clock_started: bool = False
 
@@ -226,6 +234,7 @@ class Tracker:
             self.clock_started = True
         if delta == "delete":
             self.entities.pop(index, None)
+            self.unsure.discard(index)
             if entity_type in BUILDINGS:
                 self.destroyed.add(index)
             return
@@ -252,7 +261,27 @@ class Tracker:
             if fields["health"] >= RESPAWN_HEALTH_SHARE * self.entities[index].get("max_health", 0):
                 self.healthy_tick[index] = tick
                 self.dead.discard(index)
+                self.unsure.discard(index)
                 self.died_s.pop(index, None)
+
+    def maybe_dead(self) -> set[int]:
+        """The pawns that a snapshot may show dead. Most have 0 health, but it can be 1, or some at the base."""
+        patrons = {e.get("team"): e.get("position") for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3"}
+        out = set()
+        for index, pawn in self.entities.items():
+            if self.entity_types[index] != "player_pawn":
+                continue
+            health, here, base = pawn.get("health", 0), pawn.get("position"), patrons.get(pawn.get("team"))
+            at_base = bool(here and base) and math.dist(here[:2], base[:2]) < BASE_RADIUS
+            low = health < RESPAWN_HEALTH_SHARE * pawn.get("max_health", 0)
+            if index in self.dead or health <= 1 or (low and at_base):
+                out.add(index)
+        return out
+
+    def forget_buffs(self) -> None:
+        """Seconds were missed, and a Rejuvenator from before them may have ended in them."""
+        for boss in self.mid_bosses:
+            boss.end_not_known.update(boss.team_first_pickup_s)
 
     def paused(self) -> bool:
         return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
@@ -486,6 +515,8 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
                 written = current
             if tick - last_tick > MAX_TICK_STEP:
                 yield Gap(from_s=current, to_s=second)
+                if second > current + 1:
+                    tracker.forget_buffs()
         clock_was_running = tracker.clock_started
         # Entities first, so a boss kill in the same tick can look up the killer's team.
         for name, payload in sorted(pending, key=_apply_order):
@@ -501,10 +532,21 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             continue
         if not clock_was_running and tracker.paused() and (began := tracker.pause_began()) is not None:
             second = began  # joined during a pause: game_time is already past it, and will jump back
-        if not clock_was_running and rejoined and current is not None:
+        came_back = not clock_was_running and rejoined and current is not None
+        if came_back:
             yield Gap(from_s=current, to_s=second)
             rejoined = False
+            if second > current + 1:
+                tracker.forget_buffs()
+        joined_late = not clock_was_running and current is None and second >= DEATHS_MATTER_FROM_S
+        if joined_late or (came_back and second > current + 1):
+            tracker.unsure, tracker.unsure_until_s = tracker.maybe_dead(), second + LONGEST_DEATH_S
+        if tracker.unsure and second >= tracker.unsure_until_s:
+            tracker.unsure = set()
         current = second if current is None else max(current, second)
+        if came_back and tracker.paused() and (written is None or current > written):
+            yield tracker.state(current)  # nothing more comes for this second until the pause is over
+            written = current
         last_tick = tick if last_tick is None else max(last_tick, tick)
     if current is not None and (written is None or current > written):
         yield tracker.state(current)
