@@ -45,7 +45,7 @@ def test_the_causes_add_up_to_the_same_change():
 
 
 def test_with_no_change_but_time_everything_is_the_time_term():
-    before, after = even_state(1200), with_change(even_state(1200), kill_diff=2)
+    after = with_change(even_state(1200), kill_diff=2)
     later = dict(after, t_s=1500)
 
     terms = split_logit(MODEL, after, later)
