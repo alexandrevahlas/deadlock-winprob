@@ -2,11 +2,11 @@
 
 Live win probability for Deadlock esports broadcasts, built for Deadlock Night Shift.
 
-A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When a fight, an objective or a Mid Boss moves that probability by 10 points or more, a small card appears on stream ("Sapphire 58% → 78%, Walker down") and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
+A calibrated model reads the game state every second from Valve's spectator feed and estimates the probability that each team wins. When an objective or a Mid Boss moves that probability by 10 points or more, or a fight changes the favourite, a small card appears on stream ("Walker Down", 56% to 44%, up from 32%) and the caster panel shows why, split into causes with their points. Before the first fight, Night Shift games can also start from each roster's tournament history instead of 50/50.
 
-<img src="docs/images/swing-cards.png" width="720" alt="The swing cards: Walker, Mid Boss, Rejuvenator, Rift, Team Fight, End of Lanes, Shrines and Guardians, each with both teams' win probability before and after">
+<img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Patron Down, Mid Boss Down, two Rejuvenator Buff Recaps, Unstable Rift and End of Lanes">
 
-The cards come from three recorded matches, shown under example team names; Leviathan and Cloud9 did not play them. The Deadlock icons belong to Valve and the team logos to their teams.
+The cards come from three recorded matches, shown under example team names; Leviathan and Buff Enjoyers did not play them. The Deadlock pictures belong to Valve and the team logos to their teams.
 
 The model is judged on calibration as well as accuracy: a team shown at 70% should win about 70% of the time. Training, live and replay all go through one feature function, and a parity check compares live states with the official match data second by second.
 
@@ -23,7 +23,7 @@ All numbers come from the reports in `docs/`, with 95% intervals from match-leve
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | all 35 causes the match data can confirm match it (18 cards on air, 17 held back); 1 to 4 cards per 10 minutes |
+| Swing cards (8 recorded matches) | all 33 causes the match data can confirm match it (10 cards on air, 23 held back); 0.5 to 2.5 cards on air per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 The ranking of the models holds on the fresh matches: the model with heroes beats the game state alone, which beats net worth alone (log loss 0.562, 0.573, 0.584).
