@@ -224,6 +224,12 @@ function renderFeed({state, silent_s, behind_s, on_stream}, error) {
     now.setAttribute("aria-label", "Win probability, " + tab);
 }
 
+function renderOverlays(open) {
+    const line = document.getElementById("overlays");
+    line.textContent = "The overlay is open in " + open + (open === 1 ? " place" : " places");
+    line.classList.toggle("none", open === 0);  // the cards go nowhere
+}
+
 function buffText(buff, now) {
     if (now >= buff.window_end_s) return "buff over";
     return "buff " + clock(buff.window_end_s - now) + " left, " + buff.revives_left + (buff.revives_left === 1 ? " revive left" : " revives left");
@@ -551,7 +557,7 @@ function connect() {
         }
         else if (message.type === "status") {
             cardStates = message.cards;
-            document.getElementById("overlays").textContent = "The overlay is open in " + message.overlays + (message.overlays === 1 ? " place" : " places");
+            renderOverlays(message.overlays);
             swings.forEach(renderState);
             renderFeed(message.feed, feedError);
         }

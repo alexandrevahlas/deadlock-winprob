@@ -161,7 +161,7 @@ SCENES = {
         ]),
     "other side ahead": scene(tick(600, 0.4), tick(NOW_S, 0.38)),
     **{f"names at {width}": {**scene(*GAME, team_names=["Leviathan", "The Buff Enjoyers Club"]), "size": [width, 900]} for width in WIDTHS},
-    **{f"overlay places at {width}": {**scene(*GAME, status()), "size": [width, 900]} for width in WIDTHS},
+    **{f"overlay places at {width}": {**scene(*GAME, status(overlays=0)), "size": [width, 900]} for width in WIDTHS},
     "overlay places": scene(*GAME, steps=[{"at": 1, "messages": [status(overlays=n)]} for n in (0, 1, 2)]),
     "watched from the start": scene(*FROM_THE_START, status()),
     "joined late": scene(*seconds(1006, 1400), status()),
@@ -518,6 +518,15 @@ def test_the_panel_says_in_how_many_places_the_overlay_is_open():
     assert none == "The overlay is open in 0 places"
     assert one == "The overlay is open in 1 place"
     assert two == "The overlay is open in 2 places"
+
+
+def test_the_panel_warns_in_red_when_no_overlay_is_open():
+    """The cards go nowhere then."""
+    none, one, two = played()["overlay places"]
+
+    assert none["overlaysBack"] == "rgb(163, 40, 27)" and none["overlays"]["color"] == "rgb(255, 255, 255)"
+    assert one["overlaysBack"] == two["overlaysBack"] == "rgba(0, 0, 0, 0)"
+    assert one["overlays"]["color"] == two["overlays"]["color"] != "rgb(255, 255, 255)"
 
 
 @pytest.mark.parametrize("name", ["watched from the start", "a hole before 1:00", "a hole of no time"])

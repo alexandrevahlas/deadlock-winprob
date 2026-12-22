@@ -217,6 +217,7 @@ body.panel {
 .panel .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
 .panel .controls .status { margin-left: auto; }
 .panel .controls .status + .status { margin-left: 0; }
+.panel #overlays.none { padding: 2px 12px; background: #a3281b; color: #fff; }
 .panel .switch { display: flex; align-items: center; }
 .panel .switch b { margin-right: 10px; font-weight: 400; }
 .panel .switch input { position: absolute; opacity: 0; }
