@@ -8,7 +8,7 @@ from test_dial_page import WALKER
 from test_panel_page import GAME, NOW_S, SPLIT, STATES, SWINGS, WARNING, rejuv, scene, status, swing, tick
 
 pytestmark = needs_browser
-RESET = {"type": "reset"}
+RESET, LATE = {"type": "reset"}, {"type": "late", "late": True}
 WAITING = status({"state": "waiting"})
 FIRST, QUEUED = swing("walker", 0.322, 0.562, WALKER), swing("shrine", 0.50, 0.35, {"shrines_1": 1})
 NEXT = swing("next", 0.787, 0.378, lead=True)
@@ -40,6 +40,9 @@ SCENES = {
     "next card": scene(FIRST, QUEUED, page="overlay.html", steps=[{"at": 2}, {"at": 3, "messages": [RESET, NEXT]}, {"at": 4}, {"at": 13}]),
     "line": scene(tick(NOW_S, 0.9), rejuv(NOW_S, SPLIT, [1, 2]), page="overlay.html", display="odds", overlay_rejuv=True, steps=[
         {"at": 1}, {"at": 2, "messages": [RESET]}, {"at": 3, "messages": [tick(10, 0.38)]},
+    ]),
+    "late line": scene(tick(NOW_S, 0.9), page="overlay.html", display="odds", steps=[
+        {"at": 1, "messages": [LATE]}, {"at": 2, "messages": [RESET]}, {"at": 3, "messages": [tick(10, 0.38)]},
     ]),
     "panel": scene(
         *GAME, *SWINGS, status(**STATES), rejuv(NOW_S, SPLIT, [1, 2]), URN, FIGHT, SYNC, NOTE, WARNING, tick(NOW_S, 0.562, pregame=True), steps=[
@@ -81,6 +84,12 @@ def test_the_odds_line_and_the_rejuv_countdown_wait_for_the_next_match():
     assert "90%" in before["page"] and before["rejuv"]
     assert "%" not in reset["page"] and reset["rejuv"] is None
     assert "38%" in started["page"] and started["rejuv"] is None
+
+
+def test_the_odds_line_of_the_next_match_shows_even_if_the_last_one_was_late():
+    late, reset, started = [seen["page"] for seen in played()["late line"]]
+
+    assert "%" not in late + reset and "38%" in started
 
 
 def test_the_panel_shows_nothing_of_the_match_before():

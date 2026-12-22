@@ -29,12 +29,12 @@ import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from deadlock_winprob import cli, start as start_module, viewer as viewer_module, watch as watch_module
+from deadlock_winprob import cli, feed_clock, start as start_module, viewer as viewer_module, watch as watch_module
 from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import GaveUp, read_recording
 from deadlock_winprob.model import save
 from deadlock_winprob.pregame import aired_ratings_file
-from deadlock_winprob.start import Start
+from deadlock_winprob.start import MatchScreen, Start
 from deadlock_winprob.viewer import Files
 from deadlock_winprob.watch import SPECTATES_PER_HOUR, WatchError, log_spectate
 from live_fixtures import building, buildings, end, rules, stream, ticks
@@ -381,6 +381,73 @@ def test_a_pause_of_the_old_match_is_no_pause_of_the_next_one(files):
     evening(files, api, play)
 
 
+@pytest.fixture
+def quick_to_be_late(monkeypatch):
+    """A feed is late after 1 s of silence, so that a test does not wait 10 s."""
+    for name, seconds in {"LATE_S": 1, "LIVE_S": 0.5, "USUAL_LAG_S": 0, "SILENT_S": 1}.items():
+        monkeypatch.setattr(feed_clock, name, seconds)
+
+
+@pytest.mark.parametrize("over", [False, True], ids=["left while late", "over after a stall"])
+def test_the_next_match_is_not_late_because_the_last_one_was(files, quick_to_be_late, over):
+    """Each match has its own best second, and the overlay forgets that it had to hide its line."""
+    first, second = long_match(), Feed()
+    api = Broadcasts({FIRST: first, SECOND: second})
+
+    async def play(desk):
+        start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
+        await desk.open(start, FIRST)
+        await overlay.until(lambda m: m == {"type": "late", "late": True})
+        if over:
+            first.send(*ticks(200.25, 201.0), end())
+            await overlay.until(lambda m: m["type"] == "end")
+        await desk.open(start, SECOND, confirmed=["live"])
+        began, cleared = await panel.switched(), await overlay.switched()
+        opened_now = await desk.page("overlay")
+        await opened_now.until(lambda m: m["type"] == "settings")
+        assert (await panel.until(status, after=began))["feed"] == {"state": "waiting"}
+        await asyncio.sleep(0.3)  # the server looks at what is late every 0.1 s
+        second.send(*stream(until=20.0)[:-1])
+        await overlay.until(tick_at(19), after=cleared)
+        await panel.until(lambda m: status(m) and m["feed"]["state"] == "live", after=began)
+        await asyncio.sleep(0.3)
+        assert {m["feed"]["state"] for m in panel.of("status", began)} == {"waiting", "live"}
+        assert not overlay.of("late", cleared) and not opened_now.of("late")
+
+    evening(files, api, play)
+
+
+def test_what_a_feed_says_counts_at_once_and_only_for_the_match_on_screen(files):
+    """At once: a second must be compared with its own tick, not with an earlier one."""
+    api = Broadcasts({FIRST: Feed(), SECOND: Feed()})
+
+    async def play(desk):
+        start = await desk.page("start")
+        await desk.open(start, FIRST)
+        first, clock = MatchScreen(desk.program, desk.program.match), desk.program.server.clock
+        first.heard(tick=640)
+        assert clock.tick_s == 10
+        await desk.open(start, SECOND, confirmed=["live"])
+        first.heard(paused=True, tick=6400)
+        assert (desk.program.server.clock.tick_s, desk.program.server.clock.paused) == (None, False)
+
+    evening(files, api, play)
+
+
+def test_the_next_match_can_be_late_too(files, quick_to_be_late):
+    api = Broadcasts({FIRST: long_match(), SECOND: short_match()})
+
+    async def play(desk):
+        start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
+        await desk.open(start, FIRST)
+        await overlay.until(lambda m: m["type"] == "late")
+        await desk.open(start, SECOND, confirmed=["live"])
+        await overlay.until(lambda m: m == {"type": "late", "late": True}, after=await overlay.switched())
+        await panel.until(lambda m: status(m) and m["feed"]["state"] == "late", after=await panel.switched())
+
+    evening(files, api, play)
+
+
 def test_a_panel_that_is_slow_to_load_a_match_gets_nothing_of_it_after_the_next_one_began(files):
     api = Broadcasts({FIRST: Feed(*stream(until=20.0)), SECOND: short_match()})
 
@@ -484,6 +551,25 @@ def test_a_match_that_is_over_is_still_live_for_a_stream_that_is_behind(files):
         await overlay.until(tick_at(19))
         await asyncio.sleep(0.3)  # what the old delay still held would come now
         assert not overlay.of("swing")  # the card of the first match went with it
+
+    evening(files, api, play)
+
+
+def test_the_question_counts_the_delay_from_when_the_last_seconds_should_have_come(files, quick_to_be_late):
+    first = long_match()
+    api = Broadcasts({FIRST: first, SECOND: short_match()})
+
+    async def play(desk):
+        start, panel = await desk.page("start"), await desk.page("panel")
+        await panel.send("delay", value=60)
+        await desk.open(start, FIRST)
+        await panel.until(tick_at(199))
+        await asyncio.sleep(4)  # the feed stops, then sends what it missed
+        first.send(*ticks(200.25, 201.0), end())
+        await panel.until(lambda m: m["type"] == "end")
+        await start.send("open", match_id=SECOND)
+        behind = int(re.search(r"(\d+) s", (await start.until(asked("delay")))["text"]).group(1))
+        assert 54 <= behind <= 58  # not 60: these seconds are 3 s late already
 
     evening(files, api, play)
 
