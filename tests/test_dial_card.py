@@ -130,9 +130,10 @@ def test_a_patron_always_names_the_card(taker, side, also):
     assert (made["team"], made["cause"], made["header"], made["icon"]) == (taker, "Patron", "Patron Down", f"{side} Down")
 
 
+@pytest.mark.parametrize("stolen", [False, True])
 @pytest.mark.parametrize(("taker", "side"), [(0, "Archmother"), (1, "Hidden King")])
-def test_a_patron_that_falls_with_a_mid_boss_names_its_card(taker, side):
-    boss = mid_boss([3, 0] if taker == 0 else [0, 3], killed_by=taker, claimed_by=taker, killed_s=START_S)
+def test_a_patron_that_falls_with_a_mid_boss_names_its_card(taker, side, stolen):
+    boss = mid_boss([3, 0] if taker == 0 else [0, 3], killed_by=1 - taker if stolen else taker, claimed_by=taker, killed_s=START_S)
     taken = {f"patrons_{taker}": 1, f"mid_boss_claims_{taker}": 1}
     made = card(0.55 if taker == 0 else 0.45, 0.85 if taker == 0 else 0.15, taken, trigger="Mid Boss", team=taker, mid_bosses=[boss])
 

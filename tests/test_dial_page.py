@@ -49,9 +49,9 @@ def recap(before: float, after: float, pickups: list[int], last: int, **more) ->
     return message(before, after, trigger="Rejuv push", team=last, mid_bosses=[mid_boss(pickups, claimed_by=last)], **more)
 
 
-def scene(*messages: dict, at: list[float] = AT, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, **changes) -> dict:
+def scene(*messages: dict, at: list[float] = AT, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, undecodable: bool = False, **changes) -> dict:
     scene = {"settings": settings(**changes), "messages": messages, "at": at, "missing": missing, "shot": shot}
-    return {**scene, "files": files or {}, "blank": blank, "undecoded": undecoded}
+    return {**scene, "files": files or {}, "blank": blank, "undecoded": undecoded, "undecodable": undecodable}
 
 
 SCENES = {
@@ -84,6 +84,7 @@ SCENES = {
     "long names, no logos": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG), team_logos=["", ""]),
     "pictures drawn as nothing": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT]), blank=True),
     "pictures not ready": scene(message(0.322, 0.562, WALKER), undecoded=True),
+    "decoding fails": scene(message(0.322, 0.562, WALKER), undecodable=True),
     "one-word names": scene(message(0.322, 0.562, WALKER, names=ONE_WORD), team_names=list(ONE_WORD)),
     "one-word names, no logos": scene(message(0.787, 0.378, lead=True, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]),
     "long name with the buff": scene(recap(0.572, 0.901, [0, 3], 1, names=LONG), team_names=list(LONG)),
@@ -359,6 +360,13 @@ def test_the_widest_name_is_not_cut_on_the_line_above_a_lead():
 def test_a_picture_shows_only_once_it_is_in_its_place():
     for seen in played()["pictures not ready"]:
         assert (seen["shown"], seen["picture"], seen["logo_images"]) == (True, None, [])
+
+
+def test_a_picture_whose_decoding_fails_is_shown_all_the_same():
+    seen = view("decoding fails")
+
+    assert seen["picture"] is not None and seen["picture"] == view("walker")["picture"]
+    assert len(seen["logo_images"]) == 2
 
 
 def test_a_logo_that_does_not_load_leaves_the_name_alone():

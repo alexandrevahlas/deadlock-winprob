@@ -1,5 +1,5 @@
 // Plays messages to the overlay page in a real Chrome at 1920x1080 and measures what it shows.
-// node browser.mjs <chrome> <frontend dir>, with [{settings, messages, at: [seconds], missing: [file], files: {name: svg}, blank, undecoded, shot}, ...] on stdin.
+// node browser.mjs <chrome> <frontend dir>, with [{settings, messages, at: [seconds], missing: [file], files: {name: svg}, blank, undecoded, undecodable, shot}, ...] on stdin.
 // The page's clock is ours: it moves in 60 fps steps, so a card is measured at an exact second.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -119,6 +119,7 @@ for (const scene of scenes) {
   if (scene.blank) await run("CanvasRenderingContext2D.prototype.drawImage = () => {}");
   await run("window.decoded = HTMLImageElement.prototype.decode, 0");
   if (scene.undecoded) await run("HTMLImageElement.prototype.decode = () => new Promise(() => {}), 0");
+  if (scene.undecodable) await run("HTMLImageElement.prototype.decode = () => Promise.reject(new Error('no decode')), 0");
   for (const m of [scene.settings, ...scene.messages]) await run(`overlaySocket.onmessage({ data: ${JSON.stringify(JSON.stringify(m))} })`);
   await run("document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.complete || new Promise((r) => ['load', 'error'].forEach((e) => i.addEventListener(e, r)))))).then(() => Promise.allSettled([...document.images].map((i) => decoded.call(i))))");
   const views = [];
