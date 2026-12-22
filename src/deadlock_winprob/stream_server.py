@@ -92,6 +92,7 @@ class StreamServer:
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
+        self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
 
     def names(self) -> tuple[str, str]:
         return (self.settings.team_names[0], self.settings.team_names[1])
@@ -231,6 +232,10 @@ class StreamServer:
     async def release_loop(self) -> None:
         while True:
             for message in self.delay.release(time.monotonic()):
+                if message["type"] in ("tick", "rejuv"):
+                    self.on_stream[message["type"]] = message
+                elif message["type"] == "end":
+                    self.on_stream = {}
                 broadcast(self.overlays, encode(message))
             await asyncio.sleep(RELEASE_EVERY_S)
 
@@ -254,6 +259,8 @@ class StreamServer:
         elif path == "/overlay":
             self.overlays.add(connection)
             await connection.send(encode(self.settings.public()))
+            for message in self.on_stream.values():  # broadcast does not wait, so no newer message gets in between
+                broadcast([connection], encode(message))
             try:
                 await connection.wait_closed()
             finally:
