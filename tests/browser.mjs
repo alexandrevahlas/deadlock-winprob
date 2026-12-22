@@ -95,8 +95,20 @@ function measure() {
   };
 }
 
-const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${mkdtempSync(join(tmpdir(), "dial-"))}`, "--hide-scrollbars", "--no-first-run", "--no-sandbox"], { stdio: ["ignore", "ignore", "pipe"] });
-const quit = (code) => { chrome.kill(); files.close(); process.exit(code); };
+const profile = mkdtempSync(join(tmpdir(), "dial-"));
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--hide-scrollbars", "--no-first-run", "--no-sandbox"], { stdio: ["ignore", "ignore", "pipe"] });
+// However this ends, the browser and its folder go too. Its last processes can write the folder again for a moment.
+process.on("exit", () => {
+  chrome.kill("SIGKILL");
+  for (let gone = 0, tries = 0; gone < 3 && tries < 100; tries++) {
+    gone = existsSync(profile) ? 0 : gone + 1;
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* written to just now */ }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+});
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+setTimeout(() => { console.error("the page took more than 280 s"); process.exit(1); }, 280_000).unref(); // the tests kill this at 300 s, and nothing runs then
+const quit = (code) => { files.close(); process.exit(code); };
 const address = await new Promise((found, failed) => {
   let log = "";
   chrome.stderr.on("data", (text) => { log += text; const at = log.match(/ws:\/\/([^/]+)\//); if (at) found(at[1]); });
