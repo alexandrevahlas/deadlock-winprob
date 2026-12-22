@@ -40,6 +40,7 @@ const context = vm.createContext({
     location: {host: "localhost:8765"},
     WebSocket: class { constructor() { socket = this; } },
     setTimeout: () => 1,
+    clearTimeout: () => {},
 });
 vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
 vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);

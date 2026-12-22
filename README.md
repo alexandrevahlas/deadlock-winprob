@@ -105,7 +105,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 `watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages:
 
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Set the source to 1920x1080: cards are placed for that size. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
-- `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
+- `panel.html`, the private caster panel: live probability and curve, swings with their causes and what happened to each card (goes out in, on air, aired, held or not shown), a warning when the feed is late, each team's Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
 Team names, logos, card pictures, delay and display mode are in `config/stream.toml`. Logos and pictures are in `frontend/assets/`; without them a card shows the team's name alone, and the time in place of the picture. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
@@ -196,7 +196,7 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 | `model.py`, `train_model.py`, `metrics.py`, `fresh_test.py` | time-varying logistic, LightGBM baseline, calibration, bootstrap metrics, model report |
 | `live_events.py`, `live_state.py`, `live_runner.py`, `live_parity.py` | live feed client, game state from events, recording and replay, parity check |
 | `swings.py`, `attribution.py`, `cards.py` | swing detection, exact cause split, card text |
-| `delivery.py`, `stream_server.py`, `frontend/` | messages, stream delay and manual gate, overlay and caster panel |
+| `delivery.py`, `stream_server.py`, `card_log.py`, `frontend/` | messages, stream delay and manual gate, what happened to each card, overlay and caster panel |
 | `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
 | `pregame.py`, `pregame_report.py`, `night_shift_report.py` | player ratings, the pre-game edge and the Night Shift correction |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |

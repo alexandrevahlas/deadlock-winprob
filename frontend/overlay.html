@@ -199,7 +199,12 @@ function connect() {
     };
     socket.onclose = () => {
         // The last % would stay on air as if it were live. The next second brings the odds line back.
+        // The cards go too: the panel counts this page as a new one when it connects again.
         lastTick = lastRejuv = null;
+        queue.length = 0;
+        clearTimeout(hideTimer);
+        hideTimer = null;
+        card.classList.remove("shown");
         render();
         setTimeout(connect, 1000);
     };

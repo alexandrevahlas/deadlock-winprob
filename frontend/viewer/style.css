@@ -55,9 +55,9 @@ form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 }
 .now .frame { pointer-events: none; }
 .tab {
-  position: absolute; top: -13px; left: 50%; padding: 0 28px; transform: translateX(-50%);
+  position: absolute; bottom: calc(100% - 21px); left: 50%; width: max-content; max-width: calc(100% - 24px); padding: 7px 28px; transform: translateX(-50%); text-align: center; text-wrap: balance;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
-  background: var(--foil); color: #14110a; font: 700 16px/34px var(--text); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap;
+  background: var(--foil); color: #14110a; font: 700 16px/20px var(--text); letter-spacing: .05em; text-transform: uppercase;
 }
 .side { display: flex; align-items: center; gap: 22px; }
 .side.t1 { flex-direction: row-reverse; text-align: right; }
@@ -164,6 +164,7 @@ th { color: var(--ink-2); font-size: 13px; }
   main { padding: 0 16px 40px; }
   .check, #spectates, #stop { margin-left: 0; }
   .now { gap: 18px 16px; padding: 34px 18px 34px; }
+  .tab { font-size: 14px; }
   .side, .side.t1 { flex-direction: column; align-items: flex-start; gap: 8px; }
   .side.t1 { align-items: flex-end; }
   .side strong { font-size: 72px; }

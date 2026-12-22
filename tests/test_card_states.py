@@ -45,6 +45,10 @@ class Desk:
     def close_overlay(self) -> None:
         self.server.overlays.clear()
 
+    def reload_overlay(self) -> None:
+        self.close_overlay()
+        self.server.overlays.add("the page, loaded again")
+
     def run_to(self, seconds: float, data: bool = True, game: bool = True) -> "Desk":
         """Play up to this moment, as the server's own loop does: data comes in, and the game moves on."""
         while round(self.now, 1) < seconds:
@@ -167,6 +171,41 @@ def test_an_overlay_that_opens_again_shows_the_next_card_at_once(desk):
     at.swing("patron")
 
     assert at.run_to(7.1).card("patron") == {"state": "on air"}  # the page starts with no card in its queue
+
+
+def test_an_overlay_page_loaded_again_has_none_of_its_cards(desk):
+    # A reload takes less than the 0.1 s between two looks at the pages.
+    at = desk(delay_s=0)
+    at.run_to(5).swing("walker")
+    at.swing("shrine")
+    at.run_to(6).reload_overlay()
+    at.swing("patron")
+    at.run_to(6.1)
+
+    assert at.card("walker") == {"state": "aired", "game_s": GAME_S + 5}
+    assert at.card("shrine") == {"state": "not shown", "why": "no overlay"}
+    assert at.card("patron") == {"state": "on air"}
+
+
+def test_a_card_stays_on_air_while_one_of_the_pages_that_got_it_is_open(desk):
+    at = desk(delay_s=0)
+    at.server.overlays.add("a second page")
+    at.run_to(5).swing("walker")
+    at.run_to(6).server.overlays.remove("the overlay page")
+
+    assert at.run_to(7).card("walker") == {"state": "on air"}
+
+
+def test_a_card_lost_to_the_odds_line_takes_no_time_from_the_next_one(desk):
+    at = desk(delay_s=0)
+    at.run_to(5).swing("walker")
+    at.swing("shrine")
+    at.run_to(6).click("display", "odds")
+    at.run_to(7).click("display", "cards")
+    at.run_to(14).swing("patron")
+
+    assert at.run_to(14.1).card("patron") == {"state": "on air"}
+    assert at.run_to(22.1).card("patron")["state"] == "aired"
 
 
 def test_the_panel_is_told_only_what_changed(desk):

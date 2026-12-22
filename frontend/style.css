@@ -249,7 +249,8 @@ body.panel {
     text-transform: uppercase;
     white-space: nowrap;
 }
-.panel .side { display: flex; align-items: center; gap: 22px; min-width: 0; }
+/* From the top: a team name on two lines must not move its % away from the other one. */
+.panel .side { display: flex; align-self: start; align-items: flex-start; gap: 22px; min-width: 0; margin-top: 50px; }
 .panel .side.t1 { flex-direction: row-reverse; text-align: right; }
 .panel .side div { min-width: 0; }
 .panel .side strong { display: block; min-height: 100px; font: 700 116px/100px var(--display); font-variant-numeric: tabular-nums; }
@@ -265,7 +266,7 @@ body.panel {
 #warnings p { margin: 0; padding: 8px 24px; background: #a3281b; color: #fff; font: 600 16px/1.4 var(--text); text-align: center; }
 
 .panel .logo { flex: none; width: 32px; height: 32px; }
-.panel .side .logo { width: 104px; height: 104px; }
+.panel .side .logo { width: 104px; height: 104px; margin-top: 16px; }
 .panel .side .logo:empty { display: none; }
 .panel .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
@@ -318,6 +319,7 @@ body.panel {
     body.panel { height: auto; }
     .panel .now { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 34px 26px 20px; }
     .panel .middle { grid-row: 1; grid-column: 1 / -1; }
+    .panel .side { margin-top: 0; }
     .panel .side strong { min-height: 76px; font-size: 88px; line-height: 76px; }
     .panel .side .logo { width: 72px; height: 72px; }
     .panel .columns { grid-template-columns: minmax(0, 1fr); }

@@ -24,6 +24,7 @@ def call(*calls: tuple) -> list:
 @needs_node
 def test_both_sides_add_up_to_100_and_never_reach_it():
     assert call(("percents", 0.724), ("percents", 0.5), ("percents", 0.999), ("percents", 0)) == [[72, 28], [50, 50], [99, 1], [1, 99]]
+    assert call(("percents", 0.125), ("percents", 0.375)) == [[12, 88], [38, 62]]  # as the dial and the server do
 
 
 @needs_node

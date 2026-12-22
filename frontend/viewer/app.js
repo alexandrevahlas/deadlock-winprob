@@ -261,7 +261,10 @@ function drawNotes(ticks) {
   const { header, ratings, rejuv } = match;
   const notes = [];
   const now = ticks[ticks.length - 1]?.t;
-  if (rejuv?.window_end_s > now) notes.push(`Rejuvenators picked up: ${teamName(0)} ${rejuv.pickups[0]}, ${teamName(1)} ${rejuv.pickups[1]}. The buff lasts until ${clock(rejuv.window_end_s)}.`);
+  // A match saved by an older version has one buff, of the team that claimed it.
+  const buffs = rejuv ? rejuv.buffs ?? [0, 1].map((team) => (team === rejuv.claimed_by ? rejuv : null)) : [];
+  const running = buffs.flatMap((buff, team) => (buff?.window_end_s > now ? `until ${clock(buff.window_end_s)} for ${teamName(team)}` : []));
+  if (running.length) notes.push(`Rejuvenators picked up: ${teamName(0)} ${rejuv.pickups[0]}, ${teamName(1)} ${rejuv.pickups[1]}. The buff lasts ${running.join(" and ")}.`);
   if (lessCalibrated({ mode: header.mode, nightShift: ratings })) notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
   if (match.unsaved) notes.push("This match is no longer saved: its file could not be written.");
   if (header.ratings_note) notes.push(header.ratings_note);

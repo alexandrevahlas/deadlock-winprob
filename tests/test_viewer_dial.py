@@ -43,6 +43,8 @@ SWINGS = [
 ]
 OLD_CARD = {**SWINGS[1], "id": "old", "card": {**SWINGS[1]["card"], "icon": "Shrine Down"}}
 OLD_REJUV = {"type": "rejuv", "t_s": NOW_S - 10, "killed_s": NOW_S - 12, "killed_by": 1, "pickups": [0, 3], "claimed_by": 1, "revives_used": 0, "window_end_s": NOW_S + 170}
+SPLIT = [{"revives_left": 0, "window_end_s": NOW_S - 20}, {"revives_left": 1, "window_end_s": NOW_S + 130}]
+BOTH = [{"revives_left": 1, "window_end_s": NOW_S + 60}, {"revives_left": 2, "window_end_s": NOW_S + 70}]
 SCENES = {
     "live": scene(session(*GAME, *SWINGS)),
     "sides": scene(session(*GAME, *SWINGS, teams=("", ""))),
@@ -50,6 +52,10 @@ SCENES = {
     "won": scene(session(*GAME, {"type": "end", "winner": 1})),
     "old": scene(session(*GAME, OLD_REJUV, OLD_CARD)),
     "phone": scene(session(*GAME, *SWINGS), size=(390, 844)),
+    "split": scene(session(*GAME, {**OLD_REJUV, "pickups": [1, 2], "buffs": SPLIT})),
+    "both": scene(session(*GAME, {**OLD_REJUV, "pickups": [1, 2], "buffs": BOTH})),
+    "home comes last": scene(session(*GAME, *SWINGS), steps=[{"at": 1}, {"at": 2, "messages": [HOME]}], settings={"type": "delay", "delay_s": 0}),
+    "long name": scene(session(*GAME, {"type": "end", "winner": 1}, teams=("Leviathan", "WWWWWWWWWWWW WWWWWWWWWWW")), size=(390, 844)),
     "missing": scene(session(*GAME, *SWINGS), missing=[ICONS["Walker Down"]]),
 }
 
@@ -118,12 +124,33 @@ def test_a_match_saved_by_an_older_version_still_opens():
     assert "Rejuvenators picked up: Leviathan 0, Buff Enjoyers 3" in seen["notes"]["text"]
 
 
+def test_the_notes_follow_the_buff_of_each_team():
+    assert "Leviathan 1, Buff Enjoyers 2. The buff lasts until 37:35 for Buff Enjoyers." in view("split")["notes"]["text"]
+    assert "The buff lasts until 36:25 for Leviathan and until 36:35 for Buff Enjoyers." in view("both")["notes"]["text"]
+    assert "The buff lasts until 38:15 for Buff Enjoyers." in view("old")["notes"]["text"]
+
+
+def test_a_match_opened_before_the_list_of_pictures_gets_them_when_it_comes():
+    before, after = played()["home comes last"]
+    assert before["swings"][2]["dial"]["picture"] is None
+    assert after["swings"][2]["dial"]["picture"] == ICONS["Walker Down"]
+
+
+@pytest.mark.parametrize("name", ["live", "won", "phone", "long name"])
+def test_the_dial_its_title_and_its_clock_are_in_the_middle_and_the_title_is_said_once(name):
+    seen = view(name)
+    boxes = [seen["tab"]["box"], seen["dial"]["box"], seen["clock"]["box"]]
+    assert [(b["left"] + b["right"]) / 2 for b in boxes] == pytest.approx([seen["width"][1] / 2] * 3, abs=1)
+    assert seen["tab"]["box"]["left"] >= 0 and seen["tab"]["box"]["bottom"] <= seen["dial"]["box"]["top"]
+    assert seen["page"].lower().count(seen["tab"]["text"].lower()) == 1
+
+
 def test_a_picture_that_does_not_load_leaves_the_dial_and_the_text():
     walker = view("missing")["swings"][2]
     assert walker["dial"]["picture"] is None and walker["odds"] == "Leviathan 32% to 56%"
 
 
-@pytest.mark.parametrize("name", ["live", "phone"])
+@pytest.mark.parametrize("name", ["live", "phone", "long name"])
 def test_the_page_fits_its_width_with_no_tiny_text(name):
     page, window = view(name)["width"]
     assert page <= window

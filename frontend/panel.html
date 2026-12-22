@@ -31,9 +31,9 @@
     <div class="side t0"><span class="logo" data-team="0"></span><div><strong id="p0"></strong><b id="team0"></b></div></div>
     <div class="middle">
         <div id="dial"></div>
-        <div id="feed" role="status">Waiting for the game</div>
-        <div id="rejuv" class="status">no Mid Boss yet</div>
-        <div id="urn" class="status">no urn picked up yet</div>
+        <div id="feed" role="status"></div>
+        <div id="rejuv" class="status"></div>
+        <div id="urn" class="status"></div>
     </div>
     <div class="side t1"><span class="logo" data-team="1"></span><div><strong id="p1"></strong><b id="team1"></b></div></div>
 </section>
@@ -206,7 +206,7 @@ function renderFeed({state, silent_s}, error) {
         ended: error || "Game over",
     }[state] ?? "";
     feed.className = state === "ended" && error ? "late" : state;
-    document.getElementById("now").classList.toggle("old", state === "late");
+    document.getElementById("now").classList.toggle("old", state === "late" || (state === "ended" && !!error));
 }
 
 function buffText(buff, now) {
@@ -236,7 +236,7 @@ function renderUrn(urn) {
 
 // Swings
 
-const AIRED = {"no overlay": "no overlay page was open", "odds line": "the overlay had the odds line"};
+const NOT_SHOWN = {"no overlay": "no overlay page was open", "odds line": "the overlay had the odds line"};
 const HELD = {
     laning: "before the end of lanes", cooldown: "too soon after another card",
     "in Rejuv push": "covered by the Rejuvenator recap", "in Rift": "covered by the rift card",
@@ -255,7 +255,7 @@ function stateText(swing, card) {
         queued: "Goes out in " + card.in_s + " s",
         "on air": "On air",
         aired: "Aired at " + clock(card.game_s),
-        "not shown": "Not shown: " + AIRED[card.why],
+        "not shown": "Not shown: " + NOT_SHOWN[card.why],
         dropped: "Dropped",
     }[card.state];
 }
@@ -469,6 +469,19 @@ document.getElementById("save-names").onclick = () =>
 
 let feedError = "";
 
+function clearGame() {
+    ticks = []; swings = []; events = []; cardStates = {}; lastRejuv = null;
+    for (const id of ["p0", "p1", "warnings"]) document.getElementById(id).replaceChildren();
+    turn(live, 0.5, 0.5);
+    live.querySelector("time").textContent = " ";
+    renderFeed({state: "waiting"}, "");
+    document.getElementById("rejuv").textContent = "no Mid Boss yet";
+    document.getElementById("urn").textContent = "no urn picked up yet";
+    renderSwings();
+    renderTimeline();
+    drawCurve();
+}
+
 function offline(yes) {
     document.getElementById("offline").hidden = !yes;
     document.body.classList.toggle("offline", yes);
@@ -478,10 +491,7 @@ function connect() {
     socket = new WebSocket("ws://" + location.host + "/panel");
     socket.onopen = () => {
         offline(false);
-        ticks = []; swings = []; events = []; cardStates = {}; feedError = "";  // the server sends the game again
-        document.getElementById("warnings").replaceChildren();
-        renderSwings();
-        renderTimeline();
+        clearGame();  // the server sends the whole game again, or knows only the next one
     };
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
@@ -512,6 +522,7 @@ function connect() {
     };
 }
 
+clearGame();
 connect();
 </script>
 </body>

@@ -301,6 +301,7 @@ class StreamServer:
     def release(self) -> None:
         """Send the overlays what the delay lets out, and keep what happens to its cards."""
         now = time.monotonic()
+        self.follow_cards(now)  # a page that closed is free before the next card goes out
         for message in self.delay.release(now):
             broadcast(self.overlays, encode(message))
             if message["type"] in ("tick", "rejuv"):
@@ -308,10 +309,12 @@ class StreamServer:
             elif message["type"] == "end":
                 self.on_stream = {}
             elif message["type"] == "swing":
-                self.card_log.released(message["id"], now)
-        hidden = "no overlay" if not self.overlays else "odds line" if self.settings.display == "odds" else None
-        self.card_log.update(now, hidden, self.last_tick["t_s"] if self.last_tick else None)
+                self.card_log.released(message["id"], now, self.overlays)
+        self.follow_cards(now)
         self.send_status()
+
+    def follow_cards(self, now: float) -> None:
+        self.card_log.update(now, self.overlays, self.settings.display == "odds", self.last_tick["t_s"] if self.last_tick else None)
 
     async def release_loop(self) -> None:
         while True:

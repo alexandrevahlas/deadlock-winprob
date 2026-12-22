@@ -70,6 +70,8 @@ BACK = "overlaySocket.onopen()"
 SPLIT = [{"revives_left": 0, "window_end_s": NOW_S - 20}, {"revives_left": 1, "window_end_s": NOW_S + 130}]
 BOTH = [{"revives_left": 1, "window_end_s": NOW_S + 60}, {"revives_left": 2, "window_end_s": NOW_S + 70}]
 
+WIDTHS = (640, 1000, 1101, 1280, 1920)
+
 SCENES = {
     "live": scene(*GAME, shot=True),
     "certain": scene(tick(NOW_S, 0.999), shot=True),
@@ -120,6 +122,18 @@ SCENES = {
         {"at": 3}, {"at": 4, "messages": [settings(display="odds")]}, {"at": 5, "messages": [settings()]}, {"at": 9}, {"at": 12},
         {"at": 13, "messages": [swing("rift", 0.322, 0.562, WALKER)]},
     ]),
+    "connection lost": scene(
+        swing("walker", 0.322, 0.562, WALKER), swing("shrine", 0.50, 0.35, {"shrines_1": 1}), page="overlay.html", steps=[
+            {"at": 2}, {"at": 3, "run": LOST}, {"at": 4.5, "messages": [settings()]}, {"at": 5, "messages": [swing("lead", 0.787, 0.378, lead=True)]}, {"at": 14},
+        ]),
+    "next match": scene(
+        *GAME, *SWINGS, status(**STATES), rejuv(NOW_S, SPLIT, [1, 2]), {"type": "urn", "team": 0, "t_s": NOW_S, "returned_s": None, "souls": None},
+        WARNING, {"type": "end", "error": "live feed lost"}, status({"state": "ended"}), steps=[
+            {"at": 1}, {"at": 2, "run": LOST}, {"at": 3, "run": BACK + "; canvasFonts = {}", "messages": [settings(), status({"state": "waiting"})]},
+            {"at": 4, "messages": [tick(10, 0.38), status()]}, {"at": 5, "messages": [{"type": "end", "winner": 1}, status({"state": "ended"})]},
+        ]),
+    "other side ahead": scene(tick(600, 0.4), tick(NOW_S, 0.38)),
+    **{f"names at {width}": {**scene(*GAME, team_names=["Leviathan", "The Buff Enjoyers Club"]), "size": [width, 900]} for width in WIDTHS},
     "strip, one team": scene(tick(NOW_S, 0.5), rejuv(NOW_S, [None, BOTH[1]], [0, 3]), page="overlay.html", overlay_rejuv=True),
     "strip, both": scene(tick(NOW_S, 0.5), rejuv(NOW_S, BOTH, [1, 2]), page="overlay.html", overlay_rejuv=True),
     "strip, split": scene(tick(NOW_S, 0.5), rejuv(NOW_S, SPLIT, [1, 2], claimed_by=0), page="overlay.html", overlay_rejuv=True),
@@ -172,6 +186,33 @@ def test_the_band_is_true_to_scale_with_a_white_marker_where_the_colours_meet(na
     assert at(180 * share - 6) == AMBER and at(5) == AMBER
     if share < 0.99:
         assert at(180 * share + 6) == SAPPHIRE and at(175) == SAPPHIRE
+
+
+@pytest.mark.parametrize("name", PANELS)
+def test_the_dial_its_title_and_its_clock_are_in_the_middle_and_the_teams_mirror_each_other(name):
+    for seen in played()[name]:
+        middle = seen["width"][1] / 2
+        boxes = [seen["tab"]["box"], seen["dial"]["box"], *([seen["clock"]["box"]] if seen["clock"] else [])]
+        assert [(b["left"] + b["right"]) / 2 for b in boxes] == pytest.approx([middle] * len(boxes), abs=1)
+        if len(seen["logos"]) == 2:
+            assert seen["logos"][0]["left"] == pytest.approx(seen["width"][1] - seen["logos"][1]["right"], abs=1)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_both_percents_are_at_the_same_height_when_one_name_takes_two_lines(width):
+    seen = view(f"names at {width}")
+
+    assert seen["pct"][0]["box"]["top"] == seen["pct"][1]["box"]["top"]
+    assert seen["logos"][0]["top"] == seen["logos"][1]["top"]
+
+
+def test_the_dial_stands_on_a_gold_line():
+    seen = view("live")
+    box = seen["dial"]["box"]
+    image = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"])))
+    r, g, b = image[int(box["bottom"]) - 1, int(box["left"]) + 40][:3]
+
+    assert r > 0.6 and r > g > b + 0.2
 
 
 @pytest.mark.parametrize("name", PANELS)
@@ -260,6 +301,15 @@ def test_a_card_behind_another_never_airs_once_the_overlay_had_the_odds_line():
     assert "WALKER DOWN" in first["text"].upper()
     assert [odds, back, later, last] == [None] * 4
     assert "WALKER DOWN" in new["text"].upper()
+
+
+def test_an_overlay_that_lost_the_server_starts_again_with_no_card():
+    # The server counts it as a new page: "walker" has aired and "shrine" is not shown.
+    first, lost, back, new, later = [seen["card"] for seen in played()["connection lost"]]
+
+    assert "WALKER DOWN" in first["text"].upper()
+    assert (lost, back, later) == (None, None, None)
+    assert "BUFF ENJOYERS TAKES THE LEAD" in new["text"].upper()
 
 
 # The text and the small dial of a swing
@@ -357,9 +407,24 @@ def test_a_note_that_is_not_saved_says_so_and_keeps_its_text():
     assert saved["note_saved"]["text"] == "saved: text at 35:25" and saved["note"] == ""
 
 
+def test_a_program_started_again_for_the_next_match_leaves_nothing_of_the_last_one():
+    before, _, waiting, started, over = played()["next match"]
+
+    assert before["pct"][0]["text"] == "56%" and "carrying since" in before["page"]
+    assert [p["text"] if p else "" for p in waiting["pct"]] == ["", ""] and waiting["clock"]["text"] == ""
+    assert "56%" in before["fonts"] and "56%" not in waiting["fonts"]  # the end of the curve
+    assert before["warnings"]["text"] and not waiting["warnings"]["text"]
+    assert waiting["swings"] == [] and waiting["feed"]["text"] == "Waiting for the game"
+    for seen in (waiting, started):
+        assert seen["rejuv"]["text"] == "no Mid Boss yet" and "no urn picked up yet" in seen["page"]
+    assert started["pct"][0]["text"] == "38%" and started["clock"]["text"] == "0:10"
+    assert over["feed"]["text"] == "Game over"
+
+
 def test_the_end_of_the_game_and_a_lost_feed_are_said():
     assert "game over" in view("ended")["page"].lower()
     assert view("ended with an error")["feed"]["text"] == "live feed lost: gave up after 5 attempts"
+    assert view("ended with an error")["pct"][0]["opacity"] <= 0.5 and view("ended")["pct"][0]["opacity"] == 1
 
 
 # Teams, chart, Rejuvenators
@@ -377,6 +442,12 @@ def test_the_chart_writes_its_labels_in_the_fonts_of_the_page():
 
     assert {"Even", "75%", "15:00", "56%"} <= set(fonts)
     assert all(re.search("Poppins|Barlow Condensed", font) for font in fonts.values())
+
+
+def test_the_chart_says_the_percent_of_the_team_ahead():
+    labels = set(view("other side ahead")["fonts"])
+
+    assert "62%" in labels and "38%" not in labels
 
 
 def test_the_buff_box_follows_each_team_with_a_rejuvenator():
