@@ -13,15 +13,17 @@ import time
 import urllib.error
 import webbrowser
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import suppress
 from http.client import HTTPException
 from pathlib import Path
+from typing import BinaryIO
 
 from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, aired_ratings_file, live_night_shift_ratings, save_ratings
-from deadlock_winprob.stream_server import serve_match
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, Ratings, aired_ratings_file, live_night_shift_ratings, save_ratings
+from deadlock_winprob.stream_server import WARNING, append_line, reason, serve_match
 from deadlock_winprob.swings import load_config
 
 CONTAINER = "live-events-patched"
@@ -106,32 +108,87 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
 
 
 def log_spectate(match_id: int, now: float, log: Path) -> None:
-    log.parent.mkdir(parents=True, exist_ok=True)
-    cut = log.exists() and not log.read_bytes().endswith(b"\n")  # a crash left half a line
-    with log.open("a") as f:
-        f.write(("\n" if cut else "") + json.dumps({"match_id": match_id, "time": now}) + "\n")
+    """Count a spectate. It is already used, so a log that cannot be written must not stop the match."""
+    try:
+        append_line(log, json.dumps({"match_id": match_id, "time": now}))
+    except OSError as error:
+        print(f"warning: this match is not counted among the {SPECTATES_PER_HOUR} of the hour, {log} cannot be written: {reason(error)}.")
+
+
+class Recording:
+    """A gzipped recording, flushed per event. The file is created at the first event, so a match that
+    never streams leaves none. The first write that fails ends it for good: what was written until then
+    can be read, and a second try would leave a hole that hides everything after it."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.file: BinaryIO | None = None
+        self.gzip: gzip.GzipFile | None = None
+        self.events = 0
+        self.problem = ""  # why it stopped before the end
+
+    def write(self, event: RawEvent) -> None:
+        if self.problem:
+            return
+        try:
+            if self.gzip is None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.file = self.path.open("wb")
+                self.gzip = gzip.GzipFile(fileobj=self.file, mode="wb")
+            self.gzip.write(recording_line(event).encode())
+            self.gzip.flush()
+            self.events += 1
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    def fail(self, error: Exception) -> None:
+        self.problem = f"The recording stopped: {reason(error)}. The match goes on."
+        print(f"warning: {self.problem} File: {self.path}")
+        if self.file is not None:
+            with suppress(OSError):
+                self.file.close()  # not the gzip file, which would write again
+            if not self.events:
+                with suppress(OSError):
+                    self.path.unlink()
+
+    def close(self) -> None:
+        if self.gzip is None or self.problem:
+            return
+        try:
+            self.gzip.close()
+            self.file.close()
+        except OSError as error:
+            self.fail(error)
 
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
-    """Pass events on while writing each to a gzipped recording, flushed per event. Ends at the
-    feed's end or at the first event after stop is set, and always closes the file. The file is
-    created at the first event, so a match that never streams leaves none."""
-    f = None
+    """Pass events on while recording them. Ends at the feed's end or at the first event after stop is
+    set, and always closes the file. A recording that fails gives one warning event, and the match goes on."""
+    recording, warned = Recording(path), False
     try:
         for event in events:
-            if f is None:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                f = gzip.open(path, "wt", encoding="utf-8")
-            f.write(recording_line(event))
-            f.flush()
+            recording.write(event)
+            if recording.problem and not warned:
+                warned = True
+                yield RawEvent(WARNING, recording.problem, event.received)
             yield event
             if stop.is_set():
                 return
     finally:
-        if f is not None:
-            f.close()
+        recording.close()
         if closed is not None:
             closed.set()
+
+
+def keep_ratings(ratings: Ratings, recording: Path) -> None:
+    """Save the ratings a match is shown with, for the session report and replays."""
+    path = aired_ratings_file(recording)
+    try:
+        save_ratings(ratings, path)
+    except OSError as error:
+        print(f"warning: the player ratings of this match are not saved: {reason(error)}. File: {path}")
+        with suppress(OSError):
+            path.unlink(missing_ok=True)  # half a file would stop the session report
 
 
 def watch(
@@ -156,7 +213,7 @@ def watch(
         recording = RECORDINGS / f"{match_id}-{int(time.time())}.jsonl.gz"
     notes = RECORDINGS / f"{match_id}.notes.jsonl"
     if ratings is not None:
-        save_ratings(ratings, aired_ratings_file(recording))  # for the session report and replays
+        keep_ratings(ratings, recording)
     stop, closed = threading.Event(), threading.Event()
     events = recorded(live_events(broadcast_events_url(broadcast, server)), recording, stop, closed)
     print(f"recording to {recording}, notes to {notes}; Ctrl-C stops")
@@ -170,6 +227,7 @@ def watch(
         stop.set()
         closed.wait(STOP_WAIT_S)
         if not recording.exists():
-            aired_ratings_file(recording).unlink(missing_ok=True)
-    print(f"stopped; recording kept at {recording}")
+            with suppress(OSError):
+                aired_ratings_file(recording).unlink(missing_ok=True)
+    print(f"stopped; recording kept at {recording}" if recording.exists() else "stopped; nothing was recorded")
     return recording
