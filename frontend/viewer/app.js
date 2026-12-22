@@ -1,4 +1,4 @@
-import { Chart, delayedText, eventAction, lessCalibrated, minuteAgo, nightShiftNote } from "/chart.js";
+import { Chart, delayedText, eventAction, matchText, minuteAgo, nightShiftNote } from "/chart.js";
 /* global changeText, clock, isStill, listTitle, liveDial, percents, showNow, swingDial -- from dial.js */
 
 const SIDES = ["Amber", "Sapphire"];
@@ -77,6 +77,7 @@ function apply(m) {
     match.ratings = m.applied;
     match.notPrivate = m.public === true;
   }
+  else if (m.type === "mode") match.fed = m.mode;
   else if (m.type === "rejuv") match.rejuv = m;
   else if (m.type === "feed") match.feed = m;
   else if (m.type === "unsaved") match.unsaved = true;
@@ -140,7 +141,7 @@ function drawMatch() {
   const last = ticks[ticks.length - 1];
   $("state").textContent = stateText(match);
   $("state").hidden = !!last || !$("state").textContent; // then it is on the frame of the dial
-  $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
+  $("facts").textContent = matchText({ ...header, fed: match.fed });
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
   const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
   $("problem").hidden = !problem;
@@ -279,7 +280,6 @@ function drawNotes(ticks) {
   const buffs = rejuv ? rejuv.buffs ?? [0, 1].map((team) => (team === rejuv.claimed_by ? rejuv : null)) : [];
   const running = buffs.flatMap((buff, team) => (buff?.window_end_s > now ? `until ${clock(buff.window_end_s)} for ${teamName(team)}` : []));
   if (running.length) notes.push(`Rejuvenators picked up: ${teamName(0)} ${rejuv.pickups[0]}, ${teamName(1)} ${rejuv.pickups[1]}. The buff lasts ${running.join(" and ")}.`);
-  if (lessCalibrated({ mode: header.mode, nightShift: ratings })) notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
   if (match.unsaved) notes.push("This match is no longer saved: its file could not be written.");
   if (header.ratings_note) notes.push(header.ratings_note);
   if (header.ratings) notes.push(nightShiftNote({ on: ratings, notPrivate: match.notPrivate }));

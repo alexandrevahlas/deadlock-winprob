@@ -12,8 +12,8 @@ export const percents = (p) => { const up = Math.round(100 * p), a = Math.min(99
 // Said for as long as a delay holds everything back, the same whether the match is on or not.
 export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay is ${seconds} seconds, or the broadcast has not started.`;
 
-// The model learned from ranked matches, and is corrected on Night Shift games once their odds are on.
-export const lessCalibrated = ({ mode, nightShift }) => mode !== "Ranked" && !nightShift;
+// The match and its type: fed is what the feed says, mode what the public list says. A type that is not known is left out.
+export const matchText = ({ match_id, mode, fed }) => [`Match ${match_id}`, fed ?? (mode === "Unknown mode" ? null : mode)].filter(Boolean).join(", ");
 
 // What the page says when a match is followed with the Night Shift odds asked for.
 export function nightShiftNote({ on, notPrivate }) {
