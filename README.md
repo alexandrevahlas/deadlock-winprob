@@ -101,10 +101,10 @@ uv run winprob watch <match_id>             # add --pregame for Night Shift game
 uv run winprob session-report <match_id>    # cards, notes, stream offset and the official result
 ```
 
-`watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages:
+`watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages. It opens the panel only, because a browser tab with the overlay would count as the stream:
 
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Set the source to 1920x1080: cards are placed for that size. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
-- `panel.html`, the private caster panel: live probability and curve, swings with their causes and what happened to each card (goes out in, on air, aired, held or not shown), a warning when the feed is late, each team's Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
+- `panel.html`, the private caster panel: live probability and curve, swings with their causes and what happened to each card (goes out in, on air, aired, held, not shown or not sent), in how many places the overlay is open, a warning when the feed is late, each team's Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
 Team names, logos, card pictures, delay and display mode are in `config/stream.toml`. Logos and pictures are in `frontend/assets/`; without them a card shows the team's name alone, and the time in place of the picture. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 

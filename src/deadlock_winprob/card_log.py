@@ -19,7 +19,7 @@ class CardLog:
 
     def __init__(self, card_s: float) -> None:
         self.card_s = card_s
-        self.settled: dict[str, dict[str, Any]] = {}  # card id -> held, dropped, not shown or aired
+        self.settled: dict[str, dict[str, Any]] = {}  # card id -> held, dropped, not sent, not shown or aired
         self.screen: list[tuple[str, float, Set[Any]]] = []  # (card id, when it comes on screen, the pages that got it)
         self.on_air: dict[str, int | None] = {}  # the card on screen now -> the game time it came on
         self.free_at = 0.0  # when the overlay page can show another card

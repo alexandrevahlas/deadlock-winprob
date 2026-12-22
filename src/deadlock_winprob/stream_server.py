@@ -3,7 +3,7 @@
 It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
 - ws://localhost:PORT/panel: every message at once, plus the settings and a status (what happened to
-  each card, and whether the feed is late); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
+  each card, whether the feed is late, and how many overlay pages are open); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
   note, sync, add_team, remove_team, pick_team);
 - ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay, and whether
   what is on stream is late.
@@ -201,11 +201,13 @@ class StreamServer:
         return {**state, "on_stream": self.told_late} if state["state"] == "late" else state
 
     def status(self) -> dict[str, Any]:
-        """What happened to each card, and whether the feed is alive: the server keeps it, so every panel says the same."""
+        """What happened to each card, whether the feed is alive, and how many overlay pages are open: the
+        server keeps it, so every panel says the same."""
         now = time.monotonic()
         leaving = {m["id"]: came_at + self.delay.delay_s for came_at, m in self.delay.waiting if m["type"] == "swing"}
         waiting = {card_id: self.swung_at[card_id] for card_id in self.gate.pending()}
-        return {"feed": self.feed_state(now), "cards": self.card_log.states(now, leaving, waiting, self.delay.delay_s)}
+        cards = self.card_log.states(now, leaving, waiting, self.delay.delay_s)
+        return {"feed": self.feed_state(now), "cards": cards, "overlays": len(self.overlays)}
 
     def send_status(self) -> None:
         """To the panels, when it changed: at most once a second while a card or a silence counts."""
@@ -357,6 +359,8 @@ class StreamServer:
                 self.on_stream[message["type"]] = message
             elif message["type"] == "end":
                 self.on_stream = {}
+                if "error" not in message:  # after a lost feed the game goes on
+                    self.close_waiting()
             elif message["type"] == "swing":
                 self.card_log.released(message["id"], now, self.overlays)
         self.on_overlays.state(now, self.settings.delay_s)
@@ -365,6 +369,13 @@ class StreamServer:
             broadcast(self.overlays, encode(self.late_message()))
         self.follow_cards(now)
         self.send_status()
+
+    def close_waiting(self) -> None:
+        """The end of the game is on stream: a card sent now would come after it."""
+        for card_id in self.gate.pending():
+            self.gate.drop(card_id)
+            self.swung_at.pop(card_id)
+            self.card_log.settle(card_id, "not sent")
 
     def late_message(self) -> dict[str, Any]:
         return {"type": "late", "late": self.told_late}
