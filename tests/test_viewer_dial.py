@@ -1,0 +1,148 @@
+"""The match viewer in a real browser: the dial shows only what the spoiler delay let through, and each swing its own."""
+
+import json
+from functools import cache
+
+import pytest
+
+from deadlock_winprob.delivery import load_stream_settings
+from dial_fixtures import message
+from pages import FRONTEND, LOOK, needs_browser, play
+from test_dial_page import WALKER
+
+pytestmark = needs_browser
+SAMPLE = FRONTEND.parent / "samples" / "157337251.jsonl"
+ICONS = load_stream_settings().icons
+HOME = {"type": "home", "spectates_left": 6, "saved": [], "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png"}, "icons": ICONS}
+NOW_S = 2125  # 35:25
+
+
+def tick(t_s: int, p_team0: float) -> dict:
+    return {"type": "tick", "t_s": t_s, "p_team0": p_team0, "odds": ""}
+
+
+def session(*messages: dict, delay_s: int = 0, teams: tuple[str, str] = ("Leviathan", "Buff Enjoyers"), **header) -> dict:
+    match = {"type": "match", "match_id": 157337251, "mode": "Ranked", "opened_at": 1, "teams": list(teams), "ratings": False, "ratings_note": "", "state": "live", "error": None}
+    return {"type": "session", "delay_s": delay_s, "header": {**match, **header}, "messages": messages}
+
+
+def more(*messages: dict) -> dict:
+    return {"type": "messages", "messages": messages}
+
+
+def scene(*messages: dict, steps: list[dict] | None = None, size: tuple[int, int] = (1440, 1000), **changes) -> dict:
+    return {"page": "index.html", "folder": "viewer", "look": LOOK, "size": size, "settings": HOME, "messages": messages, "steps": steps or [{"at": 1}], **changes}
+
+
+GAME = [tick(t, 0.5) for t in range(600, NOW_S)] + [tick(NOW_S, 0.562)]
+SWINGS = [
+    {**message(0.50, 0.50, trigger="End of lanes", team=0), "id": "lanes"},
+    {**message(0.322, 0.562, WALKER), "id": "walker"},
+    {**message(0.787, 0.378, lead=True), "id": "lead"},
+    {**message(0.62, 0.38), "id": "fight", "held": "no objective"},
+]
+OLD_CARD = {**SWINGS[1], "id": "old", "card": {**SWINGS[1]["card"], "icon": "Shrine Down"}}
+OLD_REJUV = {"type": "rejuv", "t_s": NOW_S - 10, "killed_s": NOW_S - 12, "killed_by": 1, "pickups": [0, 3], "claimed_by": 1, "revives_used": 0, "window_end_s": NOW_S + 170}
+SCENES = {
+    "live": scene(session(*GAME, *SWINGS)),
+    "sides": scene(session(*GAME, *SWINGS, teams=("", ""))),
+    "delayed": scene(session(delay_s=120), steps=[{"at": 1}, {"at": 2, "messages": [more(tick(700, 0.3))]}, {"at": 3, "messages": [more(tick(701, 0.7))]}]),
+    "won": scene(session(*GAME, {"type": "end", "winner": 1})),
+    "old": scene(session(*GAME, OLD_REJUV, OLD_CARD)),
+    "phone": scene(session(*GAME, *SWINGS), size=(390, 844)),
+    "missing": scene(session(*GAME, *SWINGS), missing=[ICONS["Walker Down"]]),
+}
+
+
+@cache
+def played() -> dict[str, list[dict]]:
+    return dict(zip(SCENES, play(list(SCENES.values()))))
+
+
+def view(name: str, step: int = 0) -> dict:
+    return played()[name][step]
+
+
+def test_the_dial_shows_the_last_second_with_its_clock_and_both_percents():
+    seen = view("live")
+    assert seen["dial"]["share"] == pytest.approx(0.562, abs=1e-3)
+    assert seen["dial"]["low"] == seen["dial"]["high"]  # nothing moved: no lighter part
+    assert seen["clock"]["text"] == "35:25" and seen["tab"]["text"].lower() == "live, 35:25"
+    assert [p["text"] for p in seen["pct"]] == ["56%", "44%"]
+    assert seen["needles"] == 0
+
+
+def test_nothing_of_the_game_shows_before_the_spoiler_delay_lets_it_through():
+    before, first, second = played()["delayed"]
+    assert before["dial"] is None and before["pct"] == [None, None] and before["swings"] == []
+    assert "spoiler delay is 120 seconds" in before["problem"]["text"]
+    assert "35:25" not in before["page"]
+    assert (first["dial"]["share"], first["clock"]["text"]) == (pytest.approx(0.3, abs=1e-3), "11:40")
+    assert (second["dial"]["share"], second["clock"]["text"]) == (pytest.approx(0.7, abs=1e-3), "11:41")
+
+
+def test_a_match_that_ended_says_who_won_on_the_frame():
+    assert view("won")["tab"]["text"].lower() == "buff enjoyers won at 35:25"
+
+
+def test_each_swing_has_its_own_dial_with_the_picture_of_the_stream_card():
+    fight, lead, walker, lanes = view("live")["swings"]
+    assert [s["title"] for s in (fight, walker, lanes)] == ["Team Fight", "Walker Down", "End of Lanes"]
+    assert (walker["dial"]["low"], walker["dial"]["high"]) == (pytest.approx(0.322, abs=1e-3), pytest.approx(0.562, abs=1e-3))
+    assert walker["dial"]["share"] == pytest.approx(0.562, abs=1e-3)
+    assert walker["dial"]["picture"] == ICONS["Walker Down"] and lanes["dial"]["picture"] == ICONS["End of Lanes"]
+    assert lead["dial"]["picture"] == "buff_enjoyers.png"
+    assert fight["dial"]["picture"] is None
+
+
+def test_a_swing_says_who_gained_from_what_to_what():
+    fight, lead, walker, lanes = view("live")["swings"]
+    assert walker["odds"] == "Leviathan 32% to 56%"
+    assert fight["odds"] == "Buff Enjoyers 38% to 62%"
+    assert lead["title"] == "Buff Enjoyers takes the lead in win probability"
+    assert lanes["odds"] == "Leviathan 50%, Buff Enjoyers 50%"
+    assert view("sides")["swings"][1]["title"] == "Sapphire takes the lead in win probability"
+    assert view("sides")["swings"][1]["dial"]["picture"] is None  # no team picked, so no logo
+
+
+def test_a_swing_keeps_its_causes_and_its_kills_and_souls():
+    walker = view("live")["swings"][2]
+    assert walker["causes"].startswith("Walker +")
+    for stat in SWINGS[1]["card"]["stats"]:
+        assert " ".join([stat["label"], *stat["text"]]) in walker["text"]
+
+
+def test_a_match_saved_by_an_older_version_still_opens():
+    seen = view("old")
+    assert [(s["title"], s["dial"]["picture"]) for s in seen["swings"]] == [("Walker Down", None)]
+    assert "Rejuvenators picked up: Leviathan 0, Buff Enjoyers 3" in seen["notes"]["text"]
+
+
+def test_a_picture_that_does_not_load_leaves_the_dial_and_the_text():
+    walker = view("missing")["swings"][2]
+    assert walker["dial"]["picture"] is None and walker["odds"] == "Leviathan 32% to 56%"
+
+
+@pytest.mark.parametrize("name", ["live", "phone"])
+def test_the_page_fits_its_width_with_no_tiny_text(name):
+    page, window = view(name)["width"]
+    assert page <= window
+    assert view(name)["small"] == []
+
+
+@pytest.mark.parametrize("size", [(1360, 900), (900, 900), (390, 844)])
+def test_the_name_of_every_hero_of_the_sample_is_whole(size):
+    messages = [json.loads(line) for line in SAMPLE.read_text().splitlines()]
+    roster = [m for m in messages if m["type"] == "roster"][-1]
+    look = "({cut: [...document.querySelectorAll('.roster b')].map((b) => [b.textContent, b.scrollWidth > b.clientWidth])})"
+    [[seen]] = play([scene(session(*GAME, roster), size=size, look=look)])
+
+    assert sorted(name for name, _ in seen["cut"]) == sorted(p["hero"] for p in roster["players"])
+    assert [name for name, cut in seen["cut"] if cut] == []
+
+
+def test_the_tracked_sample_shows_a_picture_for_every_objective():
+    header, *messages = [json.loads(line) for line in SAMPLE.read_text().splitlines()]
+    swings = [m for m in messages if m["type"] == "swing" and m["card"]["cause"] != "Takes the lead"]
+    assert swings
+    assert {m["card"]["icon"] for m in swings} - {"Team Fight"} <= set(ICONS)

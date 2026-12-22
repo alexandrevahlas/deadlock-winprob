@@ -1,16 +1,22 @@
-import { Chart, clock, delayedText, eventAction, lessCalibrated, minuteAgo, percents } from "/chart.js";
+import { Chart, delayedText, eventAction, lessCalibrated, minuteAgo } from "/chart.js";
+/* global changeText, clock, isStill, listTitle, liveDial, percents, showNow, swingDial -- from dial.js */
 
 const SIDES = ["Amber", "Sapphire"];
 const $ = (id) => document.getElementById(id);
 const chart = new Chart($("chart"));
+const live = liveDial();
+$("dial").append(live);
 
 let socket;
 let match = null; // {header, ticks, events, swings, gaps, players, end, ...}
 let teams = {}; // the teams that can be picked for a side: name -> logo file, "" without one
+let icons = {}; // what fell -> its picture, for the small dials
 let drawing = false;
 let delay = 0; // the spoiler delay in use, in seconds
 
 const teamName = (side) => match.header.teams?.[side] || SIDES[side];
+const teamNames = () => [teamName(0), teamName(1)];
+const teamLogos = () => [0, 1].map((side) => teams[match.header.teams?.[side]] ?? "");
 
 // Text from the feed (Steam names) always goes through textContent.
 function node(tag, text, className) {
@@ -63,7 +69,8 @@ function apply(m) {
       match.events.push({ t: m.t_s, team: item.team, what: item.what, action: eventAction(item) });
     }
   } else if (m.type === "swing") {
-    match.swings.push({ id: m.id, t: m.t_s, start: m.start_s, before: m.before, after: m.after, team: m.card.team, card: m.card, get label() { return `${listTitle(m.card)}, ${gainText(this)}`; } });
+    // The message itself, with what the chart needs: its place, its team, and the text of its dot.
+    match.swings.push({ ...m, t: m.t_s, start: m.start_s, team: m.card.team, get label() { return `${listTitle(m.card, teamNames())}, ${changeText(m, teamNames())}`; } });
   } else if (m.type === "gap") match.gaps.push({ from: m.from_s, to: m.to_s });
   else if (m.type === "roster") match.players = m.players;
   else if (m.type === "ratings") match.ratings = m.applied;
@@ -78,9 +85,10 @@ function scheduleDraw() {
   requestAnimationFrame(() => { drawing = false; drawMatch(); });
 }
 
-function drawHome({ spectates_left: left, saved, teams: known }) {
+function drawHome({ spectates_left: left, saved, teams: known, icons: pictures }) {
   teams = known;
-  if (match) drawTeams();
+  icons = pictures;
+  if (match) scheduleDraw();
   $("spectates").textContent = `${left} of 6 spectates left this hour`;
   $("saved-section").hidden = !saved.length;
   $("saved").replaceChildren(...saved.map((s) => {
@@ -119,7 +127,7 @@ function drawMatch() {
   const { header, ticks, end } = match;
   const last = ticks[ticks.length - 1];
   $("state").textContent = stateText(match);
-  $("state").hidden = !$("state").textContent;
+  $("state").hidden = !!last || !$("state").textContent; // then it is on the frame of the dial
   $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
   const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
@@ -130,7 +138,7 @@ function drawMatch() {
   $("now").hidden = !last;
   if (last) drawNow(last, ticks);
   drawTeams();
-  chart.names = [teamName(0), teamName(1)];
+  chart.names = teamNames();
   $("rows").textContent = `Top row: ${teamName(0)}. Bottom row: ${teamName(1)}. Point at a mark or a dot to see what happened.`;
   chart.draw(match);
   drawMinutes(ticks);
@@ -142,10 +150,9 @@ function drawNow(last, ticks) {
   const [amber, sapphire] = percents(last.p);
   $("p0").textContent = `${amber}%`;
   $("p1").textContent = `${sapphire}%`;
-  $("side0").classList.toggle("ahead", last.p >= 0.5);
-  $("side1").classList.toggle("ahead", last.p <= 0.5);
-  $("odds").setAttribute("aria-label", `${teamName(0)} ${amber}%, ${teamName(1)} ${sapphire}%`);
-  $("odds").style.setProperty("--split", `${(100 * last.p).toFixed(1)}%`);
+  $("tab").textContent = stateText(match);
+  $("dial").setAttribute("aria-label", `${teamName(0)} ${amber}%, ${teamName(1)} ${sapphire}%`);
+  showNow(live, last.p, last.t);
   const before = minuteAgo(ticks);
   const change = before && Math.round(100 * (last.p - before.p));
   $("trend").textContent = before === null ? "" : change === 0 ? "Steady over the last minute"
@@ -209,44 +216,25 @@ function drawMinutes(ticks) {
 
 function drawSwings() {
   $("no-swings").hidden = match.swings.length > 0;
-  const drawn = [match.header.opened_at, match.swings.length, teamName(0), teamName(1)].join("|");
+  const drawn = [match.header.opened_at, match.swings.length, ...teamNames(), ...teamLogos(), Object.keys(icons).length].join("|");
   if ($("swings").dataset.drawn === drawn) return;
   $("swings").dataset.drawn = drawn;
   $("swings").replaceChildren(...match.swings.toReversed().map(drawSwing));
 }
 
-// "Takes the Lead" alone in a list does not say who, or that it is the win probability.
-function listTitle(card) {
-  return card.cause === "Takes the lead" ? `${teamName(card.team)} takes the lead in win probability` : card.header;
-}
-
-function gainText({ before, after, team }) {
-  return `${teamName(team)} ${percents(before)[team]}% to ${percents(after)[team]}%`;
-}
-
 function drawSwing(swing) {
-  const { t, before, after, card } = swing;
-  const colour = card.team ? "sapphire" : "amber";
+  const { card } = swing;
   const button = node("button");
   button.type = "button";
   button.title = "Show on the chart";
   button.onclick = () => chart.pick(swing);
 
-  const top = node("div", undefined, "swing-top");
-  top.append(node("span", clock(t), "num"), node("span", listTitle(card)), node("span", gainText(swing), "gain"));
-
-  // The mark moves right when Amber gains, like the line where the two colours meet in the odds bar above.
-  const track = node("div", undefined, "track");
-  const [from, to] = [100 * before, 100 * after];
-  const bar = node("i", undefined, colour);
-  bar.style.left = `${Math.min(from, to)}%`;
-  bar.style.width = `${Math.abs(to - from)}%`;
-  const end = node("em", undefined, colour);
-  end.style.left = `${to}%`;
-  track.append(bar, end);
+  const head = node("div", undefined, "head");
+  head.append(node("span", listTitle(card, teamNames()), "what"), " ", node("time", clock(swing.t)));
+  const odds = node("div", changeText(swing, teamNames()), isStill(swing) ? "odds" : `odds t${card.team}`);
 
   const more = node("div", undefined, "swing-more");
-  const why = node("p");
+  const why = node("p", undefined, "causes");
   card.top_causes.forEach(([cause, points], i) => why.append(i ? ", " : "", `${cause} `, node("b", `${points > 0 ? "+" : ""}${points}`)));
   const stats = node("div", undefined, "swing-stats");
   for (const { label, text } of card.stats) {
@@ -261,7 +249,9 @@ function drawSwing(swing) {
     stats.append(stat);
   }
   more.append(why, stats);
-  button.append(top, track, more);
+  const body = node("div", undefined, "body");
+  body.append(head, odds, more);
+  button.append(swingDial(swing, { icons, team_logos: teamLogos() }), body);
   const item = node("li");
   item.append(button);
   return item;

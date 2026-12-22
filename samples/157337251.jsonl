@@ -991,7 +991,7 @@
 {"type":"tick","t_s":1125,"p_team0":0.362566,"odds":"Amber 36% · 64% Sapphire"}
 {"type":"tick","t_s":1126,"p_team0":0.36485,"odds":"Amber 36% · 64% Sapphire"}
 {"type":"tick","t_s":1127,"p_team0":0.337035,"odds":"Amber 34% · 66% Sapphire"}
-{"type":"rejuv","t_s":1127,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":0,"window_end_s":1307}
+{"type":"rejuv","t_s":1127,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":0,"window_end_s":1307,"buffs":[null,{"revives_left":3,"window_end_s":1307}]}
 {"type":"swing","id":"swing-1127-Mid Boss","start_s":1120,"t_s":1127,"before":0.445403,"after":0.337035,"on_air":true,"held":null,"flat":false,"trigger":"Mid Boss","card":{"team":1,"lines":["Sapphire 55% → 66%","Mid Boss · Rejuvs 3-0"],"header":"Mid Boss Down","icon":"Mid Boss Down","header_team":null,"credit":null,"rows":[{"label":"Souls","text":["+0.1k","+5.0k"]}],"stats":[{"label":"Kills","values":[0,0],"text":["0","0"]},{"label":"Souls gained","values":[115.0,4985.0],"text":["+0.1k","+5.0k"]},{"label":"Rejuvs","values":[0,3],"text":["0","3"]}],"cause":"Mid Boss","top_causes":[["Mid Boss",8.2],["Soul lead",4.4]],"stolen":false,"rejuvs":[3,0]}}
 {"type":"tick","t_s":1128,"p_team0":0.339462,"odds":"Amber 34% · 66% Sapphire"}
 {"type":"tick","t_s":1129,"p_team0":0.340163,"odds":"Amber 34% · 66% Sapphire"}
@@ -1070,7 +1070,7 @@
 {"type":"tick","t_s":1199,"p_team0":0.214798,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":1200,"p_team0":0.215674,"odds":"Amber 22% · 78% Sapphire"}
 {"type":"tick","t_s":1201,"p_team0":0.215407,"odds":"Amber 22% · 78% Sapphire"}
-{"type":"rejuv","t_s":1201,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":1,"window_end_s":1307}
+{"type":"rejuv","t_s":1201,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":1,"window_end_s":1307,"buffs":[null,{"revives_left":2,"window_end_s":1307}]}
 {"type":"tick","t_s":1202,"p_team0":0.216707,"odds":"Amber 22% · 78% Sapphire"}
 {"type":"tick","t_s":1203,"p_team0":0.218002,"odds":"Amber 22% · 78% Sapphire"}
 {"type":"swing","id":"swing-1203-fight","start_s":1169,"t_s":1203,"before":0.37358,"after":0.218002,"on_air":false,"held":"in Rejuv push","flat":false,"trigger":null,"card":{"team":1,"lines":["Sapphire 63% → 78%","Team fight"],"header":"Team Fight","icon":"Team Fight","header_team":null,"credit":null,"rows":[{"label":"Kills","text":["0","3"]},{"label":"Souls","text":["+1.4k","+9.8k"]}],"stats":[{"label":"Kills","values":[0,3],"text":["0","3"]},{"label":"Souls gained","values":[1367.0,9848.0],"text":["+1.4k","+9.8k"]}],"cause":"Team fight","top_causes":[["Team fight",17.0],["Soul lead",6.0]],"stolen":false,"rejuvs":null}}
@@ -1121,7 +1121,7 @@
 {"type":"tick","t_s":1246,"p_team0":0.329676,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1247,"p_team0":0.328406,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1248,"p_team0":0.328548,"odds":"Amber 33% · 67% Sapphire"}
-{"type":"rejuv","t_s":1248,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":2,"window_end_s":1307}
+{"type":"rejuv","t_s":1248,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":2,"window_end_s":1307,"buffs":[null,{"revives_left":1,"window_end_s":1307}]}
 {"type":"tick","t_s":1249,"p_team0":0.327877,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1250,"p_team0":0.327356,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1251,"p_team0":0.325172,"odds":"Amber 33% · 67% Sapphire"}
@@ -1130,7 +1130,7 @@
 {"type":"tick","t_s":1254,"p_team0":0.324799,"odds":"Amber 32% · 68% Sapphire"}
 {"type":"tick","t_s":1255,"p_team0":0.330034,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1256,"p_team0":0.336582,"odds":"Amber 34% · 66% Sapphire"}
-{"type":"rejuv","t_s":1256,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":3,"window_end_s":1256}
+{"type":"rejuv","t_s":1256,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":3,"window_end_s":1256,"buffs":[null,{"revives_left":0,"window_end_s":1256}]}
 {"type":"swing","id":"swing-1256-Rejuv push","start_s":1127,"t_s":1256,"before":0.36485,"after":0.336582,"on_air":true,"held":null,"flat":true,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 64% → 66%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":1,"credit":{"team":1,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["1","3"]},{"label":"Souls","text":["+12.9k","+17.3k"]}],"stats":[{"label":"Kills","values":[1,3],"text":["1","3"]},{"label":"Souls gained","values":[12904.0,17330.0],"text":["+12.9k","+17.3k"]},{"label":"Objectives","values":[0,0],"text":["0","0"]}],"cause":"Rejuv push","top_causes":[["Team fight",10.1],["Soul lead",4.1]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1257,"p_team0":0.338072,"odds":"Amber 34% · 66% Sapphire"}
 {"type":"tick","t_s":1258,"p_team0":0.337164,"odds":"Amber 34% · 66% Sapphire"}
@@ -1657,14 +1657,14 @@
 {"type":"tick","t_s":1748,"p_team0":0.607644,"odds":"Amber 61% · 39% Sapphire"}
 {"type":"tick","t_s":1749,"p_team0":0.587907,"odds":"Amber 59% · 41% Sapphire"}
 {"type":"tick","t_s":1750,"p_team0":0.603321,"odds":"Amber 60% · 40% Sapphire"}
-{"type":"rejuv","t_s":1750,"killed_s":1742,"killed_by":0,"pickups":[2,0],"claimed_by":0,"revives_used":0,"window_end_s":1930}
+{"type":"rejuv","t_s":1750,"killed_s":1742,"killed_by":0,"pickups":[2,0],"claimed_by":0,"revives_used":0,"window_end_s":1930,"buffs":[{"revives_left":2,"window_end_s":1930},null]}
 {"type":"tick","t_s":1751,"p_team0":0.610957,"odds":"Amber 61% · 39% Sapphire"}
-{"type":"rejuv","t_s":1751,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":0,"window_end_s":1930}
+{"type":"rejuv","t_s":1751,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":0,"window_end_s":1930,"buffs":[{"revives_left":3,"window_end_s":1930},null]}
 {"type":"tick","t_s":1752,"p_team0":0.613581,"odds":"Amber 61% · 39% Sapphire"}
 {"type":"tick","t_s":1753,"p_team0":0.614503,"odds":"Amber 61% · 39% Sapphire"}
 {"type":"tick","t_s":1754,"p_team0":0.615443,"odds":"Amber 62% · 38% Sapphire"}
 {"type":"tick","t_s":1755,"p_team0":0.615517,"odds":"Amber 62% · 38% Sapphire"}
-{"type":"rejuv","t_s":1755,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":1,"window_end_s":1930}
+{"type":"rejuv","t_s":1755,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":1,"window_end_s":1930,"buffs":[{"revives_left":2,"window_end_s":1930},null]}
 {"type":"tick","t_s":1756,"p_team0":0.615503,"odds":"Amber 62% · 38% Sapphire"}
 {"type":"tick","t_s":1757,"p_team0":0.614634,"odds":"Amber 61% · 39% Sapphire"}
 {"type":"tick","t_s":1758,"p_team0":0.613744,"odds":"Amber 61% · 39% Sapphire"}
@@ -1691,7 +1691,7 @@
 {"type":"tick","t_s":1777,"p_team0":0.778545,"odds":"Amber 78% · 22% Sapphire"}
 {"type":"tick","t_s":1778,"p_team0":0.777209,"odds":"Amber 78% · 22% Sapphire"}
 {"type":"tick","t_s":1779,"p_team0":0.775787,"odds":"Amber 78% · 22% Sapphire"}
-{"type":"rejuv","t_s":1779,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":3,"window_end_s":1779}
+{"type":"rejuv","t_s":1779,"killed_s":1742,"killed_by":0,"pickups":[3,0],"claimed_by":0,"revives_used":3,"window_end_s":1779,"buffs":[{"revives_left":0,"window_end_s":1779},null]}
 {"type":"tick","t_s":1780,"p_team0":0.773289,"odds":"Amber 77% · 23% Sapphire"}
 {"type":"tick","t_s":1781,"p_team0":0.771923,"odds":"Amber 77% · 23% Sapphire"}
 {"type":"tick","t_s":1782,"p_team0":0.770551,"odds":"Amber 77% · 23% Sapphire"}
@@ -2091,7 +2091,7 @@
 {"type":"tick","t_s":2149,"p_team0":0.420649,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"tick","t_s":2150,"p_team0":0.427526,"odds":"Amber 43% · 57% Sapphire"}
 {"type":"tick","t_s":2151,"p_team0":0.413681,"odds":"Amber 41% · 59% Sapphire"}
-{"type":"rejuv","t_s":2151,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":0,"window_end_s":2331}
+{"type":"rejuv","t_s":2151,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":0,"window_end_s":2331,"buffs":[null,{"revives_left":3,"window_end_s":2331}]}
 {"type":"tick","t_s":2152,"p_team0":0.416858,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"tick","t_s":2153,"p_team0":0.420879,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"tick","t_s":2154,"p_team0":0.42559,"odds":"Amber 43% · 57% Sapphire"}
@@ -2253,7 +2253,7 @@
 {"type":"tick","t_s":2306,"p_team0":0.208766,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":2307,"p_team0":0.209648,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":2308,"p_team0":0.211044,"odds":"Amber 21% · 79% Sapphire"}
-{"type":"rejuv","t_s":2308,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":1,"window_end_s":2331}
+{"type":"rejuv","t_s":2308,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":1,"window_end_s":2331,"buffs":[null,{"revives_left":2,"window_end_s":2331}]}
 {"type":"tick","t_s":2309,"p_team0":0.212314,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":2310,"p_team0":0.213588,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":2311,"p_team0":0.214644,"odds":"Amber 21% · 79% Sapphire"}
@@ -2276,7 +2276,7 @@
 {"type":"tick","t_s":2326,"p_team0":0.077396,"odds":"Amber 8% · 92% Sapphire"}
 {"type":"tick","t_s":2327,"p_team0":0.078898,"odds":"Amber 8% · 92% Sapphire"}
 {"type":"tick","t_s":2328,"p_team0":0.080053,"odds":"Amber 8% · 92% Sapphire"}
-{"type":"rejuv","t_s":2328,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":2,"window_end_s":2331}
+{"type":"rejuv","t_s":2328,"killed_s":2144,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":2,"window_end_s":2331,"buffs":[null,{"revives_left":1,"window_end_s":2331}]}
 {"type":"tick","t_s":2329,"p_team0":0.08119,"odds":"Amber 8% · 92% Sapphire"}
 {"type":"tick","t_s":2330,"p_team0":0.08234,"odds":"Amber 8% · 92% Sapphire"}
 {"type":"tick","t_s":2331,"p_team0":0.083322,"odds":"Amber 8% · 92% Sapphire"}

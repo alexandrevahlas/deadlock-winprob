@@ -35,7 +35,7 @@ def swing(before: float, after: float) -> dict:
     return {"type": "swing", "t_s": 600, "before": before, "after": after, "trigger": None, "card": card}
 
 
-REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770}
+REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770, "buffs": [None, {"window_end_s": 770, "revives_left": 3}]}
 
 
 @pytest.mark.parametrize(
