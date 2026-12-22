@@ -411,6 +411,42 @@ def test_the_real_feed_is_late_until_it_has_caught_up(monkeypatch):
     assert {states[t] for t in states if 88 <= t <= 119} == {"live"}
 
 
+def test_seconds_that_wait_for_the_event_loop_are_as_old_as_they_are(monkeypatch):
+    """After a stall the feed's thread reads far ahead of the event loop, which still has to publish the seconds."""
+
+    class SlowLoop:
+        waiting: list = []
+
+        def call_soon_threadsafe(self, callback, *args):
+            self.waiting.append((callback, args))
+
+    at, loop = Desk(monkeypatch), SlowLoop()
+    seen = []
+
+    def run_loop():
+        while loop.waiting:
+            callback, args = loop.waiting.pop(0)
+            callback(*args)
+            seen.append((at.now - (at.server.last_tick or {"t_s": at.now})["t_s"], at.feed()["state"]))
+
+    def arriving():
+        for event in stream(until=100.0)[:-1]:
+            game_time = json.loads(event.data).get("game_time", 0.0)
+            if game_time <= 30:
+                at.now = game_time
+                yield event
+                run_loop()
+            else:  # all the rest at once, 100 s after the start
+                at.now = 100.0
+                yield event
+
+    stream_server.feed(at.server, loop, arriving(), fitted_model(), LOOSE)
+    run_loop()
+
+    assert {state for age, state in seen if age >= 12} == {"late"}
+    assert [state for _, state in seen if state != "ended"][-1] == "live"
+
+
 def test_a_warning_of_this_program_is_no_sign_of_life(monkeypatch):
     at, seen = Desk(monkeypatch), []
 

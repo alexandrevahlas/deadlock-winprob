@@ -57,6 +57,14 @@ class Broadcast:
         self.server.publish({"type": "swing", "id": name, "t_s": GAME_S, "on_air": True, "held": None, "card": {"lines": ["", ""]}})
         self.server.release()
 
+    def publish(self, message: dict) -> None:
+        self.server.publish(message)
+        self.server.release()
+
+    def went_out(self, kind: str) -> float:
+        """When the overlay got its last message of this type."""
+        return next(moment for moment, m in reversed(self.to_overlay) if m["type"] == kind)
+
     def play(self, arrivals: list[tuple], each=None) -> "Broadcast":
         """Rows of ARRIVALS at their own times. each(now) is called every tenth of a second in between."""
         for what, clock, moment in arrivals:
@@ -186,6 +194,38 @@ def test_a_stall_that_begins_before_a_pause_and_ends_in_it_is_not_late_in_the_pa
     assert not at.hidden()
 
 
+@pytest.mark.parametrize("delay_s", [0, 20])
+def test_a_pause_that_follows_a_stall_reaches_the_stream_with_its_delay(broadcast, delay_s):
+    """The pause starts at 80 s and is heard at 95 s: the line stays, on the panel's clock and on the stream's."""
+    at = broadcast(delay_s=delay_s)
+    missed = [(s, s, 95) for s in range(61, 80)]
+    pause = [("pause", 80, 95), *(("data", s, 95) for s in range(81, 96)), *(("data", s, s) for s in range(96, 200))]
+    at.play([*steady(0, 60), *missed, *pause]).wait(200)
+
+    assert at.feed() == {"state": "paused", "silent_s": 0}
+    assert not at.hidden()
+    assert [m["late"] for _, m in at.to_overlay if m["type"] == "late"] == [True, False]
+
+
+# A new connection
+
+
+def test_a_new_connection_that_starts_with_tick_0_changes_nothing(broadcast):
+    """Every recording starts with a tick 0, before the real count of the match."""
+    at, states = broadcast(), []
+    late_start = [(s, 1000 + s, s) for s in range(61)]
+    at.server.heard(tick=0)
+    at.play(late_start, each=lambda now: states.append(at.feed()))
+    at.server.heard(tick=0)  # the connection was lost and is back, after a pause that it missed
+    at.server.heard(paused=True)
+    at.server.heard(paused=False)
+    states.append(at.feed())
+    at.play([(s, 1000 + s, s) for s in range(61, 100)], each=lambda now: states.append(at.feed()))
+    assert {json.dumps(state) for state in states} == {'{"state": "live"}'}
+
+    assert at.wait(120).feed()["behind_s"] == 21  # 99 was the last second
+
+
 # What goes out on stream
 
 
@@ -274,8 +314,15 @@ def test_a_card_found_while_catching_up_goes_out_with_the_second_it_belongs_to(b
     at.swing("walker")
     at.play(STALL[81:]).wait(200)
 
-    aired = next(moment for moment, m in at.to_overlay if m["type"] == "swing")
-    assert aired == pytest.approx(dict(at.seconds_on_stream())[80])
+    assert at.went_out("swing") == pytest.approx(dict(at.seconds_on_stream())[80])
+
+
+def test_a_rejuvenator_found_while_catching_up_goes_out_with_its_second_too(broadcast):
+    at = broadcast(delay_s=60)
+    at.play(STALL[:81]).publish({"type": "rejuv", "t_s": GAME_S + 80, "buffs": [None, None]})
+    at.play(STALL[81:]).wait(200)
+
+    assert at.went_out("rejuv") == pytest.approx(dict(at.seconds_on_stream())[80])
 
 
 def test_a_card_sent_by_hand_during_a_stall_goes_out_with_its_second_too(broadcast):
@@ -286,8 +333,7 @@ def test_a_card_sent_by_hand_during_a_stall_goes_out_with_its_second_too(broadca
     at.server.command({"cmd": "send", "value": "walker"})
     at.play(STALL[100:]).wait(200)
 
-    aired = next(moment for moment, m in at.to_overlay if m["type"] == "swing")
-    assert aired == pytest.approx(dict(at.seconds_on_stream())[80])
+    assert at.went_out("swing") == pytest.approx(dict(at.seconds_on_stream())[80])
 
 
 def test_a_card_on_screen_finishes_when_the_feed_stops(broadcast):
@@ -298,6 +344,37 @@ def test_a_card_on_screen_finishes_when_the_feed_stops(broadcast):
 
     assert at.hidden()
     assert at.server.status()["cards"]["walker"] == {"state": "on air"}
+
+
+# The end of the match
+
+
+def test_the_result_goes_out_with_the_last_second_when_the_delay_hides_the_stall(broadcast):
+    at = broadcast(delay_s=60)
+    at.play(STALL[:81]).publish({"type": "end", "winner": 0})  # 20 s after its time
+    at.wait(200)
+
+    assert at.went_out("end") == pytest.approx(dict(at.seconds_on_stream())[80])
+
+
+def test_a_feed_that_is_lost_during_a_stall_ends_the_delay_after_it_was_lost(broadcast):
+    at = broadcast(delay_s=60)
+    at.play(STALL[:61]).wait(160).publish({"type": "end", "error": "live feed lost: gave up after 5 attempts"})
+    at.wait(230)
+
+    assert at.went_out("end") == pytest.approx(220, abs=0.11)
+
+
+@pytest.mark.parametrize("delay_s", [0, 20])
+def test_the_end_clears_the_late_state_of_the_overlay_once_it_has_gone_out(broadcast, delay_s):
+    at = broadcast(delay_s=delay_s)
+    at.play(STALL[:61]).wait(100).publish({"type": "end", "error": "live feed lost: gave up after 5 attempts"})
+    if delay_s:
+        assert at.wait(119).hidden()  # the end is not on stream yet
+    at.wait(130)
+
+    assert not at.hidden()
+    assert [m["type"] for _, m in at.to_overlay][-2:] == ["end", "late"]  # the old line is gone before it could come back
 
 
 # An overlay opened during a stall

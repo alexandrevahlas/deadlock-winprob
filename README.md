@@ -195,7 +195,7 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 | `model.py`, `train_model.py`, `metrics.py`, `fresh_test.py` | time-varying logistic, LightGBM baseline, calibration, bootstrap metrics, model report |
 | `live_events.py`, `live_state.py`, `live_runner.py`, `live_parity.py` | live feed client, game state from events, recording and replay, parity check |
 | `swings.py`, `attribution.py`, `cards.py` | swing detection, exact cause split, card text |
-| `delivery.py`, `stream_server.py`, `card_log.py`, `frontend/` | messages, stream delay and manual gate, what happened to each card, overlay and caster panel |
+| `delivery.py`, `stream_server.py`, `card_log.py`, `feed_clock.py`, `frontend/` | messages, stream delay and manual gate, what happened to each card, how late the feed is, overlay and caster panel |
 | `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
 | `pregame.py`, `pregame_report.py`, `night_shift_report.py` | player ratings, the pre-game edge and the Night Shift correction |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |

@@ -14,6 +14,7 @@ import threading
 import time
 import webbrowser
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.client import HTTPException
@@ -28,6 +29,7 @@ from websockets.http11 import Request, Response
 from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
 from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
+from deadlock_winprob.feed_clock import noted
 from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
@@ -38,6 +40,7 @@ from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
 from deadlock_winprob.viewer_session import (
     MAX_DELAY_S,
+    Heard,
     Publish,
     Roster,
     Session,
@@ -141,7 +144,7 @@ class Viewer:
 
     def prepare(
         self, session: Session, pregame: bool, confirmed: bool, recording: Path | None, speed: float
-    ) -> Callable[[Publish], None]:
+    ) -> Callable[[Publish, Heard], None]:
         """Everything that must hold before a match is followed, with the spectate last. Runs in a
         thread and returns the function that runs the feed."""
         header = session.header
@@ -179,7 +182,7 @@ class Viewer:
                     raise WatchError("Stopped before it was opened.")
                 url = broadcast_for(match_id, broadcasts, self.files.spectate_log, time.time(), confirmed, self.get_url)
             events = self.feed(url)
-        return lambda publish: run_feed(events, model, self.config, ratings, Roster(heroes), session.stop, publish)
+        return lambda publish, heard: run_feed(noted(events, heard), model, self.config, ratings, Roster(heroes), session.stop, publish)
 
     def open(
         self, match_id: int, pregame: bool = False, confirmed: bool = False, recording: Path | None = None, speed: float = 1.0
@@ -229,7 +232,11 @@ class Viewer:
             except RuntimeError:
                 session.stop.set()  # the server is closing
 
-        threading.Thread(target=run, args=(publish,), daemon=True).start()
+        def heard(paused: bool | None, tick: int | None) -> None:  # in the same queue: a second goes with its own tick
+            with suppress(RuntimeError):  # the server is closing: the next message stops the feed
+                loop.call_soon_threadsafe(session.heard, time.monotonic(), paused, tick)
+
+        threading.Thread(target=run, args=(publish, heard), daemon=True).start()
 
     def keep_closing_time(self) -> None:
         """Save when the followed match ended: a restart must not show its result early."""
@@ -279,7 +286,13 @@ class Viewer:
 
     def session_message(self) -> dict[str, Any]:
         session = self.session
-        return {"type": "session", "header": session and session.header, "messages": session.shown if session else [], "delay_s": self.delay_s}
+        return {
+            "type": "session",
+            "header": session and session.header,
+            "messages": session.shown if session else [],
+            "feed": session and session.feed,
+            "delay_s": self.delay_s,
+        }
 
     def send_session(self) -> None:
         broadcast(self.clients, json.dumps(self.session_message()))

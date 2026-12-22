@@ -405,8 +405,10 @@ def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeyp
         assert {"type": "feed", "state": "late", "silent_s": 34, "behind_s": 34} in states
         assert any(m["state"] == "late" and m["silent_s"] == 0 and m["behind_s"] >= 35 for m in states)
         assert states[-1] == {"type": "feed", "state": "live"}
+        assert viewer.session_message()["feed"] == {"state": "live"}  # for a page that opens now
 
-    with_pages(viewer_for(files, Api(), feed=stalled), play)
+    viewer = viewer_for(files, Api(), feed=stalled)
+    with_pages(viewer, play)
 
 
 def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):

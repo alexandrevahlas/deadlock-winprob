@@ -45,7 +45,7 @@ function receive(message) {
   else if (message.type === "session") {
     showDelay(message.delay_s);
     match = message.header && {
-      header: message.header, ticks: [], events: [], swings: [], gaps: [], players: [], end: null, ratings: null, rejuv: null,
+      header: message.header, ticks: [], events: [], swings: [], gaps: [], players: [], end: null, ratings: null, rejuv: null, feed: message.feed,
     };
     message.messages.forEach(apply);
     chart.picked = chart.at = null;
@@ -75,6 +75,7 @@ function apply(m) {
   else if (m.type === "roster") match.players = m.players;
   else if (m.type === "ratings") match.ratings = m.applied;
   else if (m.type === "rejuv") match.rejuv = m;
+  else if (m.type === "feed") match.feed = m;
   else if (m.type === "unsaved") match.unsaved = true;
   else if (m.type === "end") match.end = m;
 }
@@ -103,7 +104,7 @@ function drawHome({ spectates_left: left, saved, teams: known, icons: pictures }
 
 // Match page
 
-function stateText({ header, ticks, end }) {
+function stateText({ header, ticks, end, feed }) {
   const last = ticks[ticks.length - 1];
   if (header.state === "error") return "Could not open";
   if (header.state === "confirm") return "Few spectates left";
@@ -111,7 +112,14 @@ function stateText({ header, ticks, end }) {
   if (end) return last ? `Stopped at ${clock(last.t)}` : "Stopped";
   if (header.stopping) return last ? `Stopping, ${clock(last.t)}` : "Stopping"; // the held back part still comes
   if (!last) return header.state === "saved" ? "Nothing was saved" : delay > 0 ? "" : "Connecting";
-  return header.state === "saved" ? `Saved up to ${clock(last.t)}` : `Live, ${clock(last.t)}`;
+  if (header.state === "saved") return `Saved up to ${clock(last.t)}`;
+  return `${{ late: "Late", paused: "Paused" }[feed?.state] ?? "Live"}, ${clock(last.t)}`;
+}
+
+// The % on screen is an old one: the feed stopped, or is still sending what it missed.
+function lateText({ header, end, feed }) {
+  if (feed?.state !== "late" || end || header.stopping || header.state !== "live") return null;
+  return feed.silent_s ? `No new data for ${feed.silent_s} s` : `Catching up, ${feed.behind_s} s behind`;
 }
 
 function waitingText({ state, stopping }) {
@@ -130,7 +138,9 @@ function drawMatch() {
   $("state").hidden = !!last || !$("state").textContent; // then it is on the frame of the dial
   $("facts").textContent = [`Match ${header.match_id}`, header.mode ?? "not in the public list"].join(", ");
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
-  const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
+  const late = lateText(match);
+  const problem = header.error ?? end?.error ?? late ?? (last || end ? null : waitingText(header));
+  $("now").classList.toggle("old", late !== null);
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem ?? "";
   $("confirm").hidden = header.state !== "confirm";

@@ -214,3 +214,26 @@ def test_a_pause_is_shown_as_one_behind_the_spoiler_delay(tmp_path):
 
     assert {state["state"] for now, state in states.items() if now < 80} == {"live"}
     assert {state["state"] for now, state in states.items() if now > 80} == {"paused"}
+
+
+def test_a_pause_after_a_stall_reaches_the_page_after_the_spoiler_delay_and_not_before(tmp_path):
+    session = Session(dict(HEADER), tmp_path, delay_s=20)
+    followed(session, 100, [*((s, s) for s in range(61)), *((s, 90) for s in range(61, 91)), *((s, s) for s in range(91, 101))])
+    session.heard(100, paused=True, tick=100 * 64)
+    states = {}
+    for now in range(101, 160):
+        session.heard(now, tick=now * 64)
+        session.release(now)
+        states[now] = session.feed["state"]
+
+    assert {state for now, state in states.items() if now < 120} == {"live"}
+    assert {state for now, state in states.items() if now >= 120} == {"paused"}
+
+
+def test_the_result_of_a_match_comes_with_its_last_second_after_a_stall(tmp_path):
+    session = Session(dict(HEADER), tmp_path, delay_s=60)
+    got = followed(session, 104, STALL[:81])
+    session.publish({"type": "end", "winner": 0}, 104)
+    got += [(now, m) for now in range(105, 200) for m in session.release(now)]
+
+    assert next(now for now, m in got if m["type"] == "end") == next(now for now, m in got if m == tick(80))

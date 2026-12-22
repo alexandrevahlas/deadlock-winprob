@@ -20,6 +20,7 @@ let settings = {display: "cards", card_s: 8, overlay_rejuv: false, team_names: [
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
+let late = false;  // the server says when the last % is too old to show
 
 function logo(team) {
     const holder = element("div", "logo");
@@ -167,7 +168,7 @@ function teamName(team) {
 }
 
 function render() {
-    const showOdds = settings.display === "odds" && lastTick !== null;
+    const showOdds = settings.display === "odds" && lastTick !== null && !late;
     odds.classList.toggle("shown", showOdds);
     if (showOdds) {
         const [p0, p1] = percents(lastTick.p_team0);
@@ -178,7 +179,7 @@ function render() {
         queue.length = 0;  // the panel already says that these are not shown
     }
     // Each team that picked up a Rejuvenator has its own buff, which starts at its own pickup.
-    const buffs = settings.overlay_rejuv && lastRejuv && lastTick ? lastRejuv.buffs : [];
+    const buffs = settings.overlay_rejuv && lastRejuv && lastTick && !late ? lastRejuv.buffs : [];
     const running = buffs.flatMap((buff, team) => (buff && buff.window_end_s > lastTick.t_s ? [[team, buff.window_end_s - lastTick.t_s]] : []));
     rejuv.classList.toggle("shown", running.length > 0);
     if (running.length) {
@@ -194,6 +195,7 @@ function connect() {
         else if (message.type === "tick") lastTick = message;
         else if (message.type === "rejuv") lastRejuv = message;
         else if (message.type === "swing") showCard(message);
+        else if (message.type === "late") late = message.late;
         else if (message.type === "end") lastTick = lastRejuv = null;  // a card on air still finishes
         render();
     };
@@ -201,6 +203,7 @@ function connect() {
         // The last % would stay on air as if it were live. The next second brings the odds line back.
         // The cards go too: the panel counts this page as a new one when it connects again.
         lastTick = lastRejuv = null;
+        late = false;
         queue.length = 0;
         clearTimeout(hideTimer);
         hideTimer = null;
