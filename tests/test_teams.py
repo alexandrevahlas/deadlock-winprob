@@ -326,10 +326,6 @@ def test_a_failed_icon_fetch_is_one_error_line(monkeypatch, capsys, tmp_path, fa
     assert list(tmp_path.iterdir()) == []
 
 
-def test_every_fetched_icon_is_named_in_the_stream_settings():
-    assert set(ICONS) <= set(load_stream_settings().icons.values())
-
-
 def test_the_shipped_icons_are_set_for_headers_that_cards_use():
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
@@ -341,12 +337,13 @@ def test_the_shipped_icons_are_set_for_headers_that_cards_use():
 def test_every_card_header_is_in_the_icon_settings():
     causes = [cause for cause in HEADERS if cause != "Mid Boss stolen"]
     headers = {icon_name(cause, team) for cause in causes for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
+    headers -= {HEADERS["Team fight"], HEADERS["Soul lead"]}  # these stay on the panel
 
     assert headers == set(load_stream_settings().icons)
 
 
 def test_the_icons_and_starting_logos_ship_with_the_repo_and_logos_added_on_the_panel_do_not():
-    named = {*load_stream_settings().icons.values(), *load_teams(STARTING_TEAMS).values()} - {"shrine.png"}  # no icon yet
+    named = {*load_stream_settings().icons.values(), *load_teams(STARTING_TEAMS).values()} | set(ICONS)
     listed = subprocess.run(["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True)
 
     assert {Path(file).name for file in listed.stdout.splitlines()} == named | {"README.md"}

@@ -121,8 +121,8 @@ def test_a_fight_that_took_buildings_names_the_building_worth_the_most_even_when
     card = make_card(MODEL, before, after, start_s=1605, names=NAMES)
 
     assert card["top_causes"][0][0] == "Soul lead"
-    assert card["team"] == 1 and card["cause"] == "Shrine"
-    assert card["lines"][1] == "2 Shrines down"
+    assert card["team"] == 1 and card["cause"] == "Patron"  # a Patron always names the card
+    assert card["lines"][1] == "Patron down"
 
 
 def test_a_mid_boss_claim_with_a_respawn_and_no_kills_is_named_mid_boss_not_team_fight():
@@ -262,7 +262,7 @@ def test_every_overlay_header_is_title_case():
 def test_a_plural_header_keeps_the_one_building_icon_name():
     assert [icon_name(cause, 0) for cause in ("Walker", "Shrine", "Base Guardians", "Team fight")] == [
         "Walker Down",
-        "Shrine Down",
+        "Archmother Shrine Down",
         "Base Guardian Down",
         "Team Fight",
     ]

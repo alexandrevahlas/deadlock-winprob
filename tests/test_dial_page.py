@@ -1,0 +1,413 @@
+"""The card as a viewer sees it: the overlay page in a real Chrome at 1920x1080, on a clock the test moves."""
+
+import base64
+import io
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+from functools import cache
+from pathlib import Path
+
+import matplotlib.image
+import pytest
+
+from deadlock_winprob.delivery import load_stream_settings
+from dial_fixtures import START_S, message, mid_boss, mirrored, settings
+
+TESTS = Path(__file__).parent
+FRONTEND = TESTS.parent / "frontend"
+NODE = shutil.which("node")
+MINIMAP_TOP = 644  # the minimap's rim and the end of "Fly Cam" in the Night Shift broadcast
+SPECTATING_BOTTOM = 112
+FINAL_S = 2.5
+AT = [0.1, 0.7, FINAL_S, 7.9]
+AMBER, SAPPHIRE, WHITE = "amber", "sapphire", "white"
+
+
+def find_chrome() -> str | None:
+    playwright = Path.home() / "Library/Caches/ms-playwright"
+    places = [os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    places += [shutil.which(name) for name in ("google-chrome", "chromium", "chromium-browser")]
+    places += [str(p) for p in sorted(playwright.glob("chromium_headless_shell-*/*/chrome-headless-shell"))]
+    return next((p for p in places if p and Path(p).exists()), None)
+
+
+CHROME = find_chrome()
+pytestmark = pytest.mark.skipif(NODE is None or CHROME is None, reason="needs node and Chrome (set CHROME to its path)")
+
+LONG = ("Wandering Night Watchmen", "Interdimensional Rejects")  # 24 characters
+ONE_WORD = ("Counterintelligenceguild", "Interdimensionalrejects1")  # 24 too
+WALKER = {"walkers_0": 1}
+WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="110" y="10" width="80" height="80"/></svg>'
+RIFT = {"appeared_s": START_S - 30, "secured_s": START_S + 2, "secured_by": 0, "souls": [2800, 0]}
+
+
+def recap(before: float, after: float, pickups: list[int], last: int, **more) -> dict:
+    return message(before, after, trigger="Rejuv push", team=last, mid_bosses=[mid_boss(pickups, claimed_by=last)], **more)
+
+
+def scene(*messages: dict, at: list[float] = AT, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, **changes) -> dict:
+    scene = {"settings": settings(**changes), "messages": messages, "at": at, "missing": missing, "shot": shot}
+    return {**scene, "files": files or {}, "blank": blank, "undecoded": undecoded}
+
+
+SCENES = {
+    "sapphire gains": scene(message(0.787, 0.378, {"walkers_1": 1}), shot=True),
+    "amber gains": scene(message(0.213, 0.622, WALKER), shot=True),
+    "94 to 99": scene(message(0.94, 0.99, {"patrons_0": 1}), shot=True),
+    "94 to 99 sapphire": scene(message(0.06, 0.01, {"patrons_1": 1}), shot=True),
+    "walker": scene(message(0.322, 0.562, WALKER), shot=True),
+    "walker sapphire": scene(message(mirrored(0.322), mirrored(0.562), {"walkers_1": 1})),
+    "guardian": scene(message(0.40, 0.55, {"barrack_bosses_0": 1})),
+    "two shrines amber": scene(message(0.60, 0.80, {"shrines_0": 2})),
+    "two shrines sapphire": scene(message(0.40, 0.20, {"shrines_1": 2})),
+    "shrines of both, amber": scene(message(0.40, 0.70, {"shrines_0": 1, "shrines_1": 1})),
+    "shrines of both, sapphire": scene(message(0.60, 0.30, {"shrines_0": 2, "shrines_1": 1})),
+    "patron amber": scene(message(0.80, 0.95, {"patrons_0": 1})),
+    "patron sapphire": scene(message(0.20, 0.05, {"patrons_1": 1})),
+    "patron and shrines": scene(message(0.20, 0.05, {"patrons_1": 1, "shrines_1": 2})),
+    "mid boss": scene(message(0.445, 0.337, {"mid_boss_claims_1": 1}, trigger="Mid Boss", team=1, kills=(0, 0), mid_bosses=[mid_boss([0, 3], 1, 1, START_S)])),
+    "stolen": scene(message(0.445, 0.337, {"mid_boss_claims_1": 1}, trigger="Mid Boss", team=1, mid_bosses=[mid_boss([1, 2], 0, 1, START_S)])),
+    "recap": scene(recap(0.572, 0.901, [3, 0], 0)),
+    "recap, the other team gained": scene(recap(0.527, 0.70, [0, 3], 1)),
+    "split recap": scene(recap(0.231, 0.672, [2, 1], 1), shot=True),
+    "flat recap": scene(recap(0.52, 0.55, [3, 0], 0), shot=True),
+    "rift": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT])),
+    "end of lanes": scene(message(0.50, 0.802, trigger="End of lanes", team=0), shot=True),
+    "same printed percent": scene({**message(0.602, 0.604, WALKER), "flat": False}, shot=True),
+    "no logos": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["", ""]),
+    "one logo": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["leviathan.webp", ""]),
+    "long names": scene(message(0.787, 0.378, {"walkers_1": 1}, names=LONG), team_names=list(LONG)),
+    "long names, no logos": scene(message(0.787, 0.378, {"walkers_1": 1}, names=LONG), team_names=list(LONG), team_logos=["", ""]),
+    "pictures drawn as nothing": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT]), blank=True),
+    "pictures not ready": scene(message(0.322, 0.562, WALKER), undecoded=True),
+    "one-word names": scene(message(0.322, 0.562, WALKER, names=ONE_WORD), team_names=list(ONE_WORD)),
+    "one-word names, no logos": scene(message(0.787, 0.378, {"walkers_1": 1}, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]),
+    "long name with the buff": scene(recap(0.572, 0.901, [0, 3], 1, names=LONG), team_names=list(LONG)),
+    "no picture": scene(message(0.322, 0.562, WALKER), icons={}),
+    "picture does not load": scene(message(0.322, 0.562, WALKER), missing=(load_stream_settings().icons["Walker Down"],)),
+    "logo does not load": scene(message(0.787, 0.378, {"walkers_1": 1}), missing=("buff_enjoyers.png",)),
+    "wide logo": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["leviathan.webp", "wide.svg"], files={"wide.svg": WIDE}),
+    "no kills": scene(message(0.322, 0.562, WALKER, kills=(0, 0))),
+    "unknown totals": scene(message(0.322, 0.562, WALKER, totals=False)),
+    "left": scene(message(0.322, 0.562, WALKER), card_side="left", card_edge_px=40, card_bottom_px=300),
+    "two at once": scene(message(0.322, 0.562, WALKER), {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"}, at=[3, 7.9, 8.2, 11.5, 17.5]),
+    "odds line": scene(message(0.322, 0.562, WALKER), display="odds"),
+}
+
+
+@cache
+def browser_run() -> subprocess.CompletedProcess:
+    scenes = json.dumps(list(SCENES.values()))
+    return subprocess.run([NODE, TESTS / "browser.mjs", CHROME, FRONTEND], input=scenes, capture_output=True, text=True, timeout=300)
+
+
+@cache
+def played() -> dict[str, list[dict]]:
+    run = browser_run()
+    assert run.returncode == 0, run.stderr
+    return dict(zip(SCENES, json.loads(run.stdout)))
+
+
+def view(name: str, at: float = FINAL_S) -> dict:
+    return played()[name][SCENES[name]["at"].index(at)]
+
+
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo")]
+
+
+def hue(color) -> str:
+    """The name of a colour, from "rgb(…)" or the first three numbers of a pixel."""
+    r, g, b = (float(n) / 255 for n in re.findall(r"[\d.]+", color)[:3]) if isinstance(color, str) else color[:3]
+    if min(r, g, b) > 0.8:
+        return WHITE
+    return AMBER if r > b else SAPPHIRE
+
+
+# The title, the event and its time
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_every_card_is_titled_win_probability_from_the_first_frame_to_the_last(name):
+    for seen in played()[name]:
+        assert seen["shown"]
+        assert seen["title"]["text"].lower() == "win probability"
+        assert seen["title"]["box"]["top"] < seen["event"]["box"]["top"] < seen["band"]["top"]
+
+
+@pytest.mark.parametrize(
+    ("name", "what"),
+    [
+        ("walker", "Walker Down"), ("two shrines amber", "2 Shrines Down"), ("shrines of both, amber", "Shrine Down"),
+        ("shrines of both, sapphire", "Shrine Down"), ("patron and shrines", "Patron Down"), ("stolen", "Mid Boss Stolen"), ("recap", "Rejuvenator Buff Recap"),
+        ("rift", "Unstable Rift"), ("end of lanes", "End of Lanes"), 
+    ],
+)  # fmt: skip
+def test_the_event_and_its_time_stand_under_the_title(name, what):
+    assert (view(name)["what"]["text"], view(name)["time"]["text"]) == (what, "28:32")
+
+
+# Both %, the band and what moved
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("sapphire gains", ["38%", "62%"]), ("amber gains", ["62%", "38%"]), ("94 to 99", ["99%", "1%"]), ("94 to 99 sapphire", ["1%", "99%"]), ("end of lanes", ["80%", "20%"])],
+)
+def test_both_percents_are_white_and_final_from_2_5_seconds_to_the_end(name, expected):
+    for at in (FINAL_S, 7.9):
+        assert [p["text"] for p in view(name, at)["pct"]] == expected
+        assert [hue(p["color"]) for p in view(name, at)["pct"]] == [WHITE, WHITE]
+    assert all(p["text"] for p in view(name, 0.1)["pct"])
+
+
+@pytest.mark.parametrize("name", [name for name, played_scene in SCENES.items() if played_scene["shot"]])
+def test_the_picture_at_2_5_seconds_is_the_one_that_stays(name):
+    assert view(name, FINAL_S)["png"] == view(name, 7.9)["png"] != view(name, 0.7)["png"]
+
+
+def band_at(name: str, share: float, at: float = FINAL_S):
+    """The pixel in the middle of the band, at this share of the way from the left end to the right."""
+    seen = view(name, at)
+    picture = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"])))
+    band, centre = seen["band"], seen["centre"]
+    radius = (band["right"] - band["left"] + centre["right"] - centre["left"]) / 4
+    x = (band["left"] + band["right"]) / 2 - radius * math.cos(math.pi * share)
+    return picture[round(band["bottom"] - radius * math.sin(math.pi * share)), round(x)]
+
+
+@pytest.mark.parametrize(
+    ("name", "before", "after"),
+    [("sapphire gains", 0.787, 0.378), ("amber gains", 0.213, 0.622), ("walker", 0.322, 0.562), ("split recap", 0.231, 0.672)],
+)
+def test_the_band_is_true_to_scale_with_a_white_marker_and_the_moved_part_lighter(name, before, after):
+    low, high = sorted((before, after))
+    light = lambda share: sum(band_at(name, share)[:3])
+
+    assert hue(band_at(name, after)) == WHITE
+    assert [hue(band_at(name, s)) for s in (0.05, after - 0.04)] == [AMBER, AMBER]
+    assert [hue(band_at(name, s)) for s in (after + 0.04, 0.95)] == [SAPPHIRE, SAPPHIRE]
+    moved = [low + 0.04, (low + high) / 2, high - 0.04]
+    still = [low - 0.04, 0.05] if after > before else [high + 0.04, 0.95]
+    assert min(light(s) for s in moved) > max(light(s) for s in still) + 0.15
+    assert max(light(s) for s in moved) - min(light(s) for s in moved) < 0.15  # one tone, no stripes
+
+
+@pytest.mark.parametrize("name", ["sapphire gains", "walker", "end of lanes"])
+def test_the_band_is_round_and_the_plate_shows_outside_it(name):
+    seen, band = view(name), view(name)["band"]
+    picture = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"])))
+    for x in (band["left"] + 4, band["right"] - 4):
+        assert max(picture[round(band["top"] + 4), round(x)][:3]) < 0.4
+
+
+@pytest.mark.parametrize("name", ["end of lanes", "flat recap", "same printed percent"])
+def test_no_lighter_part_and_no_up_from_without_a_change_to_tell(name):
+    after = {"end of lanes": 0.802, "flat recap": 0.55, "same printed percent": 0.604}[name]
+    tones = [sum(band_at(name, s)[:3]) for s in (0.1, 0.3, after - 0.04)]
+
+    assert view(name)["from"] == [None, None]
+    assert max(tones) - min(tones) < 0.2
+
+
+@pytest.mark.parametrize(
+    ("name", "team", "text"),
+    [("sapphire gains", 1, "up from 21%"), ("amber gains", 0, "up from 21%"), ("94 to 99", 0, "up from 94%"), ("94 to 99 sapphire", 1, "up from 94%"), ("recap, the other team gained", 0, "up from 53%")],
+)
+def test_up_from_stands_under_the_team_that_gained_in_its_colour(name, team, text):
+    seen = view(name)
+    ours, theirs = seen["from"][team], seen["from"][1 - team]
+
+    assert (ours["text"], hue(ours["color"]), theirs) == (text, [AMBER, SAPPHIRE][team], None)
+    assert ours["box"]["top"] >= seen["names"][team]["box"]["bottom"] - 1
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_no_card_shows_a_bare_change_or_the_words_team_fight(name):
+    words = " ".join(t["text"] for t in view(name)["texts"])
+
+    assert "Team Fight" not in words and "Soul Lead" not in words
+    assert not re.search(r"(^| )[+-]\d+( |$|%)", words), words
+    assert "→" not in words
+
+
+# Who had the buff
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "colors"),
+    [
+        ("recap", "Leviathan had the buff", {"Leviathan": AMBER}),
+        ("recap, the other team gained", "Buff Enjoyers had the buff", {"Buff Enjoyers": SAPPHIRE}),
+        ("split recap", "Rejuvenators 2-1", {"2": AMBER, "1": SAPPHIRE}),
+        ("rift", "Leviathan took the rift", {"Leviathan": AMBER}),
+        ("long name with the buff", f"{LONG[1]} had the buff", {LONG[1]: SAPPHIRE}),
+    ],
+)
+def test_the_buff_line_says_who_had_it_in_words(name, text, colors):
+    seen = view(name)
+
+    assert (seen["credit"]["text"], hue(seen["credit"]["color"])) == (text, WHITE)
+    assert {p["text"]: hue(p["color"]) for p in seen["credit_parts"]} == colors
+
+
+def test_the_sign_stands_right_after_a_number_that_lost_a_digit():
+    width = lambda name: view(name)["pct"][0]["ink"]["right"] - view(name)["pct"][0]["ink"]["left"]
+
+    assert [view(name)["pct"][0]["text"] for name in ("patron sapphire", "two shrines sapphire")] == ["5%", "20%"]
+    assert width("patron sapphire") < 0.75 * width("two shrines sapphire")
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_no_digit_is_cut_and_the_sign_follows_it(name):
+    for seen in played()[name][2:]:
+        for digits, box in zip(seen["digits"], seen["digit_boxes"], strict=True):
+            ink = digits["ink"]
+            assert box["left"] - 0.5 <= ink["left"] and ink["right"] <= box["right"] + 0.5 and box["right"] - ink["right"] < 3, digits["text"]
+
+
+# The centre
+
+ICONS = load_stream_settings().icons
+
+
+@pytest.mark.parametrize(
+    ("name", "icon"),
+    [
+        ("walker", "Walker Down"), ("walker sapphire", "Walker Down"), ("guardian", "Base Guardian Down"), ("end of lanes", "End of Lanes"),
+        ("mid boss", "Mid Boss Down"), ("stolen", "Mid Boss Stolen"), ("rift", "Unstable Rift"), ("recap", "Rejuvenator Buff Recap"),
+        ("two shrines amber", "Archmother Shrine Down"), ("two shrines sapphire", "Hidden King Shrine Down"),
+        ("shrines of both, amber", "Archmother Shrine Down"), ("shrines of both, sapphire", "Hidden King Shrine Down"),
+        ("patron amber", "Archmother Down"), ("patron sapphire", "Hidden King Down"),
+        ("patron and shrines", "Hidden King Down"),
+    ],
+)  # fmt: skip
+def test_the_centre_is_the_picture_of_what_the_header_names(name, icon):
+    assert view(name)["picture"]["file"] == ICONS[icon]
+
+
+@pytest.mark.parametrize("name", [n for n in CARDS if n not in ("no picture", "picture does not load")])
+def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
+    drawing, centre = view(name)["picture"], view(name)["centre"]
+    middle, height = (centre["left"] + centre["right"]) / 2, centre["bottom"] - centre["top"]
+
+    assert abs((drawing["left"] + drawing["right"]) / 2 - middle) <= 2
+    assert min(drawing["bottom"], centre["bottom"]) - max(drawing["top"], centre["top"]) >= 0.5 * height
+    if drawing["right"] - drawing["left"] < 1.9 * height:  # not a photo, which the round centre cuts
+        above = max(centre["top"], drawing["top"])
+        assert drawing["top"] >= centre["top"] - 2 and drawing["bottom"] <= centre["bottom"] + 2, above
+
+
+@pytest.mark.parametrize("name", ["no picture", "picture does not load"])
+def test_without_a_picture_the_time_takes_the_centre_and_leaves_the_header(name):
+    for seen in played()[name]:
+        assert (seen["picture"], seen["centre_time"]["text"], seen["time"]) == (None, "28:32", None)
+    assert view("walker")["centre_time"] is None
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_a_logo_never_grows_out_of_its_place(name):
+    for seen in played()[name]:
+        holders = [logo["box"] for logo in seen["logos"] if logo]
+        for image, holder in zip(seen["logo_images"], holders, strict=True):
+            assert image["right"] - image["left"] <= 50 and image["bottom"] - image["top"] <= 50
+            assert abs(image["left"] + image["right"] - holder["left"] - holder["right"]) <= 12
+
+
+def test_a_logo_shows_nothing_outside_its_place():
+    drawing, holder = view("wide logo")["logo_images"][1], view("wide logo")["logos"][1]["box"]
+
+    assert drawing["right"] - drawing["left"] > 50  # the empty part of its file is hidden
+    assert view("wide logo")["logo_overflow"] == ["hidden", "hidden"]
+    assert drawing["left"] + 0.75 * (drawing["right"] - drawing["left"]) == pytest.approx((holder["left"] + holder["right"]) / 2, abs=1)
+
+
+def test_a_picture_shows_only_once_it_is_in_its_place():
+    for seen in played()["pictures not ready"]:
+        assert (seen["shown"], seen["picture"], seen["logo_images"]) == (True, None, [])
+
+
+def test_a_logo_that_does_not_load_leaves_the_name_alone():
+    seen = view("logo does not load")
+
+    assert seen["logos"][0] and seen["logos"][1] is None
+    assert [n["text"] for n in seen["names"]] == ["Leviathan", "Buff Enjoyers"]
+
+
+# The rows
+
+
+def test_the_two_rows_have_their_label_in_the_middle_and_each_teams_number_on_its_side():
+    seen = view("sapphire gains")
+
+    assert [[c["text"].lower() for c in r] for r in seen["rows"]] == [["2", "kills", "4"], ["+9.6k", "souls", "+10.4k"]]
+    middle = (seen["card"]["left"] + seen["card"]["right"]) / 2
+    for left, label, right in seen["rows"]:
+        assert abs((label["ink"]["left"] + label["ink"]["right"]) / 2 - middle) <= 2
+        assert left["ink"]["right"] < label["ink"]["left"] and label["ink"]["right"] < right["ink"]["left"]
+
+
+@pytest.mark.parametrize(("name", "labels"), [("no kills", ["souls"]), ("mid boss", ["souls"]), ("unknown totals", []), ("end of lanes", ["kills", "souls"])])
+def test_a_row_with_nothing_to_say_is_left_out(name, labels):
+    assert [r[1]["text"].lower() for r in view(name)["rows"]] == labels
+
+
+# Layout
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_nothing_is_under_14_px_cut_or_outside_the_card(name):
+    seen = view(name)
+    for text in seen["texts"]:
+        assert text["size"] >= 14, text
+        ink, card = text["ink"], seen["card"]
+        assert card["left"] + 6 <= ink["left"] and ink["right"] <= card["right"] - 6 and ink["bottom"] <= card["bottom"] - 6, text
+        assert "…" not in text["text"]
+    if seen["names"][0]["box"]["top"] < seen["names"][1]["box"]["bottom"]:
+        assert seen["names"][0]["ink"]["right"] < seen["names"][1]["ink"]["left"]
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_each_teams_name_is_whole_inside_its_own_box(name):
+    for shown in view(name)["names"]:
+        ink, box = shown["ink"], shown["box"]
+        assert box["left"] - 1 <= ink["left"] and ink["right"] <= box["right"] + 1, shown
+        assert box["top"] - 4 <= ink["top"] and ink["bottom"] <= box["bottom"] + 4, shown  # a line's own room is 27 px, on lines of 20
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_nothing_jumps_while_the_card_is_on(name):
+    places = [[seen["card"], seen["band"], seen["centre"], [r[1]["box"]["top"] for r in seen["rows"]], [n["box"] for n in seen["names"]]] for seen in played()[name][1:]]
+
+    assert places[0] == places[1] == places[2]
+
+
+@pytest.mark.parametrize("name", [n for n in CARDS if n != "left"])
+def test_every_card_ends_at_639_and_clears_the_minimap_and_spectating(name):
+    card = view(name)["card"]
+
+    assert (round(card["bottom"]), round(card["right"])) == (639, 1908)
+    assert card["bottom"] < MINIMAP_TOP and card["top"] > SPECTATING_BOTTOM
+
+
+def test_the_card_can_go_to_the_left_at_another_height():
+    card = view("left")["card"]
+
+    assert (round(card["left"]), round(card["bottom"])) == (40, 780)
+
+
+# On and off
+
+
+def test_two_cards_that_arrive_together_are_shown_one_after_the_other():
+    first, still, between, second, after = played()["two at once"]
+
+    assert (first["what"]["text"], still["what"]["text"], second["what"]["text"]) == ("Walker Down", "Walker Down", "Shrine Down")
+    assert not between["shown"] and not after["shown"]
+
+
+def test_no_card_shows_while_the_odds_line_is_on():
+    assert not any(seen["shown"] for seen in played()["odds line"])

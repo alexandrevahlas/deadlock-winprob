@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line
+from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line, swing_cause
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import run
 from deadlock_winprob.model import Model
@@ -27,6 +27,7 @@ from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDe
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
 DISPLAYS = ("cards", "odds")
+SIDES = ("left", "right")
 
 
 @dataclass
@@ -36,6 +37,10 @@ class StreamSettings:
     display: str = "cards"
     card_s: float = 8
     overlay_rejuv: bool = False
+    # Where a card stands, in pixels of a 1920x1080 stream: from that side, and its foot from the bottom.
+    card_side: str = "right"
+    card_edge_px: int = 12
+    card_bottom_px: int = 441
     team_names: list[str] = field(default_factory=lambda: list(DEFAULT_NAMES))
     # Images made for the stream, as file names in frontend/assets/; empty shows text only.
     team_logos: list[str] = field(default_factory=lambda: ["", ""])
@@ -47,7 +52,14 @@ class StreamSettings:
 
 def load_stream_settings(path: Path = STREAM_CONFIG) -> StreamSettings:
     with path.open("rb") as f:
-        return StreamSettings(**tomllib.load(f))
+        settings = StreamSettings(**tomllib.load(f))
+    if settings.card_side not in SIDES:
+        raise ValueError(f"card_side must be one of {SIDES}")
+    if not 0 <= settings.card_edge_px < 1920:
+        raise ValueError("card_edge_px must be from 0 to 1919")
+    if not 0 <= settings.card_bottom_px < 1080:
+        raise ValueError("card_bottom_px must be from 0 to 1079")
+    return settings
 
 
 def encode(message: dict[str, Any]) -> str:
@@ -81,7 +93,7 @@ def pipeline(
     """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge. Swings are
     detected and their causes split on the game-state model alone, so the edge fading out never makes
     a card; a card prints the shown probability, and the edge's change is its own cause."""
-    detector = SwingDetector(config)
+    detector = SwingDetector(config, lambda swing: swing_cause(card_model(model, swing), swing))
     last_mid_boss = None
     last_urn = None
     previous = None
@@ -113,9 +125,13 @@ def pipeline(
             yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
 
 
+def card_model(model: Model, swing: Swing) -> Model:
+    """The model a swing's card is split into causes with."""
+    return night_shift_model(model) if "night_shift" in swing.after_row else model
+
+
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
-    if "night_shift" in swing.after_row:
-        model = night_shift_model(model)
+    model = card_model(model, swing)
     card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team)
     if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1

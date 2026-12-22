@@ -16,11 +16,12 @@ Three recaps are made whatever the change: the end of the laning phase and a Rej
 ends, once the fight going on is over, and a rift once a team secures it (see rift_swing).
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
-airs before the end of lanes, what starts during a Rejuvenator buff is covered by its recap, and
-two cards are at least cooldown_s apart.
+airs before the end of lanes, what starts during a Rejuvenator buff is covered by its recap, two
+cards are at least cooldown_s apart, and a fight airs only if its card names an objective.
 """
 
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,7 @@ BUILDING_CAUSES = {
     "shrines": "Shrine",
     "patrons": "Patron",
 }
+OBJECTIVES = {*BUILDING_CAUSES.values(), "Mid Boss"}  # the causes a fight's card can air with
 REJUVENATORS = 3
 
 # Feature changes that make a second part of a fight: kills, deaths, buildings and the Mid Boss.
@@ -90,6 +92,11 @@ def points(before: float, after: float) -> float:
     return round(100 * (after - before), 9)
 
 
+def percent(p: float) -> int:
+    """The whole % shown for p: never 0 or 100, which would call a game that is still on."""
+    return min(99, max(1, round(100 * p)))
+
+
 def mid_boss_killed(previous: dict[str, Any], current: dict[str, Any]) -> bool:
     return any(current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"] for kind in ("kills", "claims") for team in (0, 1))
 
@@ -122,10 +129,12 @@ def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
 
 
 class SwingDetector:
-    """Feed runner rows one at a time, in order; each call returns the swings that fire there."""
+    """Feed runner rows one at a time, in order; each call returns the swings that fire there. cause
+    gives the cause a swing's card prints; without it every fight counts as one with an objective."""
 
-    def __init__(self, config: SwingConfig) -> None:
+    def __init__(self, config: SwingConfig, cause: Callable[[Swing], str] | None = None) -> None:
         self.config = config
+        self.cause = cause
         self.previous: dict[str, Any] | None = None
         self.recent: list[dict[str, Any]] = []  # the last hold_s rows
         self.fight: dict[str, Any] | None = None
@@ -177,9 +186,14 @@ class SwingDetector:
         team = 0 if swing.after >= swing.before else 1
         if held is None and pregame_outweighs(team, swing.before_row, swing.after_row, self.config.threshold_pts):
             held = "pre-game edge"
+        if held is None and not self.names_objective(swing):
+            held = "no objective"
         if held is None:
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
+
+    def names_objective(self, swing: Swing) -> bool:
+        return swing.trigger is not None or self.cause is None or self.cause(swing) in OBJECTIVES
 
     def held(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> str | None:
         """Why a swing stays off the overlay, or None. laning is the state before its second;
@@ -411,6 +425,8 @@ class SwingDetector:
         )
 
 
-def detect_swings(rows: list[dict[str, Any]], config: SwingConfig) -> list[Swing]:
-    detector = SwingDetector(config)
+def detect_swings(
+    rows: list[dict[str, Any]], config: SwingConfig, cause: Callable[[Swing], str] | None = None
+) -> list[Swing]:
+    detector = SwingDetector(config, cause)
     return [swing for row in rows for swing in detector.feed(row)]

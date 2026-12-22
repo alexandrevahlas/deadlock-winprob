@@ -3,7 +3,7 @@
 For every card it lists the fight, the change, the named cause and the top 3 causes, and what the
 match data says happened from the second before the fight to the card: kills each team got, buildings
 each team destroyed and the Mid Bosses. The named cause matches when:
-- Mid Boss: a Mid Boss was claimed by the gaining team in the fight ("stolen" must agree too);
+- Mid Boss: a Mid Boss was claimed by the gaining team in the fight, after the other team killed it if the card says "stolen";
 - a building: the gaining team destroyed one of that kind in the fight;
 - Team fight: the gaining team got more kills than it gave;
 - Soul lead: the gaining team got more kills than it gave, or took a building or a Mid Boss
@@ -19,7 +19,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from deadlock_winprob.cards import DEFAULT_NAMES, make_card
+from deadlock_winprob.cards import DEFAULT_NAMES, make_card, swing_cause
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import PlayerRow, metadata_players
 from deadlock_winprob.live_runner import DEFAULT_MODEL, run
@@ -67,7 +67,7 @@ def cause_matches(card: dict[str, Any], facts: dict[str, Any]) -> bool | None:
     kills_won = facts["kills"][team] > facts["kills"][1 - team]
     claimed = [m for m in facts["mid_bosses"] if m["claimed_by"] == team]
     if cause == "Mid Boss":
-        return any((m["killed_by"] != m["claimed_by"]) == card["stolen"] for m in claimed)
+        return any(m["killed_by"] != team or not card["stolen"] for m in claimed)
     if cause in CAUSE_BUILDING:
         return facts["buildings"][team][CAUSE_BUILDING[cause]] > 0
     if cause == "Team fight":
@@ -92,7 +92,7 @@ def match_cards(recording: Path, players: list[PlayerRow], model: Model, config:
     rows = list(run(read_recording(recording), model))
     seconds = [r for r in rows if "t_s" in r]
     cards = []
-    for swing in detect_swings(rows, config):
+    for swing in detect_swings(rows, config, lambda swing: swing_cause(model, swing)):
         card = make_card(model, swing.before_row, swing.after_row, swing.start_s, DEFAULT_NAMES, swing.trigger, swing.rows, swing.team)
         facts = fight_facts(players, swing.start_s, swing.end_s)
         cards.append({"swing": swing, "card": card, "facts": facts, "matches": cause_matches(card, facts)})

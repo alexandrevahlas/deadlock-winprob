@@ -377,7 +377,7 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     edge_cause = dict(guardian["card"]["top_causes"])[PREGAME_CAUSE]
 
     assert [m["t_s"] for m in plain] == [m["t_s"] for m in with_prior]
-    assert all(m["on_air"] for m in plain)  # without the prior the same cards go on air
+    assert [m["held"] for m in plain] == ["no objective", None]  # without the prior the Guardian's card goes on air
     assert guardian["card"]["team"] == 0
     assert shown_gain < config.threshold_pts / 2
     assert guardian["on_air"] is False and guardian["held"] == "pre-game edge"

@@ -54,13 +54,14 @@ live:      spectator feed ─> patched live-events server ─> GameState ─┘ 
 
 The logistic's change in logit between two moments splits exactly into one term per input plus a time term ([attribution.py](src/deadlock_winprob/attribution.py)). Terms are grouped into causes: Mid Boss, Shrine, Walker, Guardian, Base Guardians, Patron, Team fight, Respawns, Rift, Soul lead and Time, with each second's souls credited to that second's kills and buildings. The causes add up to the printed change.
 
-- A fight makes one card, 20 seconds after its last kill or objective or once it has lasted 2 minutes, if it moved the probability by 10 points or more. The card covers the whole fight and names the objective that gave the most points, so a base push is one card and two traded Walkers are none.
-- A Mid Boss makes its own card once its Rejuvenators are picked up, so a steal is credited to the team that stole it. What starts while the buff runs is covered by its recap.
+- A fight makes one card, 20 seconds after its last kill or objective or once it has lasted 2 minutes, if it moved the probability by 10 points or more. The card covers the whole fight and names the objective that gave the most points, or the Patron if it fell, so a base push is one card and two traded Walkers are none.
+- A fight that took no objective (lane Guardians do not count) stays on the caster panel.
+- A Mid Boss makes its own card once its Rejuvenators are picked up, so a steal is credited to the team that stole it. "Stolen" means the other team killed it and got fewer of the Rejuvenators. What starts while the buff runs is covered by its recap.
 - Nothing goes on air before the End of lanes card, and two cards are at least 60 seconds apart. The caster panel still lists the cards held back, with the reason.
-- An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what a team did with the buff, and an Unstable Rift card the fight around a secured rift.
-- The card names the event; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
+- An End of lanes card sums up the laning phase, a Rejuvenator Buff Recap card what happened during the buff (with the count when both teams got Rejuvenators), and an Unstable Rift card the fight around a secured rift.
+- The card names the event and shows both teams' probability, what it was before, and the kills and souls of the fight; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
 
-Thresholds, hold and cooldown times are in `config/swings.toml`; how long a card stays on screen (8 seconds) is in `config/stream.toml`.
+Thresholds, hold and cooldown times are in `config/swings.toml`; how long a card stays on screen (8 seconds) and where it stands are in `config/stream.toml`.
 
 ### Night Shift odds
 
@@ -103,10 +104,10 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 
 `watch` starts the live-events container if needed, spectates the match, records it to `recordings/<match_id>.jsonl.gz`, and serves two pages:
 
-- `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
+- `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Set the source to 1920x1080: cards are placed for that size. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes, Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-Team names, logos, card icons, delay and display mode are in `config/stream.toml`. Logos and icons are in `frontend/assets/`; without an image a card shows the team's name alone and no icon. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
+Team names, logos, card pictures, delay and display mode are in `config/stream.toml`. Logos and pictures are in `frontend/assets/`; without them a card shows the team's name alone, and the time in place of the picture. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
 
