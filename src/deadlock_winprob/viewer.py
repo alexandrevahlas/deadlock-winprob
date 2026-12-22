@@ -26,6 +26,7 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
+from deadlock_winprob.attribution import HERO_TIMES_S, draft_odds, hero_curves
 from deadlock_winprob.broadcasts import BROADCAST_MAX_AGE_S, ConfirmSpectate, broadcast_for, open_broadcasts
 from deadlock_winprob.delivery import STREAM_CONFIG, load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
@@ -339,6 +340,22 @@ class Viewer:
         self.session.set_teams([first, "" if second == first else second])
         broadcast(self.clients, json.dumps({"type": "teams", "names": self.session.header["teams"]}))
 
+    def hero_message(self, teams: list[list[str]]) -> dict[str, Any]:
+        """What the model gives the heroes of each team when the game is level. A hero it does not know has
+        no points, and then there is no total."""
+        model = load_model(self.files.model)
+        names = hero_names(self.get, self.files.heroes)
+        curves = dict(hero_curves(model, names))
+        ids = {name: hero_id for hero_id, name in names.items() if name in curves}
+        known = all(name in ids for team in teams for name in team)
+        return {
+            "type": "heroes",
+            "teams": teams,
+            "minutes": [t_s // 60 for t_s in HERO_TIMES_S],
+            "points": {name: curves[name] for team in teams for name in team if name in ids},
+            "together": draft_odds(model, *([ids[name] for name in team] for team in teams)) if known else None,
+        }
+
     async def release_loop(self) -> None:
         while True:
             self.keep_closing_time()
@@ -364,6 +381,10 @@ class Viewer:
             self.set_delay(message["value"])
         elif cmd == "teams":
             self.set_teams(message["names"])
+        elif cmd == "heroes":
+            amber, sapphire = message["teams"]
+            with suppress(OSError, HTTPException):  # no model or no hero names: the heroes cannot be clicked
+                await client.send(json.dumps(await asyncio.to_thread(self.hero_message, [list(amber), list(sapphire)])))
 
     async def handler(self, client: ServerConnection) -> None:
         self.clients.add(client)

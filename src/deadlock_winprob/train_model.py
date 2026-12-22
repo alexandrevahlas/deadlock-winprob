@@ -30,13 +30,12 @@ from deadlock_winprob.metrics import (  # noqa: E402
     log_loss,
     time_bucket,
 )
-from deadlock_winprob.attribution import input_weights  # noqa: E402
+from deadlock_winprob.attribution import HERO_TIMES_S, hero_curves  # noqa: E402
 from deadlock_winprob.model import (  # noqa: E402
     KINDS,
     VALIDATION_FRACTION,
     Model,
     TrainingRow,
-    calibrated,
     fit_and_select,
     read_rows,
     save,
@@ -57,7 +56,6 @@ MAX_PER_TEAM = {"guardians": 3, "walkers": 3, "barrack_bosses": 3, "shrines": 2}
 RARE_SHARE = 0.01  # an event seen in fewer games than this at a time is "not seen"
 ECE_LIMIT_OVERALL = 0.03
 ECE_LIMIT_BUCKET = 0.05
-HERO_TIMES_S = (600, 1200, 1800, 2400)
 
 Interval = tuple[float, float, float]
 
@@ -241,18 +239,6 @@ def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picke
         rows = [r for r in test_rows if r["game_update"] == update]
         table.append(score(f"{update} (test, picked)", rows, np.array(picked.predict_rows(rows))))
     return table
-
-
-def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[float]]]:
-    """Each hero's effect on P(Team0 wins) in points at HERO_TIMES_S, when Team0 has it and Team1
-    does not, around an even game. By name."""
-    weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
-    curves = []
-    for hero_id in model.fitted["heroes"]:
-        raw = np.array([1 / (1 + np.exp(-w[f"hero_{hero_id}"])) for w in weights])
-        points = [float(p) for p in 100 * (calibrated(model.calibrator, raw) - 0.5)]
-        curves.append((names.get(hero_id, str(hero_id)), points))
-    return sorted(curves)
 
 
 def reliability_plot(rows: list[TrainingRow], p: np.ndarray, title: str, path: Path) -> None:
