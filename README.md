@@ -79,25 +79,19 @@ The client spectates a match once and connects and reconnects through its broadc
 
 ## Running a broadcast
 
-Install [uv](https://docs.astral.sh/uv/) and Docker. On macOS, LightGBM also needs the OpenMP runtime: `brew install libomp`.
+Clone this repository with git, or download it as a zip, then double-click `Start.command` on a Mac, or `Start.bat` on Windows. It asks before it installs [uv](https://docs.astral.sh/uv/), the only thing it needs, and opens the start page. A line there says what is missing before a live match, with a button that gets it: [Docker](https://www.docker.com/products/docker-desktop/), the live feed (built once from `server/Dockerfile`, in about 5 minutes) and the past Night Shift results.
 
-Build the patched live-events server once:
+- **On a Mac**, a file that was downloaded is blocked the first time: open System Settings, Privacy & Security, and press Open Anyway.
+- **On Windows** it was not tried yet.
+- **A new version** gets an Update button in a clone on its `main` branch, as long as no file was changed by hand. A copy from a zip has no such button: download it again, and copy over `data`, `recordings` and the `team-` pictures of `frontend/assets` from the old one.
 
-```
-git clone https://github.com/deadlock-api/deadlock-api.git && cd deadlock-api
-git checkout ac4ed357cb99c5efacb77c0f114c5cfe7bd8a1bf
-git apply /path/to/deadlock-winprob/server/live-events.patch
-docker build -f live-events/Dockerfile -t live-events-patched:local \
-  --label winprob.patch=$(shasum -a 256 /path/to/deadlock-winprob/server/live-events.patch | cut -d" " -f1) .
-```
-
-`winprob` runs it in a container that only this computer can reach. After building it again, remove the old container with `docker rm -f live-events-patched`: `start` or `watch` makes the new one.
-
-Then, from this repository, one command for the whole evening:
+From a terminal, the same is:
 
 ```
 uv run winprob start                        # http://localhost:8765
 ```
+
+The live feed runs in a container that only this computer can reach.
 
 The start page opens a match by its id, goes from one match to the next, and has the teams, the stream delay, the link for OBS, a test card and a recorded match to try everything with. When the players last played for the other side's team, or for a team that is not picked, the start page and the panel say so; nothing changes on stream by itself. The panel, the overlay and the match viewer below run with it.
 
@@ -159,7 +153,7 @@ Fetch before a broadcast, never during a game. A player new to Night Shift rates
 
 ## Reproducing the model
 
-The trained model comes with the repository (`models/model.json`), so none of this is needed to run a broadcast or the viewer.
+The trained model comes with the repository (`models/model.json`), so none of this is needed to run a broadcast or the viewer. On macOS, LightGBM needs the OpenMP runtime: `brew install libomp`.
 
 ```
 uv run python -m deadlock_winprob.build_training_data   # data/ from the deadlock-api dump
@@ -182,9 +176,12 @@ uv run python -m deadlock_winprob.replay_parity --new 10             # docs/repl
 
 `live_runner` prints one JSON line per second: game time, features, `p_team0`, and the Mid Boss, rift and Soul Urn state shown on stream. Missing ticks give a gap row, and the last row holds the winner once a Core falls. The parity and swings reports read official match data from the dump, or from `/v1/matches/<match_id>/metadata` responses saved as `<dir>/<match_id>.json` for matches the dump does not have yet.
 
-`replay_parity` reads full match replays, which Valve deletes after about 30 days, through the live code and compares them with the training rows. It needs a second build of the live-events server that can read replay files. In the deadlock-api checkout above, with `live-events.patch` already applied:
+`replay_parity` reads full match replays, which Valve deletes after about 30 days, through the live code and compares them with the training rows. It needs a second build of the live-events server that can read replay files. In a checkout of deadlock-api:
 
 ```
+git clone https://github.com/deadlock-api/deadlock-api.git && cd deadlock-api
+git checkout ac4ed357cb99c5efacb77c0f114c5cfe7bd8a1bf
+git apply /path/to/deadlock-winprob/server/live-events.patch
 git apply /path/to/deadlock-winprob/server/replay-events.patch
 docker build -f live-events/Dockerfile -t live-events-replay:local .
 ```
@@ -210,8 +207,8 @@ docker run -d --name live-events-replay -p 127.0.0.1:3100:3000 -v "$PWD/data/rep
 | `pregame.py`, `pregame_report.py`, `night_shift_report.py` | player ratings, the pre-game edge and the Night Shift correction |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
 | `replays.py`, `replay_parity.py` | full match replays through the live code, and their parity check |
-| `server/live-events.patch` | the live-events server patch |
-| `server/replay-events.patch` | adds a route that reads replay files, on top of the first patch |
+| `Start.command`, `Start.bat`, `first_run.py` | the files to double-click, and what is missing before a live match |
+| `server/` | the live-events server: its Dockerfile and patch, and `replay-events.patch`, which adds a route that reads replay files |
 | `docs/` | reports, the README picture and the Night Shift match ids |
 
 ## Known limits
