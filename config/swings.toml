@@ -30,3 +30,7 @@ mid_boss_settle_s = 20
 lanes_end_guardians = 3
 lanes_end_floor_s = 540
 lanes_end_cap_s = 840
+
+# A fight with no objective airs only as "takes the lead": the win probability moved by this many
+# percentage points or more, and the favourite changed.
+lead_pts = 20

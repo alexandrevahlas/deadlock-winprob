@@ -63,7 +63,7 @@ function apply(m) {
       match.events.push({ t: m.t_s, team: item.team, what: item.what, action: eventAction(item) });
     }
   } else if (m.type === "swing") {
-    match.swings.push({ id: m.id, t: m.t_s, start: m.start_s, before: m.before, after: m.after, team: m.card.team, card: m.card, get label() { return `${m.card.header}, ${gainText(this)}`; } });
+    match.swings.push({ id: m.id, t: m.t_s, start: m.start_s, before: m.before, after: m.after, team: m.card.team, card: m.card, get label() { return `${listTitle(m.card)}, ${gainText(this)}`; } });
   } else if (m.type === "gap") match.gaps.push({ from: m.from_s, to: m.to_s });
   else if (m.type === "roster") match.players = m.players;
   else if (m.type === "ratings") match.ratings = m.applied;
@@ -215,6 +215,11 @@ function drawSwings() {
   $("swings").replaceChildren(...match.swings.toReversed().map(drawSwing));
 }
 
+// "Takes the Lead" alone in a list does not say who, or that it is the win probability.
+function listTitle(card) {
+  return card.cause === "Takes the lead" ? `${teamName(card.team)} takes the lead in win probability` : card.header;
+}
+
 function gainText({ before, after, team }) {
   return `${teamName(team)} ${percents(before)[team]}% to ${percents(after)[team]}%`;
 }
@@ -228,7 +233,7 @@ function drawSwing(swing) {
   button.onclick = () => chart.pick(swing);
 
   const top = node("div", undefined, "swing-top");
-  top.append(node("span", clock(t), "num"), node("span", card.header), node("span", gainText(swing), "gain"));
+  top.append(node("span", clock(t), "num"), node("span", listTitle(card)), node("span", gainText(swing), "gain"));
 
   // The mark moves right when Amber gains, like the line where the two colours meet in the odds bar above.
   const track = node("div", undefined, "track");

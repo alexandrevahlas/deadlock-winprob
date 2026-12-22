@@ -26,19 +26,25 @@ team_names = ["Amber", "Sapphire"]
 # shows the team's name alone. Teams picked on the panel bring their own.
 team_logos = ["", ""]
 
-# The icon beside each card header, as a file name in frontend/assets/. They are Valve's.
-# A header with no file, or not listed here, shows no icon.
+# Where a card stands, in pixels of a 1920x1080 stream: how far from the left or right side, and how
+# far its foot is from the bottom. This is above the minimap and under "Spectating". Give the browser
+# source in OBS that size too, or part of the card is outside it.
+card_side = "right"
+card_edge_px = 12
+card_bottom_px = 441
+
+# The picture in the middle of each card, as a file name in frontend/assets/. They are Valve's. With no
+# file the time takes its place. A team that takes the lead shows its logo.
 [icons]
-"Walker Down" = "walker.svg"
-"Base Guardian Down" = "guardian.svg"
-"Guardian Down" = "guardian.svg"
-"Shrine Down" = "shrine.png"  # no file yet: the card shows no icon
-"Hidden King Down" = "hidden_king.png"  # a "Patron Down" card shows the Patron that fell
-"Archmother Down" = "archmother.png"
-"Mid Boss Down" = "mid_boss.png"
-"Mid Boss Stolen" = "mid_boss.png"
-"Rejuvenator Buff Recap" = "rejuvenator.svg"
+"Walker Down" = "walker_portrait.png"
+"Base Guardian Down" = "guardian_portrait.png"
+"Guardian Down" = "guardian_portrait.png"
+"Archmother Shrine Down" = "shrine_archmother.png"  # a Shrine or a Patron is the one that fell
+"Hidden King Shrine Down" = "shrine_hidden_king.png"
+"Archmother Down" = "archmother_portrait.png"
+"Hidden King Down" = "hidden_king_portrait.png"
+"Mid Boss Down" = "mid_boss_portrait.png"
+"Mid Boss Stolen" = "mid_boss_portrait.png"
+"Rejuvenator Buff Recap" = "rejuvenator_gold.png"
 "Unstable Rift" = "rift.svg"
-"Team Fight" = "team_fight.svg"
-"Soul Lead" = "souls.svg"
-"End of Lanes" = "guardian.svg"  # the phase that ends when the lane Guardians fall
+"End of Lanes" = "guardian_portrait.png"  # the phase that ends when the lane Guardians fall
