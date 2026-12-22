@@ -102,7 +102,7 @@ def cmd_session_report(args: argparse.Namespace) -> int:
     info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
     notes, later = RECORDINGS / f"{args.match_id}.notes.jsonl", [] if args.recording else later_parts(recording)
     text = report(args.match_id, recording, notes, load(args.model), load_config(), info, later)
-    out = args.out or Path("planning/reviews") / f"session-{args.match_id}.md"
+    out = args.out or RECORDINGS / f"session-{args.match_id}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
     print(text)
