@@ -482,6 +482,7 @@ def test_a_match_that_is_over_is_still_live_for_a_stream_that_is_behind(files):
         await overlay.until(reset)
         await panel.send("delay", value=0)
         await overlay.until(tick_at(19))
+        await asyncio.sleep(0.3)  # what the old delay still held would come now
         assert not overlay.of("swing")  # the card of the first match went with it
 
     evening(files, api, play)
@@ -1356,11 +1357,19 @@ def test_a_computer_without_one_of_the_addresses_of_localhost_can_still_watch(mo
     watch_module.check_port(0)
 
 
-def test_a_port_that_cannot_exist_is_not_called_used(browser, capsys):
-    assert start_command(99999) == 1
-    assert "99999 cannot be used" in capsys.readouterr().err
-    with pytest.raises(WatchError, match="99999 cannot be used"):
-        watch_module.check_port(99999)
+def test_a_port_that_is_not_allowed_is_not_called_used():
+    refused = PermissionError(errno.EACCES, "Permission denied")
+    assert watch_module.port_problem(80, "--port", refused) == "port 80 cannot be used (Permission denied): choose another port with --port."
+
+
+@pytest.mark.parametrize("port", [99999, -1])
+def test_a_port_that_does_not_exist_is_refused(browser, capsys, port):
+    """Linux would take another one, and the page would be at another address than the one shown."""
+    for ports, option in (((port,), "--port"), ((free_port(), port), "--viewer-port")):
+        assert start_command(*ports) == 1
+        assert capsys.readouterr().err == f"error: port {port} does not exist: choose one from 0 to 65535 with {option}.\n"
+    with pytest.raises(WatchError, match=f"{port} does not exist"):
+        watch_module.check_port(port)
     assert browser == []
 
 

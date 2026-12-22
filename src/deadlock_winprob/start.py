@@ -35,7 +35,16 @@ from deadlock_winprob.stream_server import ASSETS, FRONTEND, MAX_MESSAGE_BYTES, 
 from deadlock_winprob.teams import STARTING_TEAMS, clean_name
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import Files, Viewer, load_model
-from deadlock_winprob.watch import STOP_WAIT_S, WatchError, ensure_container, keep_ratings, port_problem, read_configs, recorded
+from deadlock_winprob.watch import (
+    STOP_WAIT_S,
+    WatchError,
+    check_port_number,
+    ensure_container,
+    keep_ratings,
+    port_problem,
+    read_configs,
+    recorded,
+)
 
 PORT = 8765
 MARK = "X-Winprob"  # on the start page's answer, so a second start knows the first
@@ -306,7 +315,7 @@ class Start:
             pages = await serve(
                 self.handler, "localhost", port, origins=allowed_origins(port), process_request=self.page, max_size=MAX_MESSAGE_BYTES
             )
-        except (OSError, OverflowError) as error:
+        except OSError as error:
             raise PortTaken(port, "--port", error) from error
         async with pages:
             try:
@@ -331,7 +340,7 @@ class Start:
             await self.viewer.serve(port, started)
         except Exception as error:
             if not self.viewer_on:
-                raise PortTaken(port, "--viewer-port", error) if isinstance(error, (OSError, OverflowError)) else error
+                raise PortTaken(port, "--viewer-port", error) if isinstance(error, OSError) else error
             traceback.print_exc()
             print("warning: the viewer stopped; the overlay and the panel go on. Start again to get it back.")
             self.viewer_on = False
@@ -343,7 +352,7 @@ def already_running(port: int) -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=PROBE_TIMEOUT_S) as answer:
             return answer.headers.get(MARK) == "start"
-    except (OSError, OverflowError, HTTPException):
+    except (OSError, HTTPException):
         return False
 
 
@@ -355,6 +364,8 @@ def run_start(port: int = PORT, viewer_port: int = VIEWER_PORT, open_page: bool 
         if open_page:
             webbrowser.open(url)
 
+    check_port_number(port, "--port")
+    check_port_number(viewer_port, "--viewer-port")
     read_configs()
     try:
         asyncio.run(Start().serve(port, viewer_port, ready))

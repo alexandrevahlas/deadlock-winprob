@@ -215,13 +215,16 @@ def port_problem(port: int, option: str, error: Exception) -> str:
     return f"port {port} cannot be used ({reason(error)}): choose another port with {option}."
 
 
+def check_port_number(port: int, option: str) -> None:
+    """Linux does not refuse a number that is too large: it takes another port."""
+    if not 0 <= port <= 65535:
+        raise WatchError(f"port {port} does not exist: choose one from 0 to 65535 with {option}.")
+
+
 def check_port(port: int) -> None:
     """Fail before a spectate is taken, not after."""
-    try:
-        addresses = socket.getaddrinfo("localhost", port, type=socket.SOCK_STREAM)
-    except (OSError, OverflowError) as error:  # not a port number
-        raise WatchError(port_problem(port, "--port", error)) from error
-    for family, kind, _, _, address in addresses:
+    check_port_number(port, "--port")
+    for family, kind, _, _, address in socket.getaddrinfo("localhost", port, type=socket.SOCK_STREAM):
         with socket.socket(family, kind) as s:
             if os.name == "posix":
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the server does
