@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Match viewer</title>
+<link rel="stylesheet" href="/dial.css">
 <link rel="stylesheet" href="/style.css">
+<script src="/dial.js"></script>
 <script type="module" src="/app.js"></script>
 </head>
 <body class="idle">
@@ -34,13 +36,14 @@
     </div>
     <div id="problem" class="notice" hidden><p id="problem-text"></p><button id="confirm" class="primary" type="button">Use a spectate</button></div>
 
-    <section class="now" id="now" aria-label="Current odds">
-      <div class="side" id="side0"><span class="logo" id="logo0"></span><strong id="p0"></strong><select class="team" id="team0" aria-label="Team on the Amber side"></select></div>
-      <p id="trend"></p>
-      <div class="side right" id="side1"><span class="logo" id="logo1"></span><strong id="p1"></strong><select class="team" id="team1" aria-label="Team on the Sapphire side"></select></div>
-      <div class="odds" id="odds" role="img"></div>
+    <section class="now" id="now" aria-label="Win probability">
+      <div class="frame"></div>
+      <div class="tab" id="tab"></div>
+      <div class="side t0"><span class="logo" id="logo0"></span><div><strong id="p0"></strong><select class="team" id="team0" aria-label="Team on the Amber side"></select></div></div>
+      <div class="middle"><div id="dial" role="img"></div><p id="trend"></p></div>
+      <div class="side t1"><span class="logo" id="logo1"></span><div><strong id="p1"></strong><select class="team" id="team1" aria-label="Team on the Sapphire side"></select></div></div>
       <ul class="roster" id="roster0"></ul>
-      <ul class="roster right" id="roster1"></ul>
+      <ul class="roster" id="roster1"></ul>
     </section>
 
     <div class="columns">

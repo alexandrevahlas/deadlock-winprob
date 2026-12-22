@@ -32,7 +32,7 @@ def test_in_a_list_the_words_say_it_is_the_win_probability():
     assert made["lines"] == ["Buff Enjoyers 21% → 62%", "Buff Enjoyers takes the lead in win probability"]
     # The viewer lists a card by its header; this one is never shown alone.
     app = (ASSETS.parent / "viewer" / "app.js").read_text()
-    assert "listTitle(card)" in app and "card.header}, " not in app and 'node("span", card.header)' not in app
+    assert "listTitle(card, teamNames())" in app and "card.header}, " not in app and 'node("span", card.header)' not in app
 
 
 # Who had the buff

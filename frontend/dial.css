@@ -1,0 +1,113 @@
+/* What the overlay, the caster panel and the match viewer share: fonts, colours, the gold frame and the
+   dial. Text and CSS shapes only, with the bundled fonts and the pictures in assets/. */
+
+/* Barlow Condensed, SIL Open Font License 1.1 (fonts/OFL.txt). */
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Bold.ttf") format("truetype"); font-weight: 700; }
+/* Poppins, SIL Open Font License 1.1 (fonts/Poppins-OFL.txt). */
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-Bold.ttf") format("truetype"); font-weight: 700; }
+
+:root {
+    --night: #021a1e;
+    --teal: #043841;
+    --gold: #c5a253;
+    --gold-light: #f3dda6;
+    --foil: linear-gradient(100deg, #a98439, #e9cd8b 22%, #c5a253 40%, #f3dda6 58%, #b18d42 78%, #dcbd78);
+    --white: #f4f1ea;
+    --t0: #f5bb55;  /* the teams' names */
+    --t1: #8fb8ff;
+    --text: "Poppins", system-ui, sans-serif;           /* captions, names, headers */
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif;  /* big figures */
+}
+.t0 { --team: var(--t0); --moved: #fbcb70; }
+.t1 { --team: var(--t1); --moved: #98c0ff; }
+
+/* A gold line 7px in, stepped at each corner. */
+.frame { --step: 16px; --line: linear-gradient(var(--gold), var(--gold)); position: absolute; inset: 7px; }
+.frame::before, .frame::after { content: ""; position: absolute; border: 2px solid var(--gold); }
+.frame::before { inset: 0 var(--step); border-width: 2px 0; }
+.frame::after { inset: var(--step) 0; border-width: 0 2px; }
+.frame {
+    background:
+        var(--line) left 0 top var(--step) / 18px 2px, var(--line) left var(--step) top 0 / 2px 18px,
+        var(--line) right 0 top var(--step) / 18px 2px, var(--line) right var(--step) top 0 / 2px 18px,
+        var(--line) left 0 bottom var(--step) / 18px 2px, var(--line) left var(--step) bottom 0 / 2px 18px,
+        var(--line) right 0 bottom var(--step) / 18px 2px, var(--line) right var(--step) bottom 0 / 2px 18px;
+    background-repeat: no-repeat;
+}
+
+/* The dial, 240px wide; zoom makes it smaller or larger. Angles run from 0deg (left, 0% for Team0) to
+   180deg (right, 100%). The part between --before and --after is in a lighter tone. */
+
+@property --at { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+
+.dial { --at: var(--after); position: relative; flex: none; width: 240px; height: 123px; overflow: hidden; }
+.dial *, .dial *::after { box-sizing: border-box; }
+.dial .rim { position: absolute; inset: 0 0 auto; height: 240px; border: 2.4px solid var(--gold); border-radius: 50%; }
+.dial .band {
+    position: absolute;
+    left: 6.8px;
+    bottom: 3px;
+    width: 226.4px;
+    height: 113.2px;
+    background:
+        conic-gradient(from 270deg at 50% 100%, transparent min(var(--before), var(--at)), var(--moved) 0 max(var(--before), var(--at)), transparent 0),
+        conic-gradient(from 270deg at 50% 100%, #d08f1c, #e0a02c var(--at), #5f95ee 0, #3b6fd6 180deg, transparent 0);
+    -webkit-mask: var(--ring);
+    mask: var(--ring);
+    --ring: radial-gradient(circle at 50% 100%, transparent 74.6px, #000 75.4px 112.4px, transparent 113.2px);
+}
+.dial .marker {
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 5.8px;
+    height: 113.2px;
+    margin-left: -2.9px;
+    background: linear-gradient(var(--white) 38.6px, transparent 0);
+    transform: rotate(calc(var(--at) - 90deg));
+    transform-origin: 50% 100%;
+}
+.dial .centre {
+    position: absolute;
+    left: 45.4px;
+    bottom: 3px;
+    width: 149.2px;
+    height: 74.6px;
+    overflow: hidden;
+    clip-path: circle(72.2px at 50% 100%);
+    background: radial-gradient(circle at 50% 100%, #a8dcd3, #5aa5a3 50%, #1d6a70 97%);
+}
+.dial .centre.light { background: radial-gradient(circle at 50% 100%, #dff5ee, #a5d6cd 50%, #4f9c9b 97%); }
+.dial.no-picture .centre { background: radial-gradient(circle at 50% 100%, #a8dcd3, #5aa5a3 50%, #1d6a70 97%); }
+.dial .centre::after { content: ""; position: absolute; left: 2.4px; top: 2.4px; width: 144.4px; height: 144.4px; border: 2.4px solid var(--gold); border-radius: 50%; }
+.dial .picture { position: absolute; left: 0; top: 0; width: 100%; }
+/* The Walker's portrait is cut at the sides of its file. */
+.dial .picture[src$="/walker_portrait.png"] { -webkit-mask: linear-gradient(90deg, transparent 26%, #000 31%, #000 69%, transparent 74.5%); mask: linear-gradient(90deg, transparent 26%, #000 31%, #000 69%, transparent 74.5%); }
+/* Dark pictures, shown brighter. Their files are only cropped and resized. */
+.dial .picture[src$="/mid_boss_portrait.png"] { filter: brightness(2.1); }
+.dial .picture[src*="/shrine_"] { filter: brightness(1.22); }
+.dial .picture:not(.ready) { visibility: hidden; }
+.dial.no-picture .picture { display: none; }
+.dial .centre time { display: none; position: absolute; inset: 22px 0 auto; color: #04222a; font: 700 41px/41px var(--display); text-align: center; }
+.dial.no-picture .centre time { display: block; }
+.dial.lined::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: var(--gold); }  /* on a card a longer line is under it */
+
+/* The live dial: no picture, so a mark every 10% and the game clock in a smaller centre. */
+.dial.live::before {
+    content: "";
+    position: absolute;
+    left: 49.2px;
+    bottom: 3px;
+    width: 141.6px;
+    height: 70.8px;
+    background: repeating-conic-gradient(from 269.2deg at 50% 100%, var(--gold) 0 1.6deg, transparent 0 18deg);
+    -webkit-mask: radial-gradient(circle at 50% 100%, transparent 61.6px, #000 62.3px 70.8px, transparent 0);
+    mask: radial-gradient(circle at 50% 100%, transparent 61.6px, #000 62.3px 70.8px, transparent 0);
+}
+.dial.live .centre { left: 76.8px; width: 86.4px; height: 43.2px; clip-path: none; border: 2.4px solid var(--gold); border-bottom: 0; border-radius: 43.2px 43.2px 0 0; background: var(--night); }
+.dial.live .centre::after { display: none; }
+.dial.live .centre time { inset: 12px 0 auto; color: var(--white); font-size: 28px; line-height: 28px; font-variant-numeric: tabular-nums; }

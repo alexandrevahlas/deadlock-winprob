@@ -26,6 +26,7 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
+from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
@@ -49,7 +50,11 @@ from deadlock_winprob.viewer_session import (
 from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, ensure_container, spectates_left
 
 PORT = 8780
-PAGES = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/chart.js": "chart.js"}
+PAGES = {  # path -> file in frontend/; dial.css and dial.js are also the overlay's and the panel's
+    "/": "viewer/index.html",
+    **{f"/{name}": f"viewer/{name}" for name in ("style.css", "app.js", "chart.js")},
+    **{f"/{name}": name for name in ("dial.css", "dial.js")},
+}
 SAMPLES = FRONTEND.parent / "samples"
 RELEASE_EVERY_S = 0.25
 TRAIN = "`uv run python -m deadlock_winprob.train_model`"
@@ -94,6 +99,7 @@ class Viewer:
         self.feed = feed
         self.start_server = start_server
         self.config = load_config()
+        self.icons = load_stream_settings().icons  # what fell -> its picture, as on the stream card
         self.portraits = Portraits(self.files.portraits, get)
         self.clients: set[ServerConnection] = set()
         self.session: Session | None = None
@@ -113,6 +119,7 @@ class Viewer:
             "spectates_left": spectates_left(time.time(), self.files.spectate_log),
             "saved": saved + samples,
             "teams": self.teams(),
+            "icons": self.icons,
         }
 
     def send_home(self) -> None:
@@ -364,7 +371,7 @@ class Viewer:
             return asset(connection, FONTS, path.removeprefix("/fonts/"), FONT_TYPES)
         if path not in PAGES:
             return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-        file = FRONTEND / "viewer" / PAGES[path]
+        file = FRONTEND / PAGES[path]
         headers = {"Content-Type": CONTENT_TYPES[file.suffix], "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'"}
         return Response(HTTPStatus.OK, "OK", Headers(headers), file.read_bytes())
 

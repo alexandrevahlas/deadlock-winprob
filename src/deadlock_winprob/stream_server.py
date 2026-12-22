@@ -2,8 +2,8 @@
 
 It plays a match (live, or a recording at game speed) through the swing pipeline and serves:
 - http://localhost:PORT/overlay.html and /panel.html, the pages in frontend/;
-- ws://localhost:PORT/panel: every message at once, plus the settings and the cards waiting in
-  manual mode; the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
+- ws://localhost:PORT/panel: every message at once, plus the settings and a status (what happened to
+  each card, and whether the feed is alive); the panel sends commands back (send, drop, mode, delay, display, names, overlay_rejuv,
   note, sync, add_team, remove_team, pick_team);
 - ws://localhost:PORT/overlay: the messages that passed the gate, after the stream delay.
 """
@@ -27,16 +27,18 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
+from deadlock_winprob.card_log import CardLog
 from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
 from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
+from deadlock_winprob.live_state import said_paused
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-PAGES = {"/overlay.html": "overlay.html", "/panel.html": "panel.html", "/style.css": "style.css"}
+PAGES = {f"/{name}": name for name in ("overlay.html", "panel.html", "style.css", "dial.css", "dial.js")}
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 ASSETS = FRONTEND / "assets"
 FONTS = FRONTEND / "fonts"
@@ -44,6 +46,7 @@ FONT_TYPES = {".ttf": "font/ttf"}
 # A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
 ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
 RELEASE_EVERY_S = 0.1
+FEED_LATE_S = 10  # a second comes every 3 s at worst; the longest normal wait in the recordings is 5.3 s
 MAX_DELAY_S = 600
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
@@ -109,7 +112,12 @@ class StreamServer:
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
         self.swung_at: dict[str, float] = {}  # swing id -> when it came, for the cards waiting in manual mode
-        self.decisions: dict[str, str] = {}  # swing id -> "sent" or "dropped", in manual mode
+        self.card_log = CardLog(settings.card_s)
+        self.heard_at: float | None = None  # when the last data of the feed came
+        self.second_at: float | None = None  # when the last second of the game came
+        self.paused = False
+        self.ended = False
+        self.last_status: dict[str, Any] | None = None
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
@@ -120,27 +128,59 @@ class StreamServer:
 
     def publish(self, message: dict[str, Any]) -> None:
         """A new message from the pipeline: to the panels now, to the overlays through the gate and the delay."""
+        now = time.monotonic()
         self.history.append(message)
         if message["type"] == "warning":
             broadcast(self.panels, encode(message))
             return  # for the caster only
         if message["type"] == "tick":
             self.last_tick = message
+            self.second_at = now
         elif message["type"] == "swing":
             self.last_card = message
+            if message.get("on_air") is False:
+                self.card_log.settle(message["id"], "held", why=message["held"])
+        elif message["type"] == "end":
+            self.ended = True
         broadcast(self.panels, encode(message))
-        now = time.monotonic()
         for passed in self.gate.offer(message):
             self.delay.push(passed, now)
         if message["type"] == "swing" and message["id"] in self.gate.pending():
             self.swung_at[message["id"]] = now
-            self.send_pending()
+        self.send_status()
 
-    def send_pending(self) -> None:
-        broadcast(self.panels, encode(self.pending_message()))
+    def heard(self, paused: bool | None = None) -> None:
+        """Some data came from the feed. paused: what the game said about a pause, if it did."""
+        self.heard_at = time.monotonic()
+        if self.paused and paused is False:
+            self.second_at = self.heard_at  # the wait for the next second starts now
+        if paused is not None:
+            self.paused = paused
 
-    def pending_message(self) -> dict[str, Any]:
-        return {"type": "pending", "ids": self.gate.pending(), "decisions": self.decisions}
+    def feed_state(self, now: float) -> dict[str, Any]:
+        """Late: no new second of the game for FEED_LATE_S. In a pause none is due, but its data can stop too."""
+        if self.ended:
+            return {"state": "ended"}
+        if self.second_at is None:
+            return {"state": "waiting"}
+        silent_s = int(round(now - (self.heard_at if self.paused else self.second_at), 2))
+        if self.paused:
+            return {"state": "paused", "silent_s": silent_s if silent_s >= FEED_LATE_S else 0}
+        return {"state": "late", "silent_s": silent_s} if silent_s >= FEED_LATE_S else {"state": "live"}
+
+    def status(self) -> dict[str, Any]:
+        """What happened to each card, and whether the feed is alive: the server keeps it, so every panel says the same."""
+        now = time.monotonic()
+        leaving = {m["id"]: came_at + self.delay.delay_s for came_at, m in self.delay.waiting if m["type"] == "swing"}
+        waiting = {card_id: self.swung_at[card_id] for card_id in self.gate.pending()}
+        return {"feed": self.feed_state(now), "cards": self.card_log.states(now, leaving, waiting, self.delay.delay_s)}
+
+    def send_status(self) -> None:
+        """To the panels, when it changed: at most once a second while a card or a silence counts."""
+        status = self.status()
+        if status != self.last_status:
+            self.last_status = status
+            broadcast(self.panels, encode({"type": "status", **status}))
 
     def send_settings(self) -> None:
         broadcast(self.panels | self.overlays, encode(self.settings.public()))
@@ -186,14 +226,13 @@ class StreamServer:
         if cmd == "send":
             for passed in self.gate.send(str(value)):
                 self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
-                self.decisions[passed["id"]] = "sent"
-            self.send_pending()
+            self.send_status()
         elif cmd == "drop":
             if str(value) in self.gate.pending():
-                self.decisions[str(value)] = "dropped"
+                self.card_log.settle(str(value), "dropped")
             self.gate.drop(str(value))
             self.swung_at.pop(str(value), None)
-            self.send_pending()
+            self.send_status()
         elif cmd == "mode":
             self.gate.set_mode(str(value))
             self.settings.mode = self.gate.mode
@@ -256,14 +295,27 @@ class StreamServer:
             message = {"type": "note", "kind": kind, "error": reason(error)}
         broadcast(self.panels, encode(message))
 
+    def release(self) -> None:
+        """Send the overlays what the delay lets out, and keep what happens to its cards."""
+        now = time.monotonic()
+        self.follow_cards(now)  # a page that closed is free before the next card goes out
+        for message in self.delay.release(now):
+            broadcast(self.overlays, encode(message))
+            if message["type"] in ("tick", "rejuv"):
+                self.on_stream[message["type"]] = message
+            elif message["type"] == "end":
+                self.on_stream = {}
+            elif message["type"] == "swing":
+                self.card_log.released(message["id"], now, self.overlays)
+        self.follow_cards(now)
+        self.send_status()
+
+    def follow_cards(self, now: float) -> None:
+        self.card_log.update(now, self.overlays, self.settings.display == "odds", self.last_tick["t_s"] if self.last_tick else None)
+
     async def release_loop(self) -> None:
         while True:
-            for message in self.delay.release(time.monotonic()):
-                if message["type"] in ("tick", "rejuv"):
-                    self.on_stream[message["type"]] = message
-                elif message["type"] == "end":
-                    self.on_stream = {}
-                broadcast(self.overlays, encode(message))
+            self.release()
             await asyncio.sleep(RELEASE_EVERY_S)
 
     async def handler(self, connection: ServerConnection) -> None:
@@ -274,7 +326,7 @@ class StreamServer:
             await connection.send(encode(self.teams_message()))
             for message in self.history:
                 await connection.send(encode(message))
-            await connection.send(encode(self.pending_message()))
+            await connection.send(encode({"type": "status", **self.status()}))
             try:
                 async for raw in connection:
                     try:
@@ -345,6 +397,13 @@ def without_warnings(events: Iterable[RawEvent], publish: Callable[[dict[str, An
             yield event
 
 
+def heard(server: StreamServer, events: Iterable[RawEvent]) -> Iterator[RawEvent]:
+    """The same events, each noted by the server."""
+    for event in events:
+        server.heard(said_paused(event))
+        yield event
+
+
 def feed(
     server: StreamServer,
     loop: asyncio.AbstractEventLoop,
@@ -360,7 +419,7 @@ def feed(
         loop.call_soon_threadsafe(server.publish, message)
 
     try:
-        for message in until_lost(pipeline(without_warnings(events, publish), model, config, server.names, ratings)):
+        for message in until_lost(pipeline(heard(server, without_warnings(events, publish)), model, config, server.names, ratings)):
             publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping

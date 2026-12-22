@@ -1,6 +1,7 @@
 // Runs the overlay page's own script against a stand-in page and socket, plays the messages given
 // on stdin, and prints what the page shows. Used by test_overlay_page.py; needs only node.
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
 
 class Element {
@@ -39,7 +40,9 @@ const context = vm.createContext({
     location: {host: "localhost:8765"},
     WebSocket: class { constructor() { socket = this; } },
     setTimeout: () => 1,
+    clearTimeout: () => {},
 });
+vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
 vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
 
 setImmediate(() => {

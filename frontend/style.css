@@ -1,13 +1,4 @@
-/* Text and CSS shapes only; the only outside files are the bundled fonts. */
-
-/* Barlow Condensed, SIL Open Font License 1.1 (fonts/OFL.txt). */
-@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Regular.ttf") format("truetype"); font-weight: 400; }
-@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; }
-@font-face { font-family: "Barlow Condensed"; src: url("/fonts/BarlowCondensed-Bold.ttf") format("truetype"); font-weight: 700; }
-/* Poppins, SIL Open Font License 1.1 (fonts/Poppins-OFL.txt). */
-@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-Regular.ttf") format("truetype"); font-weight: 400; }
-@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-SemiBold.ttf") format("truetype"); font-weight: 600; }
-@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-Bold.ttf") format("truetype"); font-weight: 700; }
+/* The overlay and the caster panel. Colours, fonts, the gold frame and the dial are in dial.css. */
 
 :root {
     --ink: #f2f2f2;
@@ -17,9 +8,6 @@
     --team1: #5b8fd9;
     --card: #0d2329;  /* night teal */
     --rim: #c9a55c;   /* deco gold */
-    --up: #7fdc8a;
-    --text: "Poppins", system-ui, sans-serif;           /* captions, names, headers */
-    --display: "Barlow Condensed", "Arial Narrow", sans-serif;  /* big figures */
     font-family: system-ui, sans-serif;
 }
 
@@ -32,21 +20,9 @@ body.overlay {
     overflow: hidden;
 }
 
-/* Swing card: the Dial. Everything on it is CSS and text, except the picture in the middle and the logos.
-   Angles run from 0deg (left, 0% for Team0) to 180deg (right, 100%). */
-
-@property --at { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+/* Swing card. Everything on it is CSS and text, except the picture in the middle and the logos. */
 
 .card {
-    --night: #021a1e;
-    --teal: #043841;
-    --gold: #c5a253;
-    --gold-light: #f3dda6;
-    --foil: linear-gradient(100deg, #a98439, #e9cd8b 22%, #c5a253 40%, #f3dda6 58%, #b18d42 78%, #dcbd78);
-    --white: #f4f1ea;
-    --t0: #f5bb55;
-    --t1: #8fb8ff;
-    --at: var(--after);
     position: absolute;
     box-sizing: border-box;
     width: 340px;
@@ -56,10 +32,9 @@ body.overlay {
     transform: translateX(40px);
     transition: opacity 0.35s ease-in, transform 0.35s ease-in;
 }
-.card.shown { opacity: 1; transform: none; transition: none; animation: turn 0.95s 1s cubic-bezier(0.34, 1.3, 0.64, 1) backwards; }
+.card.shown { opacity: 1; transform: none; transition: none; }
+.card.shown .dial { animation: turn 0.95s 1s cubic-bezier(0.34, 1.3, 0.64, 1) backwards; }
 .card *, .card *::before, .card *::after { box-sizing: border-box; }
-.card .t0 { --team: var(--t0); --moved: #fbcb70; }
-.card .t1 { --team: var(--t1); --moved: #98c0ff; }
 
 .card .title {
     position: absolute;
@@ -86,20 +61,6 @@ body.overlay {
     box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
 }
 .card.shown .plate { animation: unroll 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-
-/* A gold line 7px in, stepped at each corner. */
-.card .frame { --step: 16px; --line: linear-gradient(var(--gold), var(--gold)); position: absolute; inset: 7px; }
-.card .frame::before, .card .frame::after { content: ""; position: absolute; border: 2px solid var(--gold); }
-.card .frame::before { inset: 0 var(--step); border-width: 2px 0; }
-.card .frame::after { inset: var(--step) 0; border-width: 0 2px; }
-.card .frame {
-    background:
-        var(--line) left 0 top var(--step) / 18px 2px, var(--line) left var(--step) top 0 / 2px 18px,
-        var(--line) right 0 top var(--step) / 18px 2px, var(--line) right var(--step) top 0 / 2px 18px,
-        var(--line) left 0 bottom var(--step) / 18px 2px, var(--line) left var(--step) bottom 0 / 2px 18px,
-        var(--line) right 0 bottom var(--step) / 18px 2px, var(--line) right var(--step) bottom 0 / 2px 18px;
-    background-repeat: no-repeat;
-}
 
 .card .event { margin-bottom: 3px; }
 .card .line {
@@ -130,54 +91,7 @@ body.overlay {
 }
 .card .credit span { color: var(--team); font-weight: 700; }
 
-.card .dial { position: relative; width: 240px; height: 123px; margin: 0 auto; overflow: hidden; }
-.card .rim { position: absolute; inset: 0 0 auto; height: 240px; border: 2.4px solid var(--gold); border-radius: 50%; }
-.card .band {
-    position: absolute;
-    left: 6.8px;
-    bottom: 3px;
-    width: 226.4px;
-    height: 113.2px;
-    background:
-        conic-gradient(from 270deg at 50% 100%, transparent min(var(--before), var(--at)), var(--moved) 0 max(var(--before), var(--at)), transparent 0),
-        conic-gradient(from 270deg at 50% 100%, #d08f1c, #e0a02c var(--at), #5f95ee 0, #3b6fd6 180deg, transparent 0);
-    -webkit-mask: var(--ring);
-    mask: var(--ring);
-    --ring: radial-gradient(circle at 50% 100%, transparent 74.6px, #000 75.4px 112.4px, transparent 113.2px);
-}
-.card .marker {
-    position: absolute;
-    left: 50%;
-    bottom: 3px;
-    width: 5.8px;
-    height: 113.2px;
-    margin-left: -2.9px;
-    background: linear-gradient(var(--white) 38.6px, transparent 0);
-    transform: rotate(calc(var(--at) - 90deg));
-    transform-origin: 50% 100%;
-}
-.card .centre {
-    position: absolute;
-    left: 45.4px;
-    bottom: 3px;
-    width: 149.2px;
-    height: 74.6px;
-    overflow: hidden;
-    clip-path: circle(72.2px at 50% 100%);
-    background: radial-gradient(circle at 50% 100%, #a8dcd3, #5aa5a3 50%, #1d6a70 97%);
-}
-.card .centre.light { background: radial-gradient(circle at 50% 100%, #dff5ee, #a5d6cd 50%, #4f9c9b 97%); }
-.card.no-picture .centre { background: radial-gradient(circle at 50% 100%, #a8dcd3, #5aa5a3 50%, #1d6a70 97%); }
-.card .centre::after { content: ""; position: absolute; left: 2.4px; top: 2.4px; width: 144.4px; height: 144.4px; border: 2.4px solid var(--gold); border-radius: 50%; }
-.card .picture { position: absolute; left: 0; top: 0; width: 100%; }
-/* The Walker's portrait is cut at the sides of its file. */
-.card .picture[src$="/walker_portrait.png"] { -webkit-mask: linear-gradient(90deg, transparent 26%, #000 31%, #000 69%, transparent 74.5%); mask: linear-gradient(90deg, transparent 26%, #000 31%, #000 69%, transparent 74.5%); }
-/* Dark pictures, shown brighter. Their files are only cropped and resized. */
-.card .picture[src$="/mid_boss_portrait.png"] { filter: brightness(2.1); }
-.card .picture[src*="/shrine_"] { filter: brightness(1.22); }
-.card.no-picture .picture { display: none; }
-.card .centre time { display: none; position: absolute; inset: 22px 0 auto; color: #04222a; font: 700 41px/41px var(--display); text-align: center; }
-.card.no-picture .centre time { display: block; }
+.card .dial { margin: 0 auto; }
 .card .base { height: 3px; margin: 0 -10px; background: var(--foil); }
 
 .card .figures { display: flex; justify-content: space-between; align-items: flex-end; position: relative; top: 10px; height: 80px; margin-top: 4px; }
@@ -200,7 +114,7 @@ body.overlay {
 .card .teams .t1 { flex-direction: row-reverse; text-align: right; }
 .card .logo { position: relative; flex: none; width: 36px; height: 36px; overflow: hidden; }
 .card .logo img { position: absolute; }
-.card img:not(.ready) { visibility: hidden; }
+.card .logo img:not(.ready) { visibility: hidden; }
 .card .name { flex: 1; min-width: 0; max-height: 41px; overflow: hidden; color: var(--team); font-size: 18px; font-weight: 700; line-height: 20px; text-transform: uppercase; }
 .card .name.narrow { font-family: var(--display); font-size: 20px; overflow-wrap: anywhere; }
 .card .gain { height: 27px; color: var(--team); font: 700 27px/27px var(--display); letter-spacing: 0.01em; }
@@ -249,61 +163,166 @@ body.overlay {
 .strip .figure { font-family: var(--display); font-size: 22px; font-weight: 700; line-height: 1; }
 .strip .dot { color: var(--rim); }
 
-/* Panel: a plain dark working page, not a broadcast graphic. */
+/* Caster panel: the look of the stream card on a page to work from. The two lists scroll on their own,
+   so nothing pushes the win probability or the send button off the screen. */
 
 body.panel {
-    --grid: #3a3a3a;
-    margin: 0 auto;
-    max-width: 1280px;
-    padding: 16px 24px;
-    background: #1b1b1b;
+    --edge: #3f6a70;
+    --grid: #0d3a42;
+    --raised: #04262c;
+    --ink: var(--white);
+    --ink-soft: #b9c6c4;
+    --team0: #e0a02c;
+    --team1: #5f95ee;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100vh;
+    min-height: 800px;
+    margin: 0;
+    padding: 14px max(24px, calc(50vw - 760px)) 12px;
+    background: radial-gradient(70% 420px at 50% 0, #053f49, transparent), var(--night);
     color: var(--ink);
     color-scheme: dark;
-    accent-color: var(--rim);
+    accent-color: var(--gold);
+    font: 14px/1.45 var(--text);
+    scrollbar-color: var(--edge) transparent;
 }
-
-.panel section { margin-bottom: 24px; min-width: 0; }
-.panel .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
-
-.panel h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
-.panel .big { font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.panel canvas { width: 100%; height: 200px; display: block; margin-top: 8px; }
-.panel .row { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; }
-.panel .row + .row { margin-top: 8px; }
-.panel .group { display: inline-flex; gap: 12px; padding-right: 16px; border-right: 1px solid var(--line); }
-.panel input[type="text"] { width: 12em; }
-.panel input[type="number"] { width: 5em; }
-.panel input[type="text"],
-.panel input[type="number"],
-.panel select,
-.panel button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: #262626; color: var(--ink); font: inherit; font-size: 14px; }
-.panel button { cursor: pointer; }
-.panel button:hover { background: #333; }
-.panel button.main { border-color: var(--rim); background: var(--rim); color: #1b1b1b; font-weight: 600; }
-.panel button.main:hover { background: #d9b872; }
-.panel :focus-visible { outline: 2px solid var(--rim); outline-offset: 2px; }
-.panel .logo { flex: none; box-sizing: border-box; width: 32px; height: 32px; border: 1px dashed var(--line); border-radius: 4px; }
-.panel .logo:has(img) { border: none; }
-.panel .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.panel .team { display: inline-flex; gap: 8px; align-items: center; padding-left: 8px; border-left: 3px solid var(--team0); }
-.panel .team.t1 { border-left-color: var(--team1); }
-.panel .pick { width: 11em; }
-.panel details { margin-top: 12px; }
-.panel summary { cursor: pointer; color: var(--ink-soft); font-size: 14px; }
-.panel details .row { margin-top: 8px; }
-.panel #team-list button { margin-left: auto; }
-.panel #team-list { max-width: 32em; }
-.panel .status { color: var(--ink-soft); }
-.panel .link { color: var(--ink-soft); }
-.panel .link.on { color: var(--up); }
-.panel .link.lost { padding: 2px 10px; border-radius: 4px; background: #8f2318; color: #fff; font-weight: 600; }
+.panel section { min-width: 0; }
+.panel h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; color: var(--gold-light); font: 700 16px/1.2 var(--text); letter-spacing: 0.04em; text-transform: uppercase; }
+.panel h2::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--gold), transparent); }
+.panel h2 small { color: var(--ink-soft); font: 13px var(--text); letter-spacing: 0; text-transform: none; }
 .panel ul { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
-.panel li { padding: 8px 0; border-top: 1px solid var(--line); }
-.panel li:first-child { border-top: none; }
-.panel .held { color: var(--ink-soft); }
-.panel .held button { margin: 4px 0 4px 8px; }
-.panel .causes { color: var(--ink-soft); font-size: 14px; }
+.panel li .t0, .panel li .t1, .panel .status .t0, .panel .status .t1 { color: var(--team); }
+.panel time, .panel .status, .panel .causes, .panel .state { color: var(--ink-soft); font-size: 13px; }
+.panel [hidden] { display: none; }
 
-@media (max-width: 800px) {
+/* Controls */
+
+.panel button, .panel select, .panel input[type="text"], .panel input[type="number"], .panel .switch span {
+    padding: 5px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    background: var(--raised);
+    color: var(--ink);
+    font: 13px/1.45 var(--text);
+}
+.panel input[type="number"] { width: 4em; }
+.panel button, .panel .switch span, .panel summary { cursor: pointer; }
+.panel button:hover { border-color: var(--gold); }
+.panel button.main, .panel .switch :checked + span { border-color: var(--gold); background: var(--foil); color: #14110a; font-weight: 700; }
+.panel button.main:hover { background: var(--gold-light); }
+.panel :focus-visible, .panel .switch :focus-visible + span { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+.panel .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
+.panel .controls .status { margin-left: auto; }
+.panel .switch { display: flex; align-items: center; }
+.panel .switch b { margin-right: 10px; font-weight: 400; }
+.panel .switch input { position: absolute; opacity: 0; }
+.panel .switch span { display: block; }
+.panel .switch label + label span { margin-left: -1px; }
+
+/* The win probability now */
+
+.panel .now {
+    position: relative;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 28px;
+    margin-top: 14px;
+    padding: 34px 40px 20px;
+    background: radial-gradient(60% 150% at 50% 0, #06505c, var(--night) 85%);
+}
+.panel .tab {
+    position: absolute;
+    top: -13px;
+    left: 50%;
+    padding: 0 28px;
+    transform: translateX(-50%);
+    clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+    background: var(--foil);
+    color: #14110a;
+    font: 700 16px/34px var(--text);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+/* From the top: a team name on two lines must not move its % away from the other one. */
+.panel .side { display: flex; align-self: start; align-items: flex-start; gap: 22px; min-width: 0; margin-top: 50px; }
+.panel .side.t1 { flex-direction: row-reverse; text-align: right; }
+.panel .side div { min-width: 0; }
+.panel .side strong { display: block; min-height: 100px; font: 700 116px/100px var(--display); font-variant-numeric: tabular-nums; }
+.panel .side b { display: block; margin-top: 10px; overflow-wrap: anywhere; color: var(--team); font: 700 22px/1.25 var(--text); text-transform: uppercase; }
+.panel .old .side strong, .panel .old .dial, .offline .now, .offline .columns { opacity: 0.4; }
+.panel .middle { display: flex; flex-direction: column; align-items: center; min-height: 236px; text-align: center; }
+.panel .now .dial { zoom: 1.25; }
+.panel .now .status { color: var(--ink); line-height: 1.5; }
+#feed { min-height: 26px; margin: 6px 0 2px; padding: 0 12px; color: var(--gold-light); font-weight: 600; line-height: 26px; }
+#feed.late { background: #a3281b; color: #fff; }
+#offline { position: fixed; z-index: 2; inset: 0 0 auto; padding: 14px 24px; background: #a3281b; color: #fff; font: 700 30px/1.3 var(--text); text-align: center; }
+
+#warnings p { margin: 0; padding: 8px 24px; background: #a3281b; color: #fff; font: 600 16px/1.4 var(--text); text-align: center; }
+
+.panel .logo { flex: none; width: 32px; height: 32px; }
+.panel .side .logo { width: 104px; height: 104px; margin-top: 16px; }
+.panel .side .logo:empty { display: none; }
+.panel .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* The lists */
+
+.panel .columns { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 500px; gap: 28px; min-height: 440px; }
+.panel .wide { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.panel .fill { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.panel .fill ul { overflow-y: auto; }
+.panel canvas { display: block; width: 100%; height: 250px; background: var(--raised); }
+.panel #timeline li { display: grid; grid-template-columns: 48px 1fr auto; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); }
+
+.panel #swings { padding-right: 6px; }
+.panel #swings li { position: relative; display: flex; align-items: flex-start; gap: 16px; padding: 12px; border-bottom: 1px solid var(--grid); }
+.panel #swings .dial { zoom: 0.45; margin-top: 8px; }
+.panel #swings .frame { display: none; }
+.panel .body { flex: 1; min-width: 0; }
+.panel .what { font-weight: 700; font-size: 15px; line-height: 1.3; }
+.panel .credit { font-weight: 600; }
+.panel .odds { font: 700 19px/1.3 var(--display); }
+.panel .odds.t0, .panel .odds.t1 { color: var(--team); }
+.panel .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+.panel .buttons { display: flex; gap: 8px; }
+.panel .waiting .state, .panel .queued .state { color: var(--gold-light); }
+.panel .on-air .state { padding: 0 10px; background: #c62f1f; color: #fff; font-weight: 700; text-transform: uppercase; }
+.panel .held .dial, .panel .dropped .dial, .panel .not-shown .dial { filter: grayscale(0.5) brightness(0.75); }
+
+/* The card to send now */
+.panel #swings .fresh { margin: 2px 0 10px; padding: 26px 34px 26px 26px; border: 0; background: radial-gradient(90% 130% at 30% 0, #06505c, var(--night) 90%); }
+.panel #swings .fresh .frame { display: block; }
+.panel #swings .fresh .dial { zoom: 0.55; }
+.panel .fresh .what { font-size: 18px; }
+.panel .fresh .odds { font-size: 24px; }
+.panel .fresh .foot { flex-direction: column; align-items: flex-start; margin-top: 10px; }
+.panel .fresh .state { color: var(--gold-light); font-weight: 600; }
+.panel .fresh button { padding: 9px 16px; font-size: 14px; }
+
+/* Set once a match, or only used in tests */
+
+.panel footer { display: flex; flex-wrap: wrap; gap: 6px 28px; padding-top: 10px; border-top: 1px solid var(--grid); }
+.panel footer details[open] { flex-basis: 100%; }
+.panel summary { width: max-content; color: var(--ink-soft); }
+.panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.panel .big { font: 700 24px var(--display); font-variant-numeric: tabular-nums; }
+.panel .team { display: inline-flex; gap: 8px; align-items: center; }
+.panel #team-list { max-width: 32em; }
+.panel #team-list button { margin-left: auto; }
+
+@media (max-width: 1100px) {
+    body.panel { height: auto; }
+    .panel .now { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 34px 26px 20px; }
+    .panel .middle { grid-row: 1; grid-column: 1 / -1; }
+    .panel .side { margin-top: 0; }
+    .panel .side strong { min-height: 76px; font-size: 88px; line-height: 76px; }
+    .panel .side .logo { width: 72px; height: 72px; }
     .panel .columns { grid-template-columns: minmax(0, 1fr); }
+    .panel .columns > .fill { order: -1; }
+    .panel .fill ul { max-height: 340px; }
 }

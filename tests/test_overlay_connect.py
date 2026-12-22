@@ -9,7 +9,7 @@ from websockets.asyncio.server import serve
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.stream_server import StreamServer, static_page
 
-REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770}
+REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770, "buffs": [None, {"window_end_s": 770, "revives_left": 3}]}
 CARD = {"type": "swing", "id": "swing-595-fight", "t_s": 595, "on_air": True}
 END = {"type": "end", "winner": 0}
 

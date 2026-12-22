@@ -3,11 +3,13 @@
 // steps given (add or remove a team, or a message) and prints the form after each. Used by
 // test_teams.py; needs only node.
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
 
 class Element {
-    constructor() { Object.assign(this, {className: "", dataset: {}, style: {}, children: [], value: "", files: [], own: ""}); }
+    constructor() { Object.assign(this, {className: "", dataset: {}, style: {setProperty() {}}, children: [], value: "", files: [], own: ""}); }
     get classList() { return {add() {}, toggle() {}}; }
+    querySelector() { return new Element(); }
     set textContent(text) { this.own = String(text); this.children = []; }
     get textContent() { return this.own + this.children.map((c) => c.textContent ?? c).join(""); }
     append(...nodes) { this.children.push(...nodes); }
@@ -24,6 +26,8 @@ const context = vm.createContext({
     document: {
         createElement: () => new Element(),
         getElementById: get,
+        body: new Element(),
+        fonts: {load: () => Promise.resolve([])},
         querySelectorAll: (selector) => (selector === ".pick" ? picks : []),
     },
     Option: class { constructor(text, value) { this.value = value; } },
@@ -36,6 +40,7 @@ const context = vm.createContext({
     window: {addEventListener() {}},
     requestAnimationFrame() {},
 });
+vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
 vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
 
 for (const message of input.messages) socket.onmessage({data: JSON.stringify(message)});

@@ -6,7 +6,8 @@ const REACH = 12; // how far, in pixels, the pointer can be from a mark or a dot
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 // Never 0% or 100%: the model is not certain before the Core falls.
-export const percents = (p) => { const a = Math.min(99, Math.max(1, Math.round(100 * p))); return [a, 100 - a]; };
+// An exact half goes to the even number, as in dial.js.
+export const percents = (p) => { const up = Math.round(100 * p), a = Math.min(99, Math.max(1, (100 * p) % 1 === 0.5 && up % 2 ? up - 1 : up)); return [a, 100 - a]; };
 
 // Said for as long as a delay holds everything back, the same whether the match is on or not.
 export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay is ${seconds} seconds, or the broadcast has not started.`;

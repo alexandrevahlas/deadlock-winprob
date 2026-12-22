@@ -146,7 +146,7 @@ def on_a_panel(server, talk):
                         pass
                     return message
 
-                await until("pending")  # the last message of a new connection
+                await until("status")  # the last message of a new connection
                 return await talk(panel, until)
 
     return asyncio.run(go())
@@ -159,7 +159,7 @@ def test_a_panel_opened_later_gets_the_warning_and_the_overlay_never_does(no_fol
     async def go():
         async with serve(server.handler, "127.0.0.1", 0, process_request=static_page) as listening:
             async with connect(f"ws://127.0.0.1:{listening.sockets[0].getsockname()[1]}/panel") as late:
-                while not seen or seen[-1]["type"] != "pending":
+                while not seen or seen[-1]["type"] != "status":
                     seen.append(json.loads(await asyncio.wait_for(late.recv(), 5)))
 
     asyncio.run(go())

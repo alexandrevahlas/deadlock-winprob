@@ -54,6 +54,6 @@ def test_the_panel_shows_every_held_card_as_held_not_on_air():
     # Held reasons beyond laning and cooldown ("in Rejuv push", "in Rift") must not fall through to "on air".
     panel = (FRONTEND / "panel.html").read_text()
 
-    assert 'if (swing.held === "laning") status.textContent = "held: before the end of lanes";' in panel
-    assert 'else if (swing.held) status.textContent = "held: " + swing.held;' in panel
-    assert panel.index('"held: " + swing.held') < panel.index('status.textContent = "on air"')
+    assert 'laning: "before the end of lanes"' in panel
+    held = 'if (swing.held) return "Held: " + (HELD[swing.held] ?? swing.held);'
+    assert panel.index(held) < panel.index('"on air": "On air"')

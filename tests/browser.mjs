@@ -1,5 +1,8 @@
-// Plays messages to the overlay page in a real Chrome at 1920x1080 and measures what it shows.
+// Plays messages to a page in a real Chrome and measures what it shows: the overlay page at 1920x1080 by default.
 // node browser.mjs <chrome> <frontend dir>, with [{settings, messages, at: [seconds], missing: [file], files: {name: svg}, blank, undecoded, undecodable, shot}, ...] on stdin.
+// For the panel and the viewer a scene also has: page, folder (looked in first for the page's files), size,
+// look (JavaScript that says what is on screen) and steps, in place of at: [{at, messages, run}, ...], run
+// being JavaScript for the page, such as a click. Each view then has sent, the commands sent so far.
 // The page's clock is ours: it moves in 60 fps steps, so a card is measured at an exact second.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -10,12 +13,13 @@ import { basename, extname, join } from "node:path";
 const [chromePath, frontend] = process.argv.slice(2);
 const scenes = JSON.parse(readFileSync(0, "utf8"));
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".ttf": "font/ttf" };
-let missing = [], drawn = {};
+let drawn = {}, missing = [], folder = "";
 const files = createServer((request, response) => {
   const path = decodeURIComponent(request.url.split("?")[0]).slice(1);
+  const file = [join(frontend, folder, path), join(frontend, path)].find(existsSync);
   if (drawn[basename(path)]) return response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(drawn[basename(path)]);
-  if (missing.includes(basename(path)) || !existsSync(join(frontend, path))) return response.writeHead(404).end();
-  response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" }).end(readFileSync(join(frontend, path)));
+  if (missing.includes(basename(path)) || !file) return response.writeHead(404).end();
+  response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" }).end(readFileSync(file));
 });
 await new Promise((ready) => files.listen(0, "127.0.0.1", ready));
 
@@ -40,7 +44,16 @@ function beforeThePage() {
       move();
     }
   };
-  window.WebSocket = class { constructor() { window.overlaySocket = this; } };
+  window.sent = [];
+  window.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() { window.overlaySocket = this; }
+    send(text) { window.sent.push(JSON.parse(text)); }
+  };
+  const write = CanvasRenderingContext2D.prototype.fillText;
+  window.canvasFonts = {};
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...at) { window.canvasFonts[text] = this.font; write.call(this, text, ...at); };
 }
 
 function measure() {
@@ -104,28 +117,36 @@ const run = async (expression) => {
 const until = async (expression) => { for (let i = 0; i < 200; i++) { if (await run(expression)) return; await new Promise((r) => setTimeout(r, 25)); } console.error(`never true: ${expression}`); quit(1); };
 
 await call("Page.enable");
-await call("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
 await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${beforeThePage})()` });
 const out = [];
 for (const scene of scenes) {
   missing = scene.missing ?? [];
   drawn = scene.files ?? {};
+  folder = scene.folder ?? "";
+  const [width, height] = scene.size ?? [1920, 1080];
+  await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await call("Network.enable");
   await call("Network.setCacheDisabled", { cacheDisabled: true });
   await run("window.overlaySocket = null");
-  await call("Page.navigate", { url: `http://127.0.0.1:${files.address().port}/overlay.html` });
+  await call("Page.navigate", { url: `http://127.0.0.1:${files.address().port}/${scene.page ?? "overlay.html"}` });
   await until("!!window.overlaySocket?.onmessage");
   // A busy browser can draw a picture that just loaded as nothing.
   if (scene.blank) await run("CanvasRenderingContext2D.prototype.drawImage = () => {}");
   await run("window.decoded = HTMLImageElement.prototype.decode, 0");
   if (scene.undecoded) await run("HTMLImageElement.prototype.decode = () => new Promise(() => {}), 0");
-  if (scene.undecodable) await run("HTMLImageElement.prototype.decode = () => Promise.reject(new Error('no decode')), 0");
-  for (const m of [scene.settings, ...scene.messages]) await run(`overlaySocket.onmessage({ data: ${JSON.stringify(JSON.stringify(m))} })`);
-  await run("document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.complete || new Promise((r) => ['load', 'error'].forEach((e) => i.addEventListener(e, r)))))).then(() => Promise.allSettled([...document.images].map((i) => decoded.call(i))))");
+  const pictures = () => run("document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.complete || new Promise((r) => ['load', 'error'].forEach((e) => i.addEventListener(e, r)))))).then(() => Promise.allSettled([...document.images].map((i) => decoded.call(i))))");
+  const play = async (messages) => { for (const m of messages) await run(`overlaySocket.onmessage({ data: ${JSON.stringify(JSON.stringify(m))} })`); };
+  await run("overlaySocket.onopen?.()");
+  await play([scene.settings, ...scene.messages]);
+  await pictures();
   const views = [];
-  for (const at of scene.at) {
-    await run(`advance(${at})`);
-    const view = await run(`(${measure})()`);
+  for (const step of scene.steps ?? scene.at.map((at) => ({ at }))) {
+    await play(step.messages ?? []);
+    if (step.run) await run(`{ ${step.run} }`);
+    await pictures();
+    await run(`advance(${step.at})`);
+    if (scene.look) await pictures(); // the viewer draws on the next frame
+    const view = scene.look ? { ...(await run(scene.look)), sent: await run("window.sent") } : await run(`(${measure})()`);
     if (scene.shot) view.png = (await call("Page.captureScreenshot")).result.data;
     views.push(view);
   }

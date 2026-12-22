@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Win probability overlay</title>
+<link rel="stylesheet" href="dial.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="overlay">
 <div class="card" id="card"></div>
 <div class="strip left" id="odds"></div>
 <div class="strip right" id="rejuv"></div>
+<script src="dial.js"></script>
 <script>
 // Messages arrive already delayed and gated by the server. The text comes from the server too.
 const card = document.getElementById("card");
@@ -18,86 +20,6 @@ let settings = {display: "cards", card_s: 8, overlay_rejuv: false, team_names: [
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
-
-function element(tag, className, text) {
-    const e = document.createElement(tag);
-    if (className) e.className = className;
-    if (text !== undefined) e.textContent = text;
-    return e;
-}
-
-function percents(p) {
-    // Both teams' whole %, Team0 first. Team1 gets the rest, so they always add up to 100. An exact
-    // half goes to the even number, like the odds text the server sends to the panel. Never 0 or 100,
-    // which would call a game that is still on.
-    const exact = 100 * p, up = Math.round(exact);
-    const whole = exact % 1 === 0.5 && up % 2 === 1 ? up - 1 : up;
-    const p0 = Math.min(99, Math.max(1, whole));
-    return [p0, 100 - p0];
-}
-
-function clock(seconds) {
-    const s = Math.max(0, Math.round(seconds));
-    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-}
-
-// Pictures
-
-const LIGHT_CENTRE = ["Mid Boss Down", "Mid Boss Stolen", "Hidden King Down"];  // dark art: a lighter centre behind it
-
-function image(file, className, whenReady) {
-    // The style hides it until it is ready to draw and whenReady has put it in its place.
-    const img = element("img", className);
-    img.onload = async () => {
-        await img.decode().catch(() => {});  // a busy browser can say loaded and still draw nothing
-        whenReady(img);
-        img.classList.add("ready");
-    };
-    img.src = "/assets/" + encodeURIComponent(file);
-    img.alt = "";
-    return img;
-}
-
-function drawingBox(img) {
-    // Where the drawing is inside its file: files have uneven empty margins, so the drawing is centred
-    // and not the file. Read on a small copy, a large logo would hold the page up. A picture that draws
-    // as nothing counts as filling its file.
-    const k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight)), canvas = element("canvas");
-    const w = canvas.width = Math.ceil(k * img.naturalWidth), h = canvas.height = Math.ceil(k * img.naturalHeight);
-    const draw = canvas.getContext("2d");
-    draw.drawImage(img, 0, 0, w, h);
-    const pixels = draw.getImageData(0, 0, w, h).data;
-    let left = w, top = h, right = 0, bottom = 0;
-    for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-            if (pixels[4 * (y * w + x) + 3] <= 60) continue;
-            left = Math.min(left, x);
-            top = Math.min(top, y);
-            right = Math.max(right, x + 1);
-            bottom = Math.max(bottom, y + 1);
-        }
-    }
-    if (right <= left) [left, top, right, bottom] = [0, 0, w, h];
-    return {left: left / k, top: top / k, width: (right - left) / k, height: (bottom - top) / k};
-}
-
-function place(img, box, scale, x, y) {
-    // Puts the middle of the drawing at (x, y).
-    img.style.width = scale * img.naturalWidth + "px";
-    img.style.left = x - scale * (box.left + box.width / 2) + "px";
-    img.style.top = y - scale * (box.top + box.height / 2) + "px";
-}
-
-function centrePicture(file, isLogo) {
-    // Our pictures twice as wide as high were cropped for the centre and fill it. Any other, and every
-    // logo, fits a square of 57 px, with its drawing in the middle of the half circle.
-    const img = image(file, "picture", () => {
-        if (!isLogo && img.naturalWidth === 2 * img.naturalHeight) return;
-        place(img, drawingBox(img), 57.4 / Math.max(img.naturalWidth, img.naturalHeight), 74.6, 41.8);
-    });
-    img.onerror = () => card.classList.add("no-picture");
-    return img;
-}
 
 function logo(team) {
     const holder = element("div", "logo");
@@ -155,15 +77,6 @@ function credit({team, text, pickups}) {
     return line;
 }
 
-function dial(message, c, file, gained) {
-    const box = element("div", "dial");
-    const centre = element("div", LIGHT_CENTRE.includes(c.icon) ? "centre light" : "centre");
-    if (file) centre.append(centrePicture(file, c.cause === "Takes the lead"));
-    centre.append(element("time", "", clock(message.t_s)));
-    box.append(element("div", "rim"), element("div", "band t" + gained), element("div", "marker"), centre);
-    return box;
-}
-
 function percentBox(team, before, after) {
     // It opens on the old % and rolls once to the new one. The leading team's is the larger.
     const box = element("div", "t" + team), pct = element("div", "pct"), roll = element("span", "roll");
@@ -192,13 +105,18 @@ function row({label, text}) {
 function buildCard(message) {
     const c = message.card;
     const before = percents(message.before), after = percents(message.after);
-    const still = message.flat || message.trigger === "End of lanes" || before[0] === after[0];  // no change to tell
+    const still = isStill(message);
     const gained = message.after >= message.before ? 0 : 1;
-    const file = c.cause === "Takes the lead" ? settings.team_logos[c.team] : settings.icons[c.icon];
     const plate = element("div", "plate");
     plate.append(element("div", "frame"), header(message, c));
     if (c.credit) plate.append(credit(c.credit));
-    plate.append(dial(message, c, file, gained), element("div", "base"));
+    card.className = "card shown" + (still ? " still" : "");
+    const middle = dial({
+        before: still ? message.after : message.before, after: message.after,
+        picture: swingPicture(c, settings), icon: c.icon, time: clock(message.t_s),
+        onMissing: () => card.classList.add("no-picture"),  // the header then leaves the time to the dial
+    });
+    plate.append(middle, element("div", "base"));
     const figures = element("div", "figures"), teams = element("div", "teams");
     figures.append(percentBox(0, still ? after : before, after), percentBox(1, still ? after : before, after));
     teams.append(team(0), team(1));
@@ -213,9 +131,6 @@ function buildCard(message) {
         rows.append(...c.rows.map(row));
         plate.append(rows);
     }
-    card.className = "card shown" + (still ? " still" : "") + (file ? "" : " no-picture");
-    card.style.setProperty("--before", 180 * (still ? message.after : message.before) + "deg");
-    card.style.setProperty("--after", 180 * message.after + "deg");
     card.style.left = card.style.right = "auto";
     card.style[settings.card_side] = settings.card_edge_px + "px";
     card.style.bottom = settings.card_bottom_px + "px";
@@ -236,9 +151,8 @@ function showCard(message) {
 
 function showNext() {
     const message = queue.shift();
-    if (message === undefined || settings.display !== "cards") {
+    if (message === undefined) {
         hideTimer = null;
-        queue.length = 0;
         return;
     }
     buildCard(message);
@@ -259,12 +173,16 @@ function render() {
         const [p0, p1] = percents(lastTick.p_team0);
         odds.replaceChildren(teamName(0), element("span", "figure", p0 + "%"), element("span", "dot", "·"), element("span", "figure", p1 + "%"), teamName(1));
     }
-    if (settings.display !== "cards") card.classList.remove("shown");
-    const left = lastRejuv && lastTick && lastRejuv.window_end_s !== null ? lastRejuv.window_end_s - lastTick.t_s : 0;
-    const showRejuv = settings.overlay_rejuv && left > 0 && lastRejuv.claimed_by !== null;
-    rejuv.classList.toggle("shown", showRejuv);
-    if (showRejuv) {
-        rejuv.replaceChildren(teamName(lastRejuv.claimed_by), element("span", "label", "Rejuv"), element("span", "figure", clock(left)));
+    if (settings.display !== "cards") {
+        card.classList.remove("shown");
+        queue.length = 0;  // the panel already says that these are not shown
+    }
+    // Each team that picked up a Rejuvenator has its own buff, which starts at its own pickup.
+    const buffs = settings.overlay_rejuv && lastRejuv && lastTick ? lastRejuv.buffs : [];
+    const running = buffs.flatMap((buff, team) => (buff && buff.window_end_s > lastTick.t_s ? [[team, buff.window_end_s - lastTick.t_s]] : []));
+    rejuv.classList.toggle("shown", running.length > 0);
+    if (running.length) {
+        rejuv.replaceChildren(...running.flatMap(([team, left]) => [teamName(team), element("span", "label", "Rejuv"), element("span", "figure", clock(left))]));
     }
 }
 
@@ -281,7 +199,12 @@ function connect() {
     };
     socket.onclose = () => {
         // The last % would stay on air as if it were live. The next second brings the odds line back.
+        // The cards go too: the panel counts this page as a new one when it connects again.
         lastTick = lastRejuv = null;
+        queue.length = 0;
+        clearTimeout(hideTimer);
+        hideTimer = null;
+        card.classList.remove("shown");
         render();
         setTimeout(connect, 1000);
     };

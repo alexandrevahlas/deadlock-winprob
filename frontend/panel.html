@@ -3,45 +3,56 @@
 <head>
 <meta charset="utf-8">
 <title>Caster panel</title>
+<link rel="stylesheet" href="dial.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="panel">
 
-<section>
-    <h2>Win probability (live, not delayed)</h2>
-    <div class="row">
-        <span class="logo" data-team="0"></span>
-        <div class="big" id="prob">waiting for the game</div>
-        <span class="logo" data-team="1"></span>
-        <div class="status" id="clock"></div>
-        <div class="link" id="connection">connecting</div>
-        <div class="status" id="pregame">Night Shift odds off</div>
+<div id="offline" role="alert" hidden>Disconnected from the program. These numbers are old. Trying again every second.</div>
+<div id="warnings" role="alert"></div>
+
+<header class="controls">
+    <div class="switch" role="group" aria-label="Cards go out"><b>Cards go out</b>
+        <label><input type="radio" name="mode" value="auto"><span>auto</span></label>
+        <label><input type="radio" name="mode" value="manual"><span>manual</span></label>
     </div>
-    <div class="row" id="warnings"></div>
-    <canvas id="curve"></canvas>
+    <div class="switch" role="group" aria-label="On stream"><b>On stream</b>
+        <label><input type="radio" name="display" value="cards"><span>swing cards</span></label>
+        <label><input type="radio" name="display" value="odds"><span>odds line</span></label>
+    </div>
+    <label>Delay <input type="number" id="delay" min="0" step="1"> s</label>
+    <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
+    <span class="status" id="pregame">Night Shift odds off</span>
+</header>
+
+<section class="now plate" id="now" aria-label="Win probability, live, not delayed">
+    <div class="frame"></div>
+    <div class="tab">live, not delayed</div>
+    <div class="side t0"><span class="logo" data-team="0"></span><div><strong id="p0"></strong><b id="team0"></b></div></div>
+    <div class="middle">
+        <div id="dial"></div>
+        <div id="feed" role="status"></div>
+        <div id="rejuv" class="status"></div>
+        <div id="urn" class="status"></div>
+    </div>
+    <div class="side t1"><span class="logo" data-team="1"></span><div><strong id="p1"></strong><b id="team1"></b></div></div>
 </section>
 
-<section>
-    <h2>Stream</h2>
-    <div class="row">
-        <span class="group">
-            <label><input type="radio" name="mode" value="auto"> auto</label>
-            <label><input type="radio" name="mode" value="manual"> manual</label>
-        </span>
-        <span class="group">
-            <label><input type="radio" name="display" value="cards"> swing cards</label>
-            <label><input type="radio" name="display" value="odds"> odds line</label>
-        </span>
-        <label>delay <input type="number" id="delay" min="0" step="1"> s</label>
-        <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
+<div class="columns">
+    <div class="wide">
+        <section><h2>Win probability</h2><canvas id="curve"></canvas></section>
+        <section class="fill"><h2>Timeline <small>change of <span id="timeline-team">Amber</span>'s % in that second</small></h2><ul id="timeline"></ul></section>
     </div>
-    <div class="row">
-        <span class="team t0"><span class="logo" data-team="0"></span><select class="pick" data-team="0" aria-label="Hidden King team" title="Hidden King side"></select><input type="text" id="name0" maxlength="24" aria-label="Hidden King team name" title="Hidden King side"></span>
-        <span class="team t1"><span class="logo" data-team="1"></span><select class="pick" data-team="1" aria-label="Archmother team" title="Archmother side"></select><input type="text" id="name1" maxlength="24" aria-label="Archmother team name" title="Archmother side"></span>
-        <button id="save-names">set names</button>
-    </div>
-    <details id="teams">
-        <summary>Teams</summary>
+    <section class="fill"><h2>Swings</h2><ul id="swings"></ul></section>
+</div>
+
+<footer>
+    <details id="teams"><summary>Teams</summary>
+        <div class="row">
+            <span class="team t0"><span class="logo" data-team="0"></span><select class="pick" data-team="0" aria-label="Hidden King team" title="Hidden King side"></select><input type="text" id="name0" maxlength="24" aria-label="Hidden King team name" title="Hidden King side"></span>
+            <span class="team t1"><span class="logo" data-team="1"></span><select class="pick" data-team="1" aria-label="Archmother team" title="Archmother side"></select><input type="text" id="name1" maxlength="24" aria-label="Archmother team name" title="Archmother side"></span>
+            <button id="save-names">set names</button>
+        </div>
         <div class="row">
             <input type="text" id="team-name" maxlength="24" placeholder="team name" aria-label="New team name">
             <label>logo <input type="file" id="team-logo" accept=".png,.svg,.webp,.jpg,.jpeg"></label>
@@ -50,79 +61,51 @@
         </div>
         <ul id="team-list"></ul>
     </details>
-</section>
+    <details><summary>Test notes</summary>
+        <div class="row">
+            <span class="big" id="feed-clock">0:00</span>
+            <label>stream clock <input type="text" id="stream-clock" placeholder="12:34"></label>
+            <button id="sync">sync</button>
+            <span class="status" id="sync-result"></span>
+        </div>
+        <div class="row">
+            <button class="note" data-kind="card right">card right</button>
+            <button class="note" data-kind="card wrong">card wrong</button>
+            <button class="note" data-kind="missed swing">missed swing</button>
+            <button class="note" data-kind="% looks off">% looks off</button>
+            <input type="text" id="note-text" placeholder="note">
+            <button id="save-note">save note</button>
+            <span class="status" id="note-saved"></span>
+        </div>
+    </details>
+</footer>
 
-<section>
-    <h2>Test notes</h2>
-    <div class="row">
-        <div class="big" id="feed-clock">0:00</div>
-        <label>stream clock <input type="text" id="stream-clock" placeholder="12:34"></label>
-        <button id="sync">sync</button>
-        <span class="status" id="sync-result"></span>
-    </div>
-    <div class="row">
-        <button class="note" data-kind="card right">card right</button>
-        <button class="note" data-kind="card wrong">card wrong</button>
-        <button class="note" data-kind="missed swing">missed swing</button>
-        <button class="note" data-kind="% looks off">% looks off</button>
-        <input type="text" id="note-text" placeholder="note">
-        <button id="save-note">save note</button>
-        <span class="status" id="note-saved"></span>
-    </div>
-</section>
-
-<div class="columns">
-    <section>
-        <h2>Rejuvenator buff</h2>
-        <div id="rejuv" class="status">no Mid Boss yet</div>
-    </section>
-
-    <section>
-        <h2>Soul Urn</h2>
-        <div id="urn" class="status">no urn picked up yet</div>
-    </section>
-
-    <section>
-        <h2>Swings</h2>
-        <ul id="swings"></ul>
-    </section>
-
-    <section>
-        <h2>Timeline (kills, buildings, Mid Boss; change of <span id="timeline-team">Amber</span>'s % in that second)</h2>
-        <ul id="timeline"></ul>
-    </section>
-</div>
-
+<script src="dial.js"></script>
 <script>
+// The server says what happened to each card and whether the feed is alive, so every panel says the same.
 const swingsList = document.getElementById("swings");
 const curve = document.getElementById("curve");
+const feed = document.getElementById("feed");
+const live = liveDial();
+document.getElementById("dial").replaceChildren(live);
 let socket = null;
 let settings = null;
 let ticks = [];
-let pending = new Set();
-let decisions = {};
 let swings = [];
+let cardStates = {};  // swing id -> what the server says happened to the card
+let shownSwings = new Map();  // swing id -> its part of the page that changes: see renderState
+let sure = null;  // the old card whose send button was pressed once
 let lastRejuv = null;
 let events = [];
 let teams = {};  // registered teams: name -> logo file, "" without one
+let teamsOpened = false;
 
 function send(cmd, value) {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({cmd, value}));
 }
 
-function clock(seconds) {
-    const s = Math.max(0, Math.round(seconds));
-    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-}
-
 function names() {
     return settings ? settings.team_names : ["Amber", "Sapphire"];
-}
-
-function connection(text, state) {
-    const box = document.getElementById("connection");
-    box.textContent = text;
-    box.className = "link " + state;  // "on", "lost" or "" once the game is over
 }
 
 let curveQueued = false;
@@ -144,62 +127,104 @@ function paintCurve() {
     const ctx = curve.getContext("2d");
     ctx.scale(scale, scale);
     const color = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
-    const left = 40, bottom = h - 20;  // room for the % and minute labels
-    const y = (p) => bottom - p * bottom;
-    ctx.font = "12px system-ui, sans-serif";
+    const left = 46, right = w - 52, top = 10, bottom = h - 26;  // room for the % and minute labels
+    const y = (p) => bottom - p * (bottom - top);
+    ctx.font = "12px Poppins, system-ui, sans-serif";
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
-    for (const p of [0.25, 0.5, 0.75]) {
-        ctx.fillStyle = p === 0.5 ? color("--line") : color("--grid");
-        ctx.fillRect(left, y(p), w - left, 1);
+    for (const [p, label] of [[1, "100%"], [0.75, "75%"], [0.5, "Even"], [0.25, "75%"], [0, "100%"]]) {
+        ctx.fillStyle = color(p === 0.5 ? "--edge" : "--grid");
+        ctx.fillRect(left, y(p), right - left, 1);
         ctx.fillStyle = color("--ink-soft");
-        ctx.fillText(100 * p + "%", left - 8, y(p));
+        ctx.fillText(label, left - 8, y(p));
     }
     if (ticks.length < 2) return;
     const t0 = ticks[0].t_s, t1 = ticks[ticks.length - 1].t_s;
-    const x = (t) => left + (t1 === t0 ? 0 : (t - t0) / (t1 - t0) * (w - left));
+    const x = (t) => left + (t1 === t0 ? 0 : (t - t0) / (t1 - t0) * (right - left));
     ctx.textAlign = "center";
     for (let t = Math.ceil(t0 / 300) * 300; t <= t1; t += 300) {
-        if (x(t) > left + 16 && x(t) < w - 16) ctx.fillText(clock(t), x(t), h - 8);
-    }
-    for (const swing of swings) {
-        ctx.fillStyle = color(swing.held ? "--grid" : "--ink-soft");
-        ctx.fillRect(x(swing.t_s) - 0.5, 0, 1, bottom);
+        if (x(t) > left + 16 && x(t) < right - 16) ctx.fillText(clock(t), x(t), h - 10);
     }
     // Team0's %, in the color of the team that is ahead: the same line drawn in each half.
-    const line = new Path2D();
-    ticks.forEach((tick, i) => (i ? line.lineTo(x(tick.t_s), y(tick.p_team0)) : line.moveTo(x(tick.t_s), y(tick.p_team0))));
+    const line = new Path2D(), area = new Path2D();
+    area.moveTo(x(t0), y(0.5));
+    ticks.forEach((tick, i) => {
+        if (i) line.lineTo(x(tick.t_s), y(tick.p_team0));
+        else line.moveTo(x(tick.t_s), y(tick.p_team0));
+        area.lineTo(x(tick.t_s), y(tick.p_team0));
+    });
+    area.lineTo(x(t1), y(0.5));
     ctx.lineWidth = 2;
-    for (const [team, top] of [["--team0", 0], ["--team1", bottom / 2]]) {
+    ctx.lineJoin = "round";
+    for (const [team, from, to] of [["--team0", top - 4, y(0.5)], ["--team1", y(0.5), bottom + 4]]) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(left, top, w - left, bottom / 2);
+        ctx.rect(left, from, right - left, to - from);
         ctx.clip();
-        ctx.strokeStyle = color(team);
+        ctx.fillStyle = ctx.strokeStyle = color(team);
+        ctx.globalAlpha = 0.16;
+        ctx.fill(area);
+        ctx.globalAlpha = 1;
         ctx.stroke(line);
         ctx.restore();
     }
+    const dot = (t, p, team, r) => {
+        ctx.beginPath();
+        ctx.arc(x(t), y(p), r, 0, 2 * Math.PI);
+        ctx.fillStyle = color("--team" + team);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color("--raised");
+        ctx.stroke();
+    };
+    for (const swing of swings) dot(swing.t_s, swing.after, swing.card.team, swing.held ? 3.5 : 6);
+    const last = ticks[ticks.length - 1], ahead = last.p_team0 >= 0.5 ? 0 : 1;
+    dot(last.t_s, last.p_team0, ahead, 6);
+    ctx.font = "700 20px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = color("--ink");
+    ctx.fillText(percents(last.p_team0)[ahead] + "%", right + 11, y(last.p_team0));
 }
 
 window.addEventListener("resize", drawCurve);
+// A canvas does not wait for its fonts: draw again once they are in.
+Promise.all(["12px Poppins", "700 20px 'Barlow Condensed'"].map((font) => document.fonts.load(font))).then(drawCurve);
 
 function renderProb() {
     const last = ticks[ticks.length - 1];
     if (!last) return;
-    document.getElementById("prob").textContent = last.odds;
-    document.getElementById("clock").textContent = "game " + clock(last.t_s);
+    percents(last.p_team0).forEach((p, team) => { document.getElementById("p" + team).textContent = p + "%"; });
+    showNow(live, last.p_team0, last.t_s);
+}
+
+function renderFeed({state, silent_s}, error) {
+    const silent = "no new data for " + silent_s + " s";
+    feed.textContent = {
+        waiting: "Waiting for the game",
+        late: "No new data for " + silent_s + " s",
+        paused: "Game paused" + (silent_s ? ", " + silent : ""),
+        ended: error || "Game over",
+    }[state] ?? "";
+    feed.className = state === "ended" && error ? "late" : state;
+    document.getElementById("now").classList.toggle("old", state === "late" || (state === "ended" && !!error));
+}
+
+function buffText(buff, now) {
+    if (now >= buff.window_end_s) return "buff over";
+    return "buff " + clock(buff.window_end_s - now) + " left, " + buff.revives_left + (buff.revives_left === 1 ? " revive left" : " revives left");
 }
 
 function renderRejuv() {
-    const box = document.getElementById("rejuv");
     const last = ticks[ticks.length - 1];
     if (!lastRejuv || !last) return;
-    const split = names()[0] + " " + lastRejuv.pickups[0] + " - " + lastRejuv.pickups[1] + " " + names()[1];
-    const left = lastRejuv.window_end_s === null ? 0 : lastRejuv.window_end_s - last.t_s;
-    const team = lastRejuv.claimed_by === null ? "unclaimed" : names()[lastRejuv.claimed_by];
-    box.textContent = left > 0
-        ? team + " buff " + clock(left) + " left, revives used " + lastRejuv.revives_used + ", pickups " + split
-        : "last Mid Boss: " + team + ", pickups " + split + ", buff over";
+    const lines = lastRejuv.buffs.flatMap((buff, team) => (buff ? [teamLine(team, ": " + buffText(buff, last.t_s))] : []));
+    document.getElementById("rejuv").replaceChildren(...(lines.length ? lines : ["Mid Boss down, no Rejuvenator picked up yet"]));
+}
+
+function teamLine(team, text) {
+    const line = element("div");
+    line.append(element("b", "t" + team, names()[team]), text);
+    return line;
 }
 
 function renderUrn(urn) {
@@ -209,48 +234,89 @@ function renderUrn(urn) {
         : team + " returned it at " + clock(urn.returned_s) + ", +" + urn.souls + " souls";
 }
 
+// Swings
+
+const NOT_SHOWN = {"no overlay": "no overlay page was open", "odds line": "the overlay had the odds line"};
+const HELD = {
+    laning: "before the end of lanes", cooldown: "too soon after another card",
+    "in Rejuv push": "covered by the Rejuvenator recap", "in Rift": "covered by the rift card",
+};
+
+function ageText(seconds) {
+    return seconds < 60 ? seconds + " s old" : Math.floor(seconds / 60) + " min old";
+}
+
+function stateText(swing, card) {
+    if (swing.held === "no objective") return "Panel only: no objective for " + names()[swing.card.team];
+    if (swing.held) return "Held: " + (HELD[swing.held] ?? swing.held);
+    if (!card) return "";
+    return {
+        waiting: card.fresh_s ? "Fresh for " + card.fresh_s + " s" : "Waiting, " + ageText(card.age_s),
+        queued: "Goes out in " + card.in_s + " s",
+        "on air": "On air",
+        aired: "Aired at " + clock(card.game_s),
+        "not shown": "Not shown: " + NOT_SHOWN[card.why],
+        dropped: "Dropped",
+    }[card.state];
+}
+
+function sendButtons(swing, fresh) {
+    const go = element("button", fresh ? "main" : "", sure === swing.id ? "Old numbers, send anyway?" : "Send to stream");
+    const drop = element("button", "", "Drop");
+    go.onclick = () => {
+        if (fresh || sure === swing.id) return send("send", swing.id);
+        sure = swing.id;
+        go.textContent = "Old numbers, send anyway?";
+    };
+    drop.onclick = () => send("drop", swing.id);
+    return [drop, go];
+}
+
+function renderState(swing) {
+    // The buttons are made again only when their kind changes, never by a countdown: one of them may be under the pointer.
+    const card = swing.held ? null : cardStates[swing.id], row = shownSwings.get(swing.id);
+    const kind = swing.held ? "held" : !card ? "" : card.state === "waiting" && card.fresh_s ? "fresh" : card.state.replace(" ", "-");
+    row.state.textContent = stateText(swing, card);
+    if (row.kind === kind) return;
+    row.kind = kind;
+    row.li.className = kind;
+    row.buttons.replaceChildren(...(kind === "fresh" || kind === "waiting" ? sendButtons(swing, kind === "fresh") : []));
+}
+
+function creditLine({team, text, pickups}) {
+    const line = element("div", "credit");
+    if (pickups) line.append(text + " ", element("b", "t0", pickups[0]), "-", element("b", "t1", pickups[1]));
+    else line.append(element("b", "t" + team, names()[team]), " " + text);
+    return line;
+}
+
+function renderSwing(swing) {
+    const li = element("li"), body = element("div", "body"), head = element("div", "head"), foot = element("div", "foot");
+    head.append(element("span", "what", listTitle(swing.card, names())), " ", element("time", "", clock(swing.t_s)));
+    const state = element("span", "state"), buttons = element("span", "buttons");
+    foot.append(state, buttons);
+    body.append(head, ...(swing.card.credit ? [creditLine(swing.card.credit)] : []));
+    body.append(element("div", "odds" + (isStill(swing) ? "" : " t" + swing.card.team), changeText(swing, names())));
+    body.append(element("div", "causes", swing.card.top_causes.map(([cause, pts]) => cause + " " + (pts > 0 ? "+" : "") + pts.toFixed(1)).join(", ")), foot);
+    li.append(element("div", "frame"), swingDial(swing, settings), body);
+    shownSwings.set(swing.id, {li, state, buttons, kind: null});
+    renderState(swing);
+    return li;
+}
+
 function renderSwings() {
-    swingsList.textContent = "";
-    for (const swing of swings.slice().reverse().slice(0, 12)) {
-        const li = document.createElement("li");
-        const head = document.createElement("div");
-        head.textContent = clock(swing.t_s) + "  " + swing.card.lines[0] + "  " + swing.card.lines[1];
-        const causes = document.createElement("div");
-        causes.className = "causes";
-        causes.textContent = swing.card.top_causes.map(([c, p]) => c + " " + (p > 0 ? "+" : "") + p.toFixed(1)).join(", ");
-        li.append(head, causes);
-        const status = document.createElement("div");
-        status.className = "held";
-        if (swing.held === "laning") status.textContent = "held: before the end of lanes";
-        else if (swing.held === "cooldown") status.textContent = "held: cooldown";
-        else if (swing.held) status.textContent = "held: " + swing.held;  // a recap covers it, or the game ended
-        else if (pending.has(swing.id)) {
-            status.textContent = "waiting";
-            const go = document.createElement("button");
-            go.textContent = "send to stream";
-            go.className = "main";
-            go.onclick = () => send("send", swing.id);
-            const drop = document.createElement("button");
-            drop.textContent = "drop";
-            drop.onclick = () => send("drop", swing.id);
-            status.append(go, drop);
-        } else if (decisions[swing.id] === "dropped") status.textContent = "dropped";
-        else status.textContent = "on air";
-        li.append(status);
-        swingsList.append(li);
-    }
+    if (!settings) return;
+    shownSwings.clear();
+    swingsList.replaceChildren(...swings.map(renderSwing).reverse());
 }
 
 function renderTimeline() {
-    const list = document.getElementById("timeline");
-    list.textContent = "";
-    for (const event of events.slice().reverse().slice(0, 40)) {
-        const li = document.createElement("li");
-        const what = event.items.map((i) => names()[i.team] + " " + (i.count > 1 ? i.count + " " : "") + i.what).join(", ");
-        const moved = 100 * (event.p_after - event.p_before);
-        li.textContent = clock(event.t_s) + "  " + what + "  (" + (moved >= 0 ? "+" : "") + moved.toFixed(1) + ")";
-        list.append(li);
-    }
+    document.getElementById("timeline").replaceChildren(...events.slice(-40).reverse().map((event) => {
+        const li = element("li"), what = element("span"), moved = 100 * (event.p_after - event.p_before);
+        event.items.forEach((item, i) => what.append(i ? ", " : "", element("b", "t" + item.team, names()[item.team]), " " + (item.count > 1 ? item.count + " " : "") + item.what));
+        li.append(element("time", "", clock(event.t_s)), what, element("span", "moved", (moved >= 0 ? "+" : "") + moved.toFixed(1)));
+        return li;
+    }));
 }
 
 for (const button of document.querySelectorAll("button.note")) {
@@ -269,8 +335,7 @@ function noteAnswered(message) {
 }
 
 function addWarning(text) {
-    const line = document.createElement("span");
-    line.className = "link lost";
+    const line = document.createElement("p");
     line.textContent = text;
     document.getElementById("warnings").append(line);
 }
@@ -366,6 +431,9 @@ function teamsChanged(message) {
 }
 
 function renderSettings() {
+    // The team form opens by itself once, when no team is set yet.
+    if (!teamsOpened && settings.team_names.join() === "Amber,Sapphire") document.getElementById("teams").open = true;
+    teamsOpened = true;
     renderLogos();
     renderPicks();
     for (const input of document.querySelectorAll("input[name=mode]")) input.checked = input.value === settings.mode;
@@ -375,7 +443,10 @@ function renderSettings() {
     document.getElementById("overlay-rejuv").checked = settings.overlay_rejuv;
     document.getElementById("timeline-team").textContent = settings.team_names[0];
     renderTimeline();
+    renderSwings();
+    renderRejuv();
     for (const i of [0, 1]) {
+        document.getElementById("team" + i).textContent = settings.team_names[i];
         const input = document.getElementById("name" + i);
         if (document.activeElement !== input) input.value = settings.team_names[i];
     }
@@ -396,12 +467,32 @@ document.getElementById("add-team").onclick = addTeam;
 document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
 
+let feedError = "";
+
+function clearGame() {
+    ticks = []; swings = []; events = []; cardStates = {}; lastRejuv = null;
+    for (const id of ["p0", "p1", "warnings", "sync-result"]) document.getElementById(id).replaceChildren();
+    turn(live, 0.5, 0.5);
+    live.querySelector("time").textContent = " ";
+    renderFeed({state: "waiting"}, "");
+    document.getElementById("feed-clock").textContent = clock(0);
+    document.getElementById("rejuv").textContent = "no Mid Boss yet";
+    document.getElementById("urn").textContent = "no urn picked up yet";
+    renderSwings();
+    renderTimeline();
+    drawCurve();
+}
+
+function offline(yes) {
+    document.getElementById("offline").hidden = !yes;
+    document.body.classList.toggle("offline", yes);
+}
+
 function connect() {
     socket = new WebSocket("ws://" + location.host + "/panel");
     socket.onopen = () => {
-        connection("connected", "on");
-        ticks = []; swings = []; events = []; pending = new Set();
-        document.getElementById("warnings").replaceChildren();
+        offline(false);
+        clearGame();  // the server sends the whole game again, or knows only the next one
     };
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
@@ -411,6 +502,11 @@ function connect() {
             document.getElementById("pregame").textContent = message.pregame ? "Night Shift odds on" : "Night Shift odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
+        else if (message.type === "status") {
+            cardStates = message.cards;
+            swings.forEach(renderState);
+            renderFeed(message.feed, feedError);
+        }
         else if (message.type === "teams") teamsChanged(message);
         else if (message.type === "sync") renderSync(message);
         else if (message.type === "note") noteAnswered(message);
@@ -418,22 +514,16 @@ function connect() {
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
         else if (message.type === "urn") renderUrn(message);
         else if (message.type === "event") { events.push(message); renderTimeline(); }
-        else if (message.type === "swing") { swings.push(message); renderSwings(); drawCurve(); }
-        else if (message.type === "pending") {
-            pending = new Set(message.ids);
-            decisions = message.decisions;
-            renderSwings();
-        }
-        else if (message.type === "end") {
-            connection(message.error || "game over", message.error ? "lost" : "");
-        }
+        else if (message.type === "swing") { swings.push(message); swingsList.prepend(renderSwing(message)); drawCurve(); }
+        else if (message.type === "end") { feedError = message.error || ""; renderFeed({state: "ended"}, feedError); }
     };
     socket.onclose = () => {
-        connection("disconnected, retrying", "lost");
+        offline(true);
         setTimeout(connect, 1000);
     };
 }
 
+clearGame();
 connect();
 </script>
 </body>

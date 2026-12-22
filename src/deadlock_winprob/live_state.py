@@ -102,6 +102,20 @@ class MidBoss:
     first_pickup_s: int | None = None
     revives_used: int = 0
     window_ended_s: int | None = None
+    # Each team's own buff, for the pages only. The fields above follow the team that claimed it.
+    team_first_pickup_s: dict[int, int] = field(default_factory=dict)
+    team_revives: Counter[int] = field(default_factory=Counter)
+    team_ended_s: dict[int, int] = field(default_factory=dict)
+
+    def buff(self, team: int) -> dict[str, int] | None:
+        """One team's revives left and the end of its buff, None if it picked up no Rejuvenator."""
+        if team not in self.team_first_pickup_s:
+            return None
+        end = self.team_first_pickup_s[team] + REJUV_WINDOW_S
+        return {
+            "revives_left": max(0, self.pickups[team] - self.team_revives[team]),
+            "window_end_s": min(end, self.team_ended_s.get(team, end)),
+        }
 
     def info(self) -> dict[str, Any]:
         """What viewers may see about this Mid Boss, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
@@ -115,6 +129,7 @@ class MidBoss:
             "claimed_by": TEAM_INDEX.get(self.claimed_by),
             "revives_used": self.revives_used,
             "window_end_s": window_end,
+            "buffs": [self.buff(TEAM0), self.buff(TEAM1)],
         }
 
 
@@ -280,13 +295,18 @@ class Tracker:
         boss = self.mid_bosses[-1]
         if status == REJUV_PICKUP:
             boss.pickups[team] += 1
+            boss.team_first_pickup_s.setdefault(team, second)
             if boss.first_pickup_s is None:
                 boss.first_pickup_s = second
             self.claim(team)
-        elif status == REJUV_REVIVE and boss.claimed_by == team:
-            boss.revives_used += 1
-        elif status == REJUV_WINDOW_END and boss.claimed_by == team and boss.window_ended_s is None:
-            boss.window_ended_s = second
+        elif status == REJUV_REVIVE:
+            boss.team_revives[team] += 1
+            if boss.claimed_by == team:
+                boss.revives_used += 1
+        elif status == REJUV_WINDOW_END:
+            boss.team_ended_s.setdefault(team, second)
+            if boss.claimed_by == team and boss.window_ended_s is None:
+                boss.window_ended_s = second
 
     def apply_team_msg(self, data: dict[str, Any], second: int) -> None:
         kind, team, souls = data.get("team_event"), data.get("team"), data.get("killfeed_gold") or 0
@@ -400,6 +420,14 @@ def _decode(event: RawEvent) -> dict[str, Any] | None:
     except json.JSONDecodeError:
         return None
     return data if isinstance(data, dict) else None
+
+
+def said_paused(event: RawEvent) -> bool | None:
+    """Whether the game is paused, if this event says it."""
+    if not event.name.startswith("game_rules_proxy_entity_"):
+        return None
+    paused = (_decode(event) or {}).get("game_paused")
+    return paused if isinstance(paused, bool) else None
 
 
 def _apply_order(item: tuple[str, dict[str, Any]]) -> int:
