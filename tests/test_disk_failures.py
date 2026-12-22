@@ -273,7 +273,7 @@ def test_ratings_cut_by_a_full_disk_leave_no_half_file(tmp_path, capsys):
     with files_up_to(20):
         keep_ratings(ratings, recording)
 
-    assert aired_ratings(recording) is None  # half a file would stop the session report and the replays
+    assert aired_ratings(recording) == (None, "")  # half a file would stop the session report and the replays
     assert "not saved" in capsys.readouterr().out
 
 

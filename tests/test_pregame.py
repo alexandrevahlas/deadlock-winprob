@@ -239,7 +239,7 @@ def test_a_replayed_dlns_game_is_rated_only_from_the_games_before_it(tmp_path: P
     saved = tmp_path / "ratings.json"
     save_ratings(build_ratings(games), saved)  # knows both results
 
-    replayed = ratings_for_recording(tmp_path / "152343093-1766000000.jsonl.gz", path)
+    replayed = ratings_for_recording(tmp_path / "152343093-1766000000.jsonl.gz", path)[0]
     g = games[1]
 
     assert replayed.edge(g.team0, g.team1, g.start_time) == pytest.approx(walk_forward(games)[1])

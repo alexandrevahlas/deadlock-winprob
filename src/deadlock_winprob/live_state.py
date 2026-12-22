@@ -283,6 +283,10 @@ class Tracker:
         for boss in self.mid_bosses:
             boss.end_not_known.update(boss.team_first_pickup_s)
 
+    def match_mode(self) -> int | None:
+        """The match mode the game rules give (ECitadelMatchMode), None from a server that does not send it."""
+        return next((e.get("match_mode") for i, e in self.entities.items() if self.entity_types[i] == "game_rules_proxy"), None)
+
     def paused(self) -> bool:
         return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
 

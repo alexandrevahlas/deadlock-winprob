@@ -15,6 +15,13 @@ export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay 
 // The model learned from ranked matches, and is corrected on Night Shift games once their odds are on.
 export const lessCalibrated = ({ mode, nightShift }) => mode !== "Ranked" && !nightShift;
 
+// What the page says when a match is followed with the Night Shift odds asked for.
+export function nightShiftNote({ on, notPrivate }) {
+  if (notPrivate) return "Night Shift odds stay off: this match is not a private lobby.";
+  if (on) return "Night Shift odds are on: player ratings until 10:00, and a % adjusted to Night Shift games until 40:00.";
+  return "Night Shift odds are waiting: fewer than 6 of the players seen so far have a rating.";
+}
+
 // The tick a minute before the last one, if the odds were made the same way then: the Night Shift
 // odds coming on is no change of the game.
 export function minuteAgo(ticks) {

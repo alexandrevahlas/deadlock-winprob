@@ -54,6 +54,14 @@ def test_the_change_over_the_last_minute_never_spans_the_night_shift_odds_coming
 
 
 @needs_node
+def test_the_page_says_why_the_night_shift_odds_are_off():
+    ruled_out, on, waiting = call(*(("nightShiftNote", state) for state in ({"on": False, "notPrivate": True}, {"on": True, "notPrivate": False}, {"on": False})))
+    assert ruled_out == "Night Shift odds stay off: this match is not a private lobby."
+    assert on.startswith("Night Shift odds are on")
+    assert waiting.startswith("Night Shift odds are waiting")
+
+
+@needs_node
 def test_the_less_calibrated_note_goes_only_while_the_night_shift_odds_are_on():
     matches = [{"mode": None, "nightShift": True}, {"mode": None, "nightShift": False}, {"mode": None, "nightShift": None}, {"mode": "Unranked", "nightShift": None}, {"mode": "Ranked", "nightShift": None}]
     assert call(*(("lessCalibrated", m) for m in matches)) == [False, True, True, True, False]
@@ -86,6 +94,7 @@ def test_the_pages_use_the_night_shift_flag_of_each_second():
     app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.html").read_text()
     assert "p: m.p_team0, nightShift: m.pregame === true })" in app
     assert "const before = minuteAgo(ticks);" in app
-    assert 'else if (m.type === "ratings") match.ratings = m.applied;' in app
+    assert "match.ratings = m.applied;" in app and "match.notPrivate = m.public === true;" in app
+    assert "if (header.ratings) notes.push(nightShiftNote({ on: ratings, notPrivate: match.notPrivate }));" in app
     assert "lessCalibrated({ mode: header.mode, nightShift: ratings })" in app and "const { header, ratings, rejuv } = match;" in app
     assert 'message.pregame ? "Night Shift odds on" : "Night Shift odds off"' in panel

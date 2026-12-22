@@ -69,11 +69,11 @@ At 0:00 the model already knows the heroes. Player ratings add who plays them: e
 
 The model learned from ranked matches and is too cautious on Night Shift games, where a lead is turned into a win more often. There its logit, the player ratings included, is multiplied by 1.20 at 3 minutes, 1.42 at 10, 1.29 at 20, 1.32 at 30 and 1 from 40 minutes on, linear in between ([how it was measured](docs/night-shift-calibration.md)).
 
-Both are on only with `--pregame`, and only for a match that is not in the public list and has at least 6 players with a Night Shift rating. Once on, they stay on for the match. A recording gets them only if it was watched with them, or is in the Night Shift history. The public list holds the top 200 matches, so a public match outside it with 6 rated players would be taken for a Night Shift game: use `--pregame` for Night Shift games only.
+Both are on only with `--pregame`, and only for a match that is not in the public list and has at least 6 players with a Night Shift rating. The list holds only the top 200 matches, so the match mode in the feed counts too: anything but a private lobby turns them off. A live server built before this was added sends no mode, and then the list alone decides. Once on, they stay on through a reconnect. A recording gets them only if it was watched with them, or is in the Night Shift history. A private scrim with 6 rated players would still get them: use `--pregame` for Night Shift games only.
 
 ### Live feed
 
-The feed comes from the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward four game messages it otherwise drops: `boss_killed` (the final hit on every boss, including the Base Guardians, which are not sent as entities), `rejuv_status` (who picked up each Rejuvenator), `hud_announcement` (a rift appearing) and `team_msg` (a team securing a rift, or the Soul Urn). The first two feed the model; the last two only feed the Rift card and the panel.
+The feed comes from the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward four game messages it otherwise drops: `boss_killed` (the final hit on every boss, including the Base Guardians, which are not sent as entities), `rejuv_status` (who picked up each Rejuvenator), `hud_announcement` (a rift appearing) and `team_msg` (a team securing a rift, or the Soul Urn). The first two feed the model; the last two only feed the Rift card and the panel. It also adds the match mode to the game rules, for the Night Shift odds.
 
 The client spectates a match once and connects and reconnects through its broadcast URL, holds the clock during pauses, and marks gaps instead of guessing through them. Every session is recorded, and a recording replays through the same code, so a broadcast can be rehearsed and every number reproduced.
 
@@ -131,7 +131,7 @@ The picture shows the sample match under example team names; Leviathan and Cloud
 - **Following a match.** Type its id for the odds, the curve with every kill, objective and swing, and the causes of each swing. Point at a mark to read what happened. This needs the live-events server above; the viewer starts its container if needed and never stops it.
 - **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. A match listed as Street Brawl or another mode the model does not know is refused.
 - **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened, and is kept after a restart.
-- **Night Shift odds.** Player ratings and the Night Shift correction. Off unless ticked, and never applied to a live match in the public list, or to one with fewer than 6 rated players.
+- **Night Shift odds.** Player ratings and the Night Shift correction. Off unless ticked, and never applied to a live match in the public list, to one that is not a private lobby, or to one with fewer than 6 rated players.
 - **Teams.** Picked for each side from the caster panel's list.
 
 Matches are saved in `recordings/viewer/` and can be opened again from the page. Hero portraits are fetched once each from the deadlock-api assets; without a connection the page shows initials.

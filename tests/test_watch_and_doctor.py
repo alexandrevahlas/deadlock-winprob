@@ -178,7 +178,7 @@ def test_watch_keeps_the_ratings_of_a_night_shift_game_next_to_its_recording(rat
     monkeypatch.setattr(watch_module, "serve_match", serve_match)
     monkeypatch.setattr(watch_module, "live_events", lambda url, *more: iter(stream(until=2.0)))
     assert watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=True) == recording
-    assert aired_ratings(recording).players == ratings.players
+    assert aired_ratings(recording)[0].players == ratings.players
 
 
 def test_a_second_watch_leaves_the_earlier_recording_as_it_is(ratings_used, tmp_path, monkeypatch):

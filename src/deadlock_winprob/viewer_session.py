@@ -66,14 +66,16 @@ def run_feed(
 ) -> None:
     """The blocking pipeline, run in a thread. Whatever happens, it finishes with an end message: the
     page must never keep a frozen number that looks live."""
-    applied = None
+    told = None
     ended = False
     problem = "The feed stopped before the end of the match."
     try:
         for message in pipeline(followed(events, roster, stop, publish), model, config, ratings=ratings):
-            if ratings is not None and ratings.applied != applied:
-                applied = ratings.applied
-                publish({"type": "ratings", "applied": applied})
+            if ratings is not None:
+                state = {"type": "ratings", "applied": ratings.applied, **({"public": True} if ratings.public else {})}
+                if state != told:
+                    told = state
+                    publish(state)
             publish(message)
             ended = ended or message["type"] == "end"
     except (GaveUp, OSError) as error:

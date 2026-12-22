@@ -12,10 +12,10 @@ index 2fb4ef5..e201de7 100644
  serde = { version = "1.0.230", features = ["derive"] }
  serde_json = "1.0.157"
 diff --git a/live-events/src/demo_parser/entity_events.rs b/live-events/src/demo_parser/entity_events.rs
-index ab8b837..39c1066 100644
+index 5a0c63b..ae6d717 100644
 --- a/live-events/src/demo_parser/entity_events.rs
 +++ b/live-events/src/demo_parser/entity_events.rs
-@@ -438,6 +438,17 @@ pub(super) enum EntityUpdateEvents {
+@@ -441,6 +441,17 @@ pub(super) enum EntityUpdateEvents {
  }
  
  impl EntityUpdateEvents {

@@ -49,8 +49,12 @@ DEFAULT_HISTORY = PREGAME / "dlns_games.json"
 DEFAULT_RATINGS = PREGAME / "ratings.json"
 # 148 of the last 150 Night Shift games had at least 7 rated players of 12. No number tells the two
 # apart for certain: of 3,362 high-rank public matches since August 2026, 52 had 6 or more, and one 10.
-# So a live match must also be missing from the public list, and a recording known to be Night Shift.
+# So a live match must also be missing from the public list and be a private lobby in the feed, and a
+# recording must be known to be Night Shift.
 MIN_RATED = 6
+# ECitadelMatchMode in the feed: Night Shift games are private lobbies; 1 is unranked, 4 ranked, 0 not set.
+PRIVATE_LOBBY = 2
+MODE_UNKNOWN = (None, 0)
 LIST_UNREADABLE = "Night Shift odds stay off: the public match list could not be checked."
 UNKNOWN_RECORDING = "Night Shift odds stay off: this recording was not watched with them and is not in the Night Shift history."
 # The model is too cautious on Night Shift games: its logit is multiplied by these at 3, 10, 20, 30,
@@ -237,31 +241,46 @@ def aired_ratings_file(recording: Path) -> Path:
     return recording.with_name(recording.name.removesuffix(".jsonl.gz") + ".night-shift.json")
 
 
-def aired_ratings(recording: Path) -> "NightShiftRatings | None":
-    """The ratings a watched match was shown with, None if it was shown without Night Shift odds."""
-    saved = load_ratings(aired_ratings_file(recording))
-    return None if saved is None else NightShiftRatings.of(saved)
+def aired_ratings(recording: Path) -> tuple["NightShiftRatings | None", str]:
+    """The ratings a watched match was shown with, None if it was shown without Night Shift odds, and
+    what is wrong with the file if it cannot be read."""
+    path = aired_ratings_file(recording)
+    try:
+        saved = load_ratings(path)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return None, f"{path} cannot be read"
+    return None if saved is None else NightShiftRatings.of(saved), ""
 
 
-def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY) -> "NightShiftRatings | None":
-    """Night Shift ratings for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz: those
-    it was shown with, else those of the games before it if it is in the DLNS history. None for any
-    other: nothing says that it was a Night Shift game."""
+def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY) -> tuple["NightShiftRatings | None", str]:
+    """Night Shift ratings for a recording named <match_id>.jsonl.gz or <match_id>-<time>.jsonl.gz, and
+    what to say about them: those it was shown with, else those of the games before it if it is in the
+    DLNS history. None for any other: nothing says that it was a Night Shift game."""
+    aired, problem = aired_ratings(recording)
+    if aired is not None:
+        return aired, ""
     match = re.match(r"\d+", recording.name)
-    aired = aired_ratings(recording)
-    earlier = ratings_before(int(match.group()), history) if aired is None and match else None
-    return aired if earlier is None else NightShiftRatings.of(earlier)
+    earlier = ratings_before(int(match.group()), history) if match else None
+    if earlier is not None:
+        return NightShiftRatings.of(earlier), f"{problem}: the ratings come from the games before this match." if problem else ""
+    return None, f"Night Shift odds stay off: {problem}." if problem else UNKNOWN_RECORDING
 
 
 class NightShiftRatings(Ratings):
-    """Ratings of one match, whose edge is 0 until MIN_RATED of its players are known from Night
-    Shift. The feed does not say what kind of match it is, and neither the ratings nor the Night
-    Shift correction may touch a public one. Once applied, they stay for the match: after a
-    reconnect, the last edge holds until as many players are back as before."""
+    """Ratings of one match, whose edge is 0 until MIN_RATED of its players are known from Night Shift.
+    Neither the ratings nor the Night Shift correction may touch a public match. Once applied, they stay
+    until the feed says that the match is not a private lobby: after a reconnect, the last edge holds
+    until as many players are back as before."""
 
     applied = False
+    public = False  # the feed says that the match is not a private lobby
     most_players = 0
     last_edge = 0.0
+
+    def see_mode(self, match_mode: int | None) -> None:
+        """Rule the match out for good once the feed gives a mode other than a private lobby."""
+        if match_mode not in (*MODE_UNKNOWN, PRIVATE_LOBBY):
+            self.public, self.applied = True, False
 
     @classmethod
     def of(cls, ratings: Ratings) -> "NightShiftRatings":
@@ -271,6 +290,8 @@ class NightShiftRatings(Ratings):
 
     def edge(self, team0: Iterable[int], team1: Iterable[int], at: int) -> float:
         team0, team1 = list(team0), list(team1)
+        if self.public:
+            return 0.0
         if len(team0) + len(team1) >= self.most_players:
             self.most_players = len(team0) + len(team1)
             self.applied = self.applied or sum(a in self.players for a in team0 + team1) >= MIN_RATED
