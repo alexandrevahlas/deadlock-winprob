@@ -471,5 +471,5 @@ def test_a_recorded_match_with_a_pause_and_a_hole_in_its_data(monkeypatch):
     at = {game_s: [state for _, g, state in seen if g == game_s] for game_s in (1741, 1355)}
 
     assert set(at[1741]) <= {"live", "paused"} and at[1741].count("paused") >= 35
-    assert set(at[1355]) == {"live", "late"} and at[1355].count("late") >= 20
+    assert set(at[1355]) == {"late"} and len(at[1355]) >= 30  # already 13 s behind when the data stops
     assert not {state for _, game_s, state in seen if game_s and game_s < 1100} - {"live"}
