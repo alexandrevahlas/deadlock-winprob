@@ -176,3 +176,13 @@ def test_both_server_patches_send_the_match_mode():
     assert '+pub(super) const MATCH_MODE_HASH: u64 = fkey_from_path(&["m_pGameRules", "m_eMatchMode"]);' in live
     assert "+            match_mode: entity.get_value(&MATCH_MODE_HASH)," in live
     assert "MATCH_MODE_HASH" not in replay
+
+
+def test_the_live_server_asks_again_for_the_same_piece_and_never_takes_a_cut_for_the_end():
+    """A silence of 60 s in the feed was a dead request that nobody gave up on."""
+    patch = (Path(__file__).resolve().parents[1] / "server" / "live-events.patch").read_text()
+
+    assert "+            .connect_timeout(Duration::from_secs(3))\n+            .read_timeout(Duration::from_secs(5))" in patch
+    assert "+const MAX_TRANSIENT_RETRIES: u32 = 300;" in patch and "+const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);" in patch
+    assert "+const MAX_DELTAFRAME_RETRIES: u32 = 20;" in patch
+    assert "-                    BroadcastHttpClientError::StatusCode(http::StatusCode::NOT_FOUND) => None," in patch

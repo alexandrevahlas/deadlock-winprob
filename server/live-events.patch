@@ -1,3 +1,39 @@
+diff --git a/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs b/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
+index 1ab6bc5..484a62e 100644
+--- a/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
++++ b/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
+@@ -41,14 +41,14 @@ use crate::httpclient::HttpClient;
+ // -> STREAM_BEFORE_DELTAFRAMES
+ // -> STREAM_DELTAFRAMES
+ 
+-const MAX_DELTAFRAME_RETRIES: u32 = 5;
++const MAX_DELTAFRAME_RETRIES: u32 = 20;
+ 
+ // Valve's relay intermittently answers with 5xx or drops the connection mid-match. The fragment
+ // being fetched is still valid afterwards, so retrying the same url resumes the stream exactly
+ // where it left off, without a resync (and the /full snapshot replay that would come with it).
+-const MAX_TRANSIENT_RETRIES: u32 = 10;
++const MAX_TRANSIENT_RETRIES: u32 = 300;
+ const TRANSIENT_RETRY_INITIAL_DELAY: Duration = Duration::from_millis(500);
+-const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(10);
++const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);
+ 
+ // from wiresharking deadlock:
+ //   GET /tv/18895867/sync HTTP/1.1\r\n
+@@ -466,11 +466,8 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
+ 
+             Err(err) => {
+                 self.stream_state = StreamState::Stop;
+-                match err {
+-                    // tried hard, coudn't fetch. match ended (or maybe became unavailable)
+-                    BroadcastHttpClientError::StatusCode(http::StatusCode::NOT_FOUND) => None,
+-                    err => Some(Err(err)),
+-                }
++                // A match that ends says so with a `DemStop`: anything else is a lost feed.
++                Some(Err(err))
+             }
+         }
+     }
 diff --git a/live-events/src/demo_parser/entity_events.rs b/live-events/src/demo_parser/entity_events.rs
 index ab8b837..5a0c63b 100644
 --- a/live-events/src/demo_parser/entity_events.rs
@@ -190,3 +226,18 @@ index 58293a2..00c5d8c 100644
                  "chat_message",
                  "banned_heroes",
                  "soul_bag_pickup",
+diff --git a/live-events/src/state.rs b/live-events/src/state.rs
+index 7f716e0..6540703 100644
+--- a/live-events/src/state.rs
++++ b/live-events/src/state.rs
+@@ -29,8 +29,8 @@ impl AppState {
+         // Broadcasts stream for as long as their match runs, so bound connects and the
+         // silence between reads rather than each request's total time.
+         let http_client = reqwest::Client::builder()
+-            .connect_timeout(Duration::from_secs(10))
+-            .read_timeout(Duration::from_secs(60))
++            .connect_timeout(Duration::from_secs(3))
++            .read_timeout(Duration::from_secs(5))
+             .redirect(crate::utils::redirect_policy())
+             .build()?;
+         Ok(Self {

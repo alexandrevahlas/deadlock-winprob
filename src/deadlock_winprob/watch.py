@@ -76,7 +76,7 @@ def ensure_container(run: Run = run_command) -> None:
         return
     if state == "no docker":
         raise WatchError(f"{NO_DOCKER}: start Docker Desktop, then try again.")
-    args = ["docker", "start", CONTAINER] if state == "stopped" else ["docker", "run", "-d", "--name", CONTAINER, "-p", "3000:3000", IMAGE]
+    args = ["docker", "start", CONTAINER] if state == "stopped" else ["docker", "run", "-d", "--name", CONTAINER, "-p", "127.0.0.1:3000:3000", IMAGE]
     result = run(args)
     if result.returncode != 0:
         raise WatchError(f"could not start the live-events container ({' '.join(args)}): {result.stderr.strip()}")

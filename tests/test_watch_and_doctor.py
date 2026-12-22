@@ -63,6 +63,7 @@ def test_the_container_is_started_or_run_and_a_stopped_docker_is_explained():
     assert calls[-1] == ["docker", "start", "live-events-patched"]
     ensure_container(run([done(1, stderr="Error: No such object: live-events-patched"), done()]))
     assert calls[-1][:3] == ["docker", "run", "-d"]
+    assert "127.0.0.1:3000:3000" in calls[-1]  # not open to other computers on the network
     with pytest.raises(WatchError, match="Docker is not running"):
         ensure_container(run([done(1, stderr="Cannot connect to the Docker daemon")]))
 

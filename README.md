@@ -73,7 +73,7 @@ Both are on only with `--pregame`, and only for a match that is not in the publi
 
 ### Live feed
 
-The feed comes from the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward four game messages it otherwise drops: `boss_killed` (the final hit on every boss, including the Base Guardians, which are not sent as entities), `rejuv_status` (who picked up each Rejuvenator), `hud_announcement` (a rift appearing) and `team_msg` (a team securing a rift, or the Soul Urn). The first two feed the model; the last two only feed the Rift card and the panel. It also adds the match mode to the game rules, for the Night Shift odds.
+The feed comes from the [deadlock-live-events](https://github.com/deadlock-api/deadlock-api/tree/master/live-events) server, built with `server/live-events.patch`. The patch makes the server forward four game messages it otherwise drops: `boss_killed` (the final hit on every boss, including the Base Guardians, which are not sent as entities), `rejuv_status` (who picked up each Rejuvenator), `hud_announcement` (a rift appearing) and `team_msg` (a team securing a rift, or the Soul Urn). The first two feed the model; the last two only feed the Rift card and the panel. It also adds the match mode to the game rules, for the Night Shift odds. When Valve's servers stop answering, the patched server gives up on a request after 5 seconds without data, asks again for the same piece for about 10 minutes, so no second of the match is lost, and never takes a cut for the end of the match.
 
 The client spectates a match once and connects and reconnects through its broadcast URL, holds the clock during pauses, and marks gaps instead of guessing through them. Every session is recorded, and a recording replays through the same code, so a broadcast can be rehearsed and every number reproduced.
 
@@ -90,6 +90,8 @@ git apply /path/to/deadlock-winprob/server/live-events.patch
 docker build -f live-events/Dockerfile -t live-events-patched:local \
   --label winprob.patch=$(shasum -a 256 /path/to/deadlock-winprob/server/live-events.patch | cut -d" " -f1) .
 ```
+
+`winprob` runs it in a container that only this computer can reach. After building it again, remove the old container with `docker rm -f live-events-patched`: `watch` makes the new one.
 
 Then, from this repository:
 
