@@ -2,7 +2,6 @@
 
 import argparse
 import sys
-import time
 import urllib.error
 from pathlib import Path
 

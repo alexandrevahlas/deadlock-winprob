@@ -9,7 +9,7 @@ from functools import cache
 import matplotlib.image
 import pytest
 
-from dial_fixtures import NAMES, START_S, message, mid_boss, settings
+from dial_fixtures import START_S, message, mid_boss, settings
 from pages import LOOK, needs_browser, play
 from test_dial_page import AMBER, SAPPHIRE, WALKER, WHITE, hue
 
