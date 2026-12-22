@@ -91,9 +91,17 @@ docker build -f live-events/Dockerfile -t live-events-patched:local \
   --label winprob.patch=$(shasum -a 256 /path/to/deadlock-winprob/server/live-events.patch | cut -d" " -f1) .
 ```
 
-`winprob` runs it in a container that only this computer can reach. After building it again, remove the old container with `docker rm -f live-events-patched`: `watch` makes the new one.
+`winprob` runs it in a container that only this computer can reach. After building it again, remove the old container with `docker rm -f live-events-patched`: `start` or `watch` makes the new one.
 
-Then, from this repository:
+Then, from this repository, one command for the whole evening:
+
+```
+uv run winprob start                        # http://localhost:8765
+```
+
+The start page opens a match by its id, goes from one match to the next, and has the teams, the stream delay, the link for OBS, a test card and a recorded match to try everything with. When the players last played for the other side's team, or for a team that is not picked, the start page and the panel say so; nothing changes on stream by itself. The panel, the overlay and the match viewer below run with it.
+
+The same from the terminal, one match at a time:
 
 ```
 uv run winprob doctor                       # Docker, image, model, hero names, spectates left, disk
@@ -108,7 +116,7 @@ uv run winprob session-report <match_id>    # cards, notes, stream offset and th
 - `overlay.html`, a transparent OBS browser source showing swing cards or a one-line odds bar. Set the source to 1920x1080: cards are placed for that size. Cards can be held back to match the broadcast delay. If the broadcast runs ahead of Valve's spectator feed, cards arrive late, and the panel shows by how much.
 - `panel.html`, the private caster panel: live probability and curve, swings with their causes and what happened to each card (goes out in, on air, aired, held, not shown or not sent), in how many places the overlay is open, a warning when the feed is late, each team's Rejuvenator buff, Soul Urn, stream delay, auto or manual sending, display mode and team names. Typing the clock seen on stream gives how far Valve's spectator feed is behind the broadcast.
 
-Team names, logos, card pictures, delay and display mode are in `config/stream.toml`. Logos and pictures are in `frontend/assets/`; without them a card shows the team's name alone, and the time in place of the picture. Teams are picked for each side from a dropdown on the panel. Three come with the repo (`config/teams.json`); others can be registered once, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
+Team names, logos, card pictures, delay and display mode are in `config/stream.toml`. Logos and pictures are in `frontend/assets/`; without them a card shows the team's name alone, and the time in place of the picture. Teams are picked for each side on the start page or the panel. Three come with the repo (`config/teams.json`); others are added once on the start page, with a logo, and the changed list is kept in `data/teams.json`. Anonymous spectating is limited to 6 matches per hour per IP; `doctor` shows how many are left.
 
 To rehearse on a recording:
 
@@ -118,7 +126,7 @@ uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 
 
 ## Match viewer
 
-An optional page for a caster to follow one match by its id, with nothing on stream. It runs beside `watch`.
+An optional page for a caster to follow one match by its id, with nothing on stream. It runs with `start`, or beside `watch`.
 
 ```
 uv run winprob viewer                       # http://localhost:8780
@@ -134,7 +142,7 @@ The picture shows the sample match under example team names; Leviathan and Cloud
 - **Spectates.** If the match's broadcast is already open for somebody else, following it is free. Otherwise it takes one of the 6 an hour, counted together with `watch`, and the last two ask first. A match listed as Street Brawl or another mode the model does not know is refused.
 - **Spoiler delay.** Holds back the whole page, the result included. It can be set before the match is opened, and is kept after a restart.
 - **Night Shift odds.** Player ratings and the Night Shift correction. Off unless ticked, and never applied to a live match in the public list, to one that is not a private lobby, or to one with fewer than 6 rated players.
-- **Teams.** Picked for each side from the caster panel's list.
+- **Teams.** Picked for each side from the same list.
 
 Matches are saved in `recordings/viewer/` and can be opened again from the page. Hero portraits are fetched once each from the deadlock-api assets; without a connection the page shows initials.
 
