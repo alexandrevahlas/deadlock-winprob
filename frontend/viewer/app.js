@@ -1,4 +1,4 @@
-import { Chart, delayedText, eventAction, lessCalibrated, minuteAgo } from "/chart.js";
+import { Chart, delayedText, eventAction, lessCalibrated, minuteAgo, nightShiftNote } from "/chart.js";
 /* global changeText, clock, isStill, listTitle, liveDial, percents, showNow, swingDial -- from dial.js */
 
 const SIDES = ["Amber", "Sapphire"];
@@ -73,7 +73,10 @@ function apply(m) {
     match.swings.push({ ...m, t: m.t_s, start: m.start_s, team: m.card.team, get label() { return `${listTitle(m.card, teamNames())}, ${changeText(m, teamNames())}`; } });
   } else if (m.type === "gap") match.gaps.push({ from: m.from_s, to: m.to_s });
   else if (m.type === "roster") match.players = m.players;
-  else if (m.type === "ratings") match.ratings = m.applied;
+  else if (m.type === "ratings") {
+    match.ratings = m.applied;
+    match.notPrivate = m.public === true;
+  }
   else if (m.type === "rejuv") match.rejuv = m;
   else if (m.type === "feed") match.feed = m;
   else if (m.type === "unsaved") match.unsaved = true;
@@ -279,7 +282,7 @@ function drawNotes(ticks) {
   if (lessCalibrated({ mode: header.mode, nightShift: ratings })) notes.push("Less calibrated: the model learned from ranked matches, and this is not a listed ranked match.");
   if (match.unsaved) notes.push("This match is no longer saved: its file could not be written.");
   if (header.ratings_note) notes.push(header.ratings_note);
-  else if (header.ratings) notes.push(ratings ? "Night Shift odds are on: player ratings until 10:00, and a % adjusted to Night Shift games until 40:00." : "Night Shift odds are waiting: fewer than 6 of the players seen so far have a rating.");
+  if (header.ratings) notes.push(nightShiftNote({ on: ratings, notPrivate: match.notPrivate }));
   if (ticks.length && ticks[0].t > 5) notes.push(`Joined at ${clock(ticks[0].t)}. Mid Boss and Base Guardian kills before that are not known.`);
   $("notes").replaceChildren(...notes.map((text) => node("li", text)));
 }

@@ -63,6 +63,7 @@ def test_the_container_is_started_or_run_and_a_stopped_docker_is_explained():
     assert calls[-1] == ["docker", "start", "live-events-patched"]
     ensure_container(run([done(1, stderr="Error: No such object: live-events-patched"), done()]))
     assert calls[-1][:3] == ["docker", "run", "-d"]
+    assert "127.0.0.1:3000:3000" in calls[-1]  # not open to other computers on the network
     with pytest.raises(WatchError, match="Docker is not running"):
         ensure_container(run([done(1, stderr="Cannot connect to the Docker daemon")]))
 
@@ -178,7 +179,7 @@ def test_watch_keeps_the_ratings_of_a_night_shift_game_next_to_its_recording(rat
     monkeypatch.setattr(watch_module, "serve_match", serve_match)
     monkeypatch.setattr(watch_module, "live_events", lambda url, *more: iter(stream(until=2.0)))
     assert watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=True) == recording
-    assert aired_ratings(recording).players == ratings.players
+    assert aired_ratings(recording)[0].players == ratings.players
 
 
 def test_a_second_watch_leaves_the_earlier_recording_as_it_is(ratings_used, tmp_path, monkeypatch):

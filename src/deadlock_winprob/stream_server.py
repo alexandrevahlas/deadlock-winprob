@@ -56,7 +56,7 @@ from deadlock_winprob.live_events import (
 )
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.pregame import DEFAULT_RATINGS, UNKNOWN_RECORDING, Ratings, live_night_shift_ratings, ratings_for_recording
+from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
 
@@ -582,9 +582,9 @@ def main() -> None:
     if args.recording:
         events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
         if args.pregame:
-            ratings = ratings_for_recording(args.recording)
-            if ratings is None:
-                print(UNKNOWN_RECORDING)
+            ratings, note = ratings_for_recording(args.recording)
+            if note:
+                print(note)
     else:
         if args.pregame:
             ratings, note = live_night_shift_ratings(args.match_id, ratings=args.ratings)

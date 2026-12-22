@@ -34,7 +34,7 @@ from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_ev
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, UNKNOWN_RECORDING, night_shift_ratings, ratings_for_recording
+from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, night_shift_ratings, ratings_for_recording
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
@@ -167,8 +167,7 @@ class Viewer:
             if header["mode"] == OTHER_GAME:
                 raise WatchError(f"This match is {OTHER_GAME}: the model only knows the normal one.")
         if pregame and recording is not None:
-            ratings = ratings_for_recording(recording, self.files.history)
-            header["ratings_note"] = "" if ratings is not None else UNKNOWN_RECORDING
+            ratings, header["ratings_note"] = ratings_for_recording(recording, self.files.history)
         elif pregame and listed:
             ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
         elif pregame:

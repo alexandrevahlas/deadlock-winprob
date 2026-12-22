@@ -2,6 +2,7 @@
 official result from /v1/matches/{id}/metadata (minutes after the game, long before the dump)."""
 
 import json
+import sys
 import urllib.error
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -38,11 +39,19 @@ def later_parts(recording: Path) -> list[Path]:
     return sorted(recording.parent.glob(f"{name}-*.jsonl.gz"))  # the time it was opened is in the name
 
 
+def shown(recording: Path, model: Model, config: SwingConfig) -> list[dict[str, Any]]:
+    """The messages of one recording, with the ratings it was shown with."""
+    ratings, problem = aired_ratings(recording)
+    if problem:
+        print(f"The cards are listed without the Night Shift odds: {problem}.", file=sys.stderr)
+    return list(pipeline(read_recording(recording), model, config, ratings=ratings))
+
+
 def report(
     match_id: int, recording: Path, notes: Path, model: Model, config: SwingConfig, info: dict[str, Any] | None, later: Iterable[Path] = ()
 ) -> str:
     """later: more recordings of the same match, from the times it was opened again."""
-    parts = [list(pipeline(read_recording(path), model, config, ratings=aired_ratings(path))) for path in (recording, *later)]
+    parts = [shown(path, model, config) for path in (recording, *later)]
     messages = [m for part in parts for m in part]
     swings = [m for m in messages if m["type"] == "swing"]
     end = next((m for m in messages if m["type"] == "end" and m.get("winner") is not None), {})
