@@ -21,7 +21,7 @@ Copied from the deadlock-api assets (https://assets-bucket.deadlock-api.com/asse
 | hidden_king_portrait.png | images/npcs/patron_hiddenking.png |
 | archmother_portrait.png | images/npcs/patron_archmother.png |
 | rejuvenator_gold.png | images/hud/core/healthbar_rejuv.png |
-| walker.svg, guardian.svg, mid_boss.png, rejuvenator.svg, rift.svg | see src/deadlock_winprob/icons.py |
+| rift.svg | icons/minimap/minimap_icon_koth.svg |
 
 Copied from the Deadlock wiki (https://cdn.deadlock.wiki/):
 
@@ -30,7 +30,6 @@ Copied from the Deadlock wiki (https://cdn.deadlock.wiki/):
 | mid_boss_portrait.png | Midboss.png |
 | shrine_archmother.png | Archmother_shrine.png, a screenshot of the game, uploader unknown |
 | shrine_hidden_king.png | Hidden_king_shrine.png, a screenshot of the game, uploader unknown |
-| hidden_king.png, archmother.png | Hidden_King.png, Archmother.png |
 
 ## Teams
 

@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from deadlock_winprob.icons import ICONS
 from dial_fixtures import START_S, message, mid_boss
 
 ASSETS = Path(__file__).parent.parent / "frontend" / "assets"
@@ -156,7 +155,7 @@ def test_every_picture_ships_with_the_repo_with_its_owner_and_nothing_else_is_le
 
     assert set(icons.values()) <= tracked
     assert "Team Fight" not in icons and "Soul Lead" not in icons
-    assert {"team_fight.svg", "souls.svg"}.isdisjoint(tracked | set(ICONS))
+    assert {"team_fight.svg", "souls.svg"}.isdisjoint(tracked)
     assert icons["Archmother Shrine Down"] != icons["Hidden King Shrine Down"]
     for file in tracked - {"README.md"}:
         assert file in readme, file
