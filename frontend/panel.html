@@ -479,11 +479,12 @@ let feedError = "";
 
 function clearGame() {
     ticks = []; swings = []; events = []; cardStates = {}; lastRejuv = null;
-    for (const id of ["p0", "p1", "warnings", "sync-result"]) document.getElementById(id).replaceChildren();
+    for (const id of ["p0", "p1", "warnings", "sync-result", "note-saved"]) document.getElementById(id).replaceChildren();
     turn(live, 0.5, 0.5);
     live.querySelector("time").textContent = " ";
     renderFeed({state: "waiting"}, "");
     document.getElementById("feed-clock").textContent = clock(0);
+    document.getElementById("pregame").textContent = "Night Shift odds off";
     document.getElementById("rejuv").textContent = "no Mid Boss yet";
     document.getElementById("urn").textContent = "no urn picked up yet";
     renderSwings();
@@ -515,6 +516,7 @@ function connect() {
             swings.forEach(renderState);
             renderFeed(message.feed, feedError);
         }
+        else if (message.type === "reset") clearGame();  // another match takes the place of this one
         else if (message.type === "teams") teamsChanged(message);
         else if (message.type === "sync") renderSync(message);
         else if (message.type === "note") noteAnswered(message);

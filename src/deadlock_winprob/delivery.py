@@ -10,10 +10,13 @@ replay gives the same bytes:
 """
 
 import json
+import math
+import os
 import tomllib
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +31,8 @@ STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
 DISPLAYS = ("cards", "odds")
 SIDES = ("left", "right")
+MAX_DELAY_S = 600
+SAVED = ("delay_s", "mode", "display", "overlay_rejuv", "team_names", "team_logos")  # the choices of an evening
 
 
 @dataclass
@@ -60,6 +65,47 @@ def load_stream_settings(path: Path = STREAM_CONFIG) -> StreamSettings:
     if not 0 <= settings.card_bottom_px < 1080:
         raise ValueError("card_bottom_px must be from 0 to 1079")
     return settings
+
+
+def save_settings(settings: StreamSettings, path: Path, delay_known: bool = True) -> None:
+    """Write the choices in one step: a crash leaves the old file or the new one. A delay that was lost
+    and not set again is saved as null, so that the next start still asks for it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    saved = {key: getattr(settings, key) for key in SAVED}
+    if not delay_known:
+        saved["delay_s"] = None
+    part.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    os.replace(part, path)
+
+
+def load_saved_settings(path: Path, config: Path = STREAM_CONFIG) -> tuple[StreamSettings, str]:
+    """The config file with the saved choices on top, and a warning. A damaged file is set aside. Nothing
+    then goes on air by itself, whatever the config file says: the delay that protected it is lost."""
+    settings = load_stream_settings(config)
+    if not path.exists():
+        return settings, ""
+    try:
+        saved = json.loads(path.read_bytes())
+        delay, pairs = saved["delay_s"], [saved["team_names"], saved["team_logos"]]
+        if delay is not None and (type(delay) not in (int, float) or not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S):
+            raise ValueError(f"delay_s {delay!r}")
+        if saved["mode"] not in MODES or saved["display"] not in DISPLAYS or type(saved["overlay_rejuv"]) is not bool:
+            raise ValueError("mode, display or overlay_rejuv")
+        if not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(text, str) for text in pair) for pair in pairs):
+            raise ValueError("team_names or team_logos")
+        settings = replace(settings, **{key: saved[key] for key in SAVED if saved[key] is not None})
+        return settings, "" if delay is not None else "The saved delay was lost. Set the delay before going on air."
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        aside = path.with_suffix(".damaged.json")
+        with suppress(OSError):
+            os.replace(path, aside)
+        print(f"warning: the saved settings cannot be read ({error!r}). Look for them in {aside}; cards wait for a click.")
+        warning = "The saved settings could not be read. Set the delay before going on air. Cards wait for a click."
+        settings = replace(settings, mode="manual", display="cards", overlay_rejuv=False)
+        with suppress(OSError):
+            save_settings(settings, path, delay_known=False)
+        return settings, warning
 
 
 def encode(message: dict[str, Any]) -> str:

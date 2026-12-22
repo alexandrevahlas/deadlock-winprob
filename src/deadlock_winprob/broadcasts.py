@@ -42,6 +42,7 @@ def broadcast_for(
     now: float,
     confirmed: bool = False,
     get_url: Callable[[int], str] = spectate,
+    warn: Callable[[str], None] = lambda text: None,
 ) -> str:
     """The broadcast URL of a match: an open one if there is one, else a spectate, which counts
     towards the hourly limit and is written to the log shared with `winprob watch`."""
@@ -52,4 +53,4 @@ def broadcast_for(
         raise WatchError("No spectates left this hour, and nobody else has this match open.")
     if left <= LOW_SPECTATES and not confirmed:
         raise ConfirmSpectate(f"This takes 1 of the {left} spectates left this hour, shared with `winprob watch`.")
-    return spectate_logged(match_id, now, log, get_url)
+    return spectate_logged(match_id, now, log, get_url, warn)

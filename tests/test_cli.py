@@ -1,5 +1,6 @@
 """The commands print one clear line when something is missing or cannot be looked up."""
 
+import gzip
 import subprocess
 import sys
 import urllib.error
@@ -7,6 +8,10 @@ import urllib.error
 import pytest
 
 from deadlock_winprob import cli
+from deadlock_winprob.live_events import recording_line
+from deadlock_winprob.model import save
+from live_fixtures import stream
+from test_delivery import MODEL
 
 
 @pytest.mark.parametrize(
@@ -49,3 +54,27 @@ def test_ratings_before_the_history_is_fetched_say_what_to_run(tmp_path):
 
     assert result.returncode == 1
     assert "deadlock_winprob.pregame fetch" in result.stderr and "Traceback" not in result.stderr
+
+
+def record(path, events):
+    with gzip.open(path, "wt") as f:
+        f.writelines(recording_line(event) for event in events)
+
+
+def test_a_session_report_covers_every_recording_of_a_match_opened_again(monkeypatch, capsys, tmp_path):
+    record(tmp_path / "5.jsonl.gz", stream(until=20.0))
+    record(tmp_path / "5-1797931583.jsonl.gz", stream(until=60.0))
+    record(tmp_path / "51-1797931583.jsonl.gz", stream(until=40.0))  # another match
+    save(MODEL, tmp_path / "model.json")
+    monkeypatch.setattr(cli, "RECORDINGS", tmp_path)
+    monkeypatch.setattr(cli, "official", lambda *args: None)
+
+    def recorded(*more):
+        args = ["session-report", "5", "--model", str(tmp_path / "model.json"), "--out", str(tmp_path / "report.md"), *more]
+        assert cli.cmd_session_report(cli.parse_args(args)) == 0
+        capsys.readouterr()
+        return [line for line in (tmp_path / "report.md").read_text().splitlines() if line.startswith("Recorded")]
+
+    first, second = recorded()
+    assert "to 0:20," in first and "to 1:00," in second
+    assert recorded("--recording", str(tmp_path / "5.jsonl.gz")) == [first]

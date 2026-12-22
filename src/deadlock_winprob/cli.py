@@ -1,4 +1,5 @@
-"""`winprob`: find a live match, watch it, follow one in the viewer, check readiness, and report a session."""
+"""`winprob`: run a whole evening from one page, find a live match, watch it, follow one in the viewer, check
+readiness, and report a session."""
 
 import argparse
 import sys
@@ -9,7 +10,8 @@ from deadlock_winprob import doctor
 from deadlock_winprob.find_match import active_matches, describe, find_player, hero_names, top
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
-from deadlock_winprob.session_report import official, report
+from deadlock_winprob.session_report import later_parts, official, report
+from deadlock_winprob.start import PORT, run_start
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import run_viewer
@@ -68,8 +70,20 @@ def cmd_viewer(args: argparse.Namespace) -> int:
         return 1
     try:
         run_viewer(args.port, not args.no_browser, args.recording, args.speed, args.pregame)
+    except WatchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     except OSError as error:
         print(f"error: could not serve the viewer on port {args.port}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    try:
+        run_start(args.port, args.viewer_port, not args.no_browser)
+    except WatchError as error:
+        print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
 
@@ -87,7 +101,8 @@ def cmd_session_report(args: argparse.Namespace) -> int:
         print(f"error: no recording at {recording}", file=sys.stderr)
         return 1
     info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
-    text = report(args.match_id, recording, RECORDINGS / f"{args.match_id}.notes.jsonl", load(args.model), load_config(), info)
+    notes, later = RECORDINGS / f"{args.match_id}.notes.jsonl", [] if args.recording else later_parts(recording)
+    text = report(args.match_id, recording, notes, load(args.model), load_config(), info, later)
     out = args.out or Path("planning/reviews") / f"session-{args.match_id}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
@@ -99,6 +114,11 @@ def cmd_session_report(args: argparse.Namespace) -> int:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="winprob", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    s = commands.add_parser("start", help="open the start page: match, teams, overlay, panel and viewer for a whole evening")
+    s.add_argument("--port", type=int, default=PORT)
+    s.add_argument("--viewer-port", type=int, default=VIEWER_PORT)
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(run=cmd_start)
     find = commands.add_parser("find", help="find a live match by player, or list the top ones")
     which = find.add_mutually_exclusive_group(required=True)
     which.add_argument("--player", help="account id, SteamID64, profile URL, vanity name, or a name in streamers.toml")

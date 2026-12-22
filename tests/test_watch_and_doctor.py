@@ -129,7 +129,7 @@ def ratings_used(tmp_path, monkeypatch):
         monkeypatch.setattr(watch_module, "STOP_WAIT_S", 0)
         monkeypatch.setattr(watch_module, "DEFAULT_RATINGS", tmp_path / "ratings.json", raising=False)
         monkeypatch.setattr(watch_module, "DEFAULT_HISTORY", tmp_path / "none.json", raising=False)
-        watch_module.watch(5, tmp_path / "model.json", open_pages=False, pregame=pregame)
+        watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=pregame)
         return used[0]
 
     return go
@@ -177,8 +177,40 @@ def test_watch_keeps_the_ratings_of_a_night_shift_game_next_to_its_recording(rat
 
     monkeypatch.setattr(watch_module, "serve_match", serve_match)
     monkeypatch.setattr(watch_module, "live_events", lambda url: iter(stream(until=2.0)))
-    assert watch_module.watch(5, tmp_path / "model.json", open_pages=False, pregame=True) == recording
+    assert watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=True) == recording
     assert aired_ratings(recording).players == ratings.players
+
+
+def test_a_second_watch_leaves_the_earlier_recording_as_it_is(ratings_used, tmp_path, monkeypatch):
+    ratings_used([])  # and leaves every other part of `watch` faked
+    first = tmp_path / "recordings" / "5.jsonl.gz"
+    first.parent.mkdir(exist_ok=True)
+    first.write_bytes(b"the first hour of the match")
+
+    async def serve_match(events, *args):
+        list(events)
+
+    monkeypatch.setattr(watch_module, "serve_match", serve_match)
+    monkeypatch.setattr(watch_module, "live_events", lambda url: iter(stream(until=2.0)))
+    second = watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False)
+
+    assert first.read_bytes() == b"the first hour of the match"
+    assert second != first and list(read_recording(second)) == stream(until=2.0)
+
+
+@pytest.mark.parametrize("name", ["load_config", "load_stream_settings"])
+def test_a_mistake_in_a_config_file_takes_no_spectate(ratings_used, tmp_path, monkeypatch, name):
+    ratings_used([])
+    spectates = []
+    config = tmp_path / "config.toml"
+    config.write_text("dleay_s = 30")
+    read = getattr(watch_module, name)
+    monkeypatch.setattr(watch_module, name, lambda: read(config))
+    monkeypatch.setattr(watch_module, "spectate_logged", lambda *args: spectates.append(args))
+
+    with pytest.raises(WatchError, match="config/ has a mistake.*dleay_s"):
+        watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False)
+    assert spectates == []
 
 
 def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_used, capsys):

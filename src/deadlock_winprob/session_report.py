@@ -3,7 +3,7 @@ official result from /v1/matches/{id}/metadata (minutes after the game, long bef
 
 import json
 import urllib.error
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -32,16 +32,28 @@ def official(match_id: int, saved: Path, get: Callable[[str], bytes] = fetch) ->
     return json.loads(saved.read_text())["match_info"]
 
 
-def report(match_id: int, recording: Path, notes: Path, model: Model, config: SwingConfig, info: dict[str, Any] | None) -> str:
-    messages = list(pipeline(read_recording(recording), model, config, ratings=aired_ratings(recording)))
-    ticks = [m for m in messages if m["type"] == "tick"]
+def later_parts(recording: Path) -> list[Path]:
+    """The other recordings of a match that was opened more than once, oldest first."""
+    name = recording.name.removesuffix(".jsonl.gz")
+    return sorted(recording.parent.glob(f"{name}-*.jsonl.gz"))  # the time it was opened is in the name
+
+
+def report(
+    match_id: int, recording: Path, notes: Path, model: Model, config: SwingConfig, info: dict[str, Any] | None, later: Iterable[Path] = ()
+) -> str:
+    """later: more recordings of the same match, from the times it was opened again."""
+    parts = [list(pipeline(read_recording(path), model, config, ratings=aired_ratings(path))) for path in (recording, *later)]
+    messages = [m for part in parts for m in part]
     swings = [m for m in messages if m["type"] == "swing"]
-    end = next((m for m in messages if m["type"] == "end"), {})
+    end = next((m for m in messages if m["type"] == "end" and m.get("winner") is not None), {})
     saved_notes = [json.loads(line) for line in notes.read_text().splitlines()] if notes.exists() else []
     syncs = [n for n in saved_notes if n["kind"] == "sync"]
     players = metadata_players(info) if info else None
     lines = [f"# Session {match_id}", ""]
-    if ticks:
+    for part in parts:
+        ticks = [m for m in part if m["type"] == "tick"]
+        if not ticks:
+            continue
         lines.append(f"Recorded {clock(ticks[0]['t_s'])} to {clock(ticks[-1]['t_s'])}, last probability Team0 {ticks[-1]['p_team0']:.2f}.")
     if end.get("winner") is not None:
         lines.append(f"Winner from the feed: {DEFAULT_NAMES[end['winner']]}.")

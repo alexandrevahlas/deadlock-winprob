@@ -17,7 +17,8 @@ MAX_NAME = 24
 
 
 def clean_name(name: object) -> str:
-    return str(name or "").strip()[:MAX_NAME].strip()
+    text = str(name or "").encode("utf-8", "ignore").decode()  # half a character cannot be shown or saved
+    return text.strip()[:MAX_NAME].strip()
 
 
 def load_teams(path: Path, starting: Path | None = None) -> dict[str, str]:

@@ -187,11 +187,21 @@ function render() {
     }
 }
 
+function clearGame() {
+    lastTick = lastRejuv = null;
+    late = false;
+    queue.length = 0;
+    clearTimeout(hideTimer);
+    hideTimer = null;
+    card.classList.remove("shown");
+}
+
 function connect() {
     const socket = new WebSocket("ws://" + location.host + "/overlay");
     socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
         if (message.type === "settings") settings = message;
+        else if (message.type === "reset") clearGame();  // another match takes the place of this one
         else if (message.type === "tick") lastTick = message;
         else if (message.type === "rejuv") lastRejuv = message;
         else if (message.type === "swing") showCard(message);
@@ -202,12 +212,7 @@ function connect() {
     socket.onclose = () => {
         // The last % would stay on air as if it were live. The next second brings the odds line back.
         // The cards go too: the panel counts this page as a new one when it connects again.
-        lastTick = lastRejuv = null;
-        late = false;
-        queue.length = 0;
-        clearTimeout(hideTimer);
-        hideTimer = null;
-        card.classList.remove("shown");
+        clearGame();
         render();
         setTimeout(connect, 1000);
     };

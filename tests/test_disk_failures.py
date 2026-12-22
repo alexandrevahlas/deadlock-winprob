@@ -257,7 +257,7 @@ def test_watch_plays_the_match_when_nothing_can_be_written(tmp_path, monkeypatch
     monkeypatch.setattr(watch_module, "spectate_logged", lambda m, now: spectate_logged(m, now, recordings / "spectates.jsonl", lambda _: "https://broadcast"))
 
     with contextlib.nullcontext() if room is None else files_up_to(room):
-        recording = watch_module.watch(5, tmp_path / "model.json", open_pages=False, pregame=True)
+        recording = watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=True)
 
     assert played == EVENTS
     out = capsys.readouterr().out

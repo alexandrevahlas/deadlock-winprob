@@ -26,8 +26,8 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
-from deadlock_winprob.delivery import load_stream_settings
+from deadlock_winprob.broadcasts import BROADCAST_MAX_AGE_S, ConfirmSpectate, broadcast_for, open_broadcasts
+from deadlock_winprob.delivery import STREAM_CONFIG, load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.feed_clock import noted
 from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate
@@ -50,7 +50,7 @@ from deadlock_winprob.viewer_session import (
     save_settings,
     saved_sessions,
 )
-from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, ensure_container, spectates_left
+from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, check_port_number, ensure_container, spectates_left
 
 PORT = 8780
 PAGES = {  # path -> file in frontend/; dial.css and dial.js are also the overlay's and the panel's
@@ -76,6 +76,9 @@ class Files:
     samples: Path = SAMPLES
     portraits: Path = PORTRAITS
     teams: Path = TEAMS_FILE
+    recordings: Path = RECORDINGS
+    settings: Path = TEAMS_FILE.with_name("stream.json")
+    stream_config: Path = STREAM_CONFIG
 
 
 def load_model(path: Path) -> Model:
@@ -108,6 +111,7 @@ class Viewer:
         self.session: Session | None = None
         self.opening: set[asyncio.Task] = set()
         self.spectating = threading.Lock()  # one at a time, so the count of the hour is right
+        self.addresses: dict[int, tuple[str, float]] = {}  # match id -> address already obtained here, and when
         self.delay_s, self.closed = load_settings(self.files.sessions)  # closed: when each saved match ended
 
     def teams(self) -> dict[str, str]:
@@ -173,16 +177,25 @@ class Viewer:
         if recording is not None:
             events = paced(read_recording(recording), speed)
         else:
-            try:
-                broadcasts = open_broadcasts(self.get)
-            except (OSError, HTTPException, ValueError, TypeError):
-                broadcasts = {}
-            with self.spectating:
-                if session.stop.is_set():
-                    raise WatchError("Stopped before it was opened.")
-                url = broadcast_for(match_id, broadcasts, self.files.spectate_log, time.time(), confirmed, self.get_url)
-            events = self.feed(url)
+            events = self.feed(self.address(match_id, confirmed, session.stop))
         return lambda publish, heard: run_feed(noted(events, heard), model, self.config, ratings, Roster(heroes), session.stop, publish)
+
+    def address(self, match_id: int, confirmed: bool, stop: threading.Event, warn: Callable[[str], None] = lambda text: None) -> str:
+        """The broadcast address of a match: one already open, one obtained here before, else a spectate.
+        warn hears about a spectate that could not be counted."""
+        try:
+            broadcasts = open_broadcasts(self.get)
+        except (OSError, HTTPException, ValueError, TypeError):
+            broadcasts = {}
+        with self.spectating:
+            if stop.is_set():
+                raise WatchError("Stopped before it was opened.")
+            now = time.time()
+            held = {m: url for m, (url, at) in self.addresses.items() if now - at < BROADCAST_MAX_AGE_S}
+            url = broadcast_for(match_id, held | broadcasts, self.files.spectate_log, now, confirmed, self.get_url, warn)
+            if match_id not in held:
+                self.addresses[match_id] = (url, now)
+            return url
 
     def open(
         self, match_id: int, pregame: bool = False, confirmed: bool = False, recording: Path | None = None, speed: float = 1.0
@@ -391,6 +404,7 @@ class Viewer:
 
 def run_viewer(port: int = PORT, open_page: bool = True, recording: Path | None = None, speed: float = 1.0, pregame: bool = False) -> None:
     """Serve the viewer until Ctrl-C. A recording starts playing at once; a live match is opened from the page."""
+    check_port_number(port, "--port")
     viewer = Viewer()
     url = f"http://localhost:{port}"
 
