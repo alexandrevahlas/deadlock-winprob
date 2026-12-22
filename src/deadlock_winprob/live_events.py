@@ -178,8 +178,8 @@ def live_events(
         return time.monotonic() - new_at if newest else 0.0
 
     def still_open() -> None:
-        if silent_s() < GIVE_UP_AFTER_S:
-            return
+        if silent_s() < GIVE_UP_AFTER_S or time.monotonic() - opened_at < RECONNECT_WAIT_S:
+            return  # a connection that was just made can still bring the match back
         if not forever:
             raise NotBack(told or NO_VALVE)
         if time.monotonic() - opened_at >= RARE_RECONNECT_WAIT_S:

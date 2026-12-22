@@ -40,7 +40,8 @@ SCENES = {
         {"at": 1, "messages": [gap(NOW_S, NOW_S), gap(NOW_S, NOW_S + 1), tick(NOW_S + 1, 0.5)]},
         {"at": 2, "messages": [gap(1702, 1762), tick(1762, 0.5)]},
         {"at": 3, "messages": [gap(2000, 2065), tick(2065, 0.5)]},
-        {"at": 4, "messages": [RESET]},
+        {"at": 4, "messages": [gap(2065, 2067), tick(2067, 0.5)]},
+        {"at": 5, "messages": [RESET]},
     ]),
     "hole told to a panel opened late": scene(*GAME, gap(NOW_S, NOW_S + 60), tick(NOW_S + 60, 0.5), status()),
     "rejuvenator from before the hole": scene(*GAME, rejuv(NOW_S, [None, None], [0, 3])),
@@ -73,11 +74,13 @@ def test_the_panel_says_what_the_percentage_waits_for():
 
 
 def test_the_panel_says_which_minutes_were_missed():
-    nothing, one, two, following = [seen["page"] for seen in played()["hole"]]
+    nothing, one, two, three, following = [seen["page"] for seen in played()["hole"]]
 
     assert "was missed" not in nothing  # a new connection that skipped no second
     assert "28:22 to 29:22 was missed: a Mid Boss or a Rejuvenator then is not counted." in one
-    assert "28:22 to 29:22" in two and "33:20 to 34:25" in two
+    assert "33:20 to 34:25 was missed, and 1 part before it: a Mid Boss or a Rejuvenator then is not counted." in two
+    assert "34:25 to 34:27 was missed, and 2 parts before it: a Mid Boss or a Rejuvenator then is not counted." in three
+    assert two.count("was missed") == three.count("was missed") == 1  # one sentence, however many cuts
     assert "was missed" not in following
 
 

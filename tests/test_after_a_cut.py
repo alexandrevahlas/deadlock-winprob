@@ -97,8 +97,32 @@ def test_a_new_connection_that_skipped_no_second_makes_nothing_unsure(back):
     assert unsure(after_cut(at=back, health={HERO: 0}, until=150.0)) == []
 
 
-def test_a_match_joined_late_is_shown_at_once_as_today():
-    events = rejoined(health={HERO: 0}) + ticks(190.25, 200.0) + [end()]
+def test_a_hero_who_never_comes_back_makes_120_s_unsure_and_no_more():
+    """A player who left, say. The longest death in the recordings is 95 s."""
+    assert unsure(after_cut(health={HERO: 0}, until=330.0)) == list(range(190, 310))
+
+
+def test_a_second_cut_has_its_own_120_s():
+    second = rejoined(at=300.0, health={HERO: 0}) + ticks(300.25, 440.0)
+    events = snapshot(0.0) + ticks(0.25, CUT) + rejoined(health={HERO: 0}) + ticks(BACK + 0.25, 250.0) + second + [end()]
+
+    assert unsure(pipeline(events, MODEL, LOOSE)) == [*range(190, 251), *range(300, 420)]
+
+
+@pytest.mark.parametrize(("opened", "seconds"), [
+    (540.0, []), (599.0, []), (600.0, list(range(600, 630))), (700.0, list(range(700, 730))),
+], ids=["9:00", "9:59", "10:00", "11:40"])  # fmt: skip
+def test_a_match_opened_with_a_dead_hero_is_unsure_until_they_are_back_from_10_00_on(opened, seconds):
+    """Before it, not knowing since when a hero is dead changes no % by a point."""
+    changes = {opened + 30: [pawn(opened + 30, HERO, 2, health=800)]}
+    events = rejoined(at=opened, health={HERO: 0}) + played(opened + 0.25, opened + 40, changes) + [end()]
+
+    assert unsure(pipeline(events, MODEL, LOOSE)) == seconds
+
+
+def test_a_match_opened_after_10_00_with_nobody_dead_is_sure_at_once():
+    changes = {720.0: [pawn(720.0, HERO, 2, health=0), hero_killed(720.0, HERO, ENEMY, 2)]}
+    events = rejoined(at=700.0) + played(700.25, 740.0, changes) + [end()]
 
     assert unsure(pipeline(events, MODEL, LOOSE)) == []
 

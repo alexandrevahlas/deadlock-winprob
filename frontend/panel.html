@@ -221,7 +221,7 @@ function renderFeed({state, silent_s, behind_s, on_stream, why}, error) {
     feed.className = state === "ended" && error ? "late" : state;
     const now = document.getElementById("now");
     now.classList.toggle("old", state === "late" || (state === "ended" && !!error));
-    const tab = (state === "late" ? "late" : "live") + ", not delayed";
+    const tab = (state === "late" ? "late" : state === "ended" ? (error ? "lost" : "over") : "live") + ", not delayed";
     document.getElementById("tab").textContent = tab;
     now.setAttribute("aria-label", "Win probability, " + tab);
 }
@@ -267,8 +267,9 @@ function teamLine(team, text) {
 
 function renderMissed() {
     const missed = gaps.filter((gap) => gap.to_s > gap.from_s + 1);  // not a new connection that skipped no second
-    document.getElementById("missed").replaceChildren(...missed.map((gap) => element("p", "",
-        clock(gap.from_s) + " to " + clock(gap.to_s) + " was missed: a Mid Boss or a Rejuvenator then is not counted.")));
+    const last = missed.pop(), before = missed.length === 1 ? ", and 1 part before it" : ", and " + missed.length + " parts before it";
+    document.getElementById("missed").textContent = !last ? "" : clock(last.from_s) + " to " + clock(last.to_s) + " was missed"
+        + (missed.length ? before : "") + ": a Mid Boss or a Rejuvenator then is not counted.";
 }
 
 function urnText(urn) {

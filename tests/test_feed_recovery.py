@@ -459,6 +459,30 @@ def test_try_again_opens_the_lost_match_with_the_same_choices_and_takes_no_spect
     assert evening(files, live, play).spectated == 1
 
 
+def test_try_again_with_a_dead_hero_keeps_the_line_off_until_they_are_back(files, live, monkeypatch):
+    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1)
+
+    async def play(desk):
+        start, panel, overlay = await opened(desk, live)
+        live.unavailable = "Demo not available: error sending request for url (x)"
+        live.cut()
+        await start.until(match_is("lost"))
+        live.unavailable = ""
+        live.next.append(back(at=700.0, until=710.0, health={HERO: 0}))
+        await start.send("again")
+        place, after = await overlay.switched(), await panel.switched()
+        await panel.until(feed_is("late", UNSURE), after)
+        await overlay.until(tick_at(709), place)
+        live.send(pawn(710.25, HERO, 2, health=800), *ticks(710.25, 712.0))
+        sure = overlay.seen.index(await overlay.until(tick_at(710), place))
+        await overlay.until(lambda m: m == {"type": "late", "late": False}, sure)
+        before = overlay.seen[place : overlay.seen.index(overlay.of("tick", place)[0])]
+        assert {"type": "late", "late": True} in before and {"type": "late", "late": False} not in overlay.seen[place:sure]
+        await panel.until(feed_is("live"), after)
+
+    assert evening(files, live, play).spectated == 1
+
+
 @pytest.mark.parametrize("listed", [False, True], ids=["address of 2 hours ago", "also in the public list"])
 def test_try_again_with_an_old_address_takes_no_spectate_and_asks_nothing(files, live, monkeypatch, listed):
     monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1)

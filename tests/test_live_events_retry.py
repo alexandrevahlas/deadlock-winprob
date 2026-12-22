@@ -180,6 +180,20 @@ def test_a_live_server_that_waits_for_valve_is_left_to_it(evening):
     assert len(match.urls) == 1
 
 
+@pytest.mark.parametrize(("first_tick_after", "comes_back"), [(3, True), (6, False)])
+def test_a_connection_made_just_before_the_15_minutes_are_over_gets_5_s(evening, first_tick_after, comes_back):
+    # The second connection waits for Valve until 14:28, so the third one is made at 14:58.
+    slow = [CONNECTED, 14 * MINUTE + 23, KEEP_ALIVE]
+    match = evening([CONNECTED, tick(1)], slow, [CONNECTED, first_tick_after, KEEP_ALIVE, tick(2), END])
+
+    if comes_back:
+        assert match.follow()[-2:] == ["tick_end", "end"]
+    else:
+        with pytest.raises(GaveUp):
+            match.follow()
+    assert match.now == 1000 + 14 * MINUTE + 58 + first_tick_after
+
+
 def test_a_live_server_that_waits_for_ever_is_given_up_on_too(evening):
     match = evening([CONNECTED, tick(1), *[15, KEEP_ALIVE] * 400])
 

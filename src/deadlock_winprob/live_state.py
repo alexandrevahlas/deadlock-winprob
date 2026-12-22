@@ -69,6 +69,8 @@ RESPAWN_HEALTH_SHARE = 0.5
 BASE_RADIUS = 2500  # around the Patron: where the pawns of dead heroes with some health stand
 REJUV_PICKUP, REJUV_REVIVE, REJUV_WINDOW_END = 4, 5, 6
 REJUV_WINDOW_S = 180
+DEATHS_MATTER_FROM_S = 600  # before it, not knowing since when a hero is dead changes no % by a point
+LONGEST_DEATH_S = 120  # over every death in the recordings (95 s): after this, the one of the snapshot is over
 RIFT_WARNING = "#Citadel_HUD_Koth_Warning"
 URN_PICKUP, URN_RETURN, RIFT_SECURED = 1, 2, 3  # team message kinds
 # A capture message this soon after the last one belongs to the same rift (its souls split between
@@ -186,6 +188,7 @@ class Tracker:
     dead: set[int] = field(default_factory=set)  # pawn indices
     healthy_tick: dict[int, int] = field(default_factory=dict)  # last tick a pawn was seen alive
     died_s: dict[int, int] = field(default_factory=dict)  # pawn index -> second of its current death
+    unsure_until_s: int = 0  # they are all back by then
     unsure: set[int] = field(default_factory=set)  # pawns dead when the match came back: nobody saw since when
     winner: int | None = None
     clock_started: bool = False
@@ -534,8 +537,12 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             yield Gap(from_s=current, to_s=second)
             rejoined = False
             if second > current + 1:
-                tracker.unsure = tracker.maybe_dead()
                 tracker.forget_buffs()
+        joined_late = not clock_was_running and current is None and second >= DEATHS_MATTER_FROM_S
+        if joined_late or (came_back and second > current + 1):
+            tracker.unsure, tracker.unsure_until_s = tracker.maybe_dead(), second + LONGEST_DEATH_S
+        if tracker.unsure and second >= tracker.unsure_until_s:
+            tracker.unsure = set()
         current = second if current is None else max(current, second)
         if came_back and tracker.paused() and (written is None or current > written):
             yield tracker.state(current)  # nothing more comes for this second until the pause is over
