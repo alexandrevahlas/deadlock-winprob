@@ -1,4 +1,4 @@
-"""Which swings go on air: a fight that names an objective, or a recap."""
+"""Which swings go on air: a fight that names an objective, a recap, or a team that takes the lead."""
 
 from dataclasses import replace
 
@@ -15,7 +15,7 @@ from swing_fixtures import rows
 
 MODEL = load(DEFAULT_MODEL)
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
-CONFIG = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+CONFIG = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0, lead_pts=20)
 
 
 def cause(swing: Swing) -> str:
@@ -28,7 +28,7 @@ def steps(*points: tuple[int, float]):
 
 
 def seen(swings: list[Swing]) -> list[tuple]:
-    return [(s.end_s, s.on_air, s.held) for s in swings]
+    return [(s.end_s, s.on_air, s.held, s.lead) for s in swings]
 
 
 # A fight's card needs an objective
@@ -37,7 +37,7 @@ def seen(swings: list[Swing]) -> list[tuple]:
 def test_a_fight_with_no_objective_stays_on_the_panel():
     swings = detect_swings(rows(steps((0, 0.60), (200, 0.75)), events=(200,)), CONFIG, cause)
 
-    assert seen(swings) == [(220, False, "no objective")]
+    assert seen(swings) == [(220, False, "no objective", False)]
 
 
 def test_a_held_fight_does_not_block_the_walker_30_seconds_later():
@@ -45,7 +45,7 @@ def test_a_held_fight_does_not_block_the_walker_30_seconds_later():
 
     swings = detect_swings(rows(p, events=(200,), changes={230: {"walkers_0": 1}}), CONFIG, cause)
 
-    assert seen(swings) == [(220, False, "no objective"), (250, True, None)]
+    assert seen(swings) == [(220, False, "no objective", False), (250, True, None, False)]
 
 
 def test_a_fight_where_the_other_team_took_the_building_is_held():
@@ -53,7 +53,7 @@ def test_a_fight_where_the_other_team_took_the_building_is_held():
 
     swings = detect_swings(rows(p, events=(200, 202, 204), changes={205: {"walkers_1": 1}}), CONFIG, cause)
 
-    assert seen(swings) == [(225, False, "no objective")]
+    assert seen(swings) == [(225, False, "no objective", False)]
 
 
 @pytest.mark.parametrize("feature", ["walkers", "barrack_bosses", "shrines", "patrons"])
@@ -63,7 +63,7 @@ def test_a_fight_that_took_an_objective_airs(feature, team):
 
     swings = detect_swings(rows(p, changes={200: {f"{feature}_{team}": 1}}), CONFIG, cause)
 
-    assert seen(swings) == [(220, True, None)]
+    assert seen(swings) == [(220, True, None, False)]
 
 
 def test_a_recap_airs_whatever_it_names():
@@ -89,7 +89,7 @@ def test_what_airs_is_decided_by_the_cause_the_card_prints():
     for changes in ({"walkers_0": 1}, {"walkers_1": 1}, {"guardians_0": 2}, {"shrines_0": 1, "walkers_1": 1}, {}):
         swings = detect_swings(rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes={201: changes}), CONFIG, cause)
         [swing] = swings
-        card = make_card(MODEL, swing.before_row, swing.after_row, swing.start_s, trigger=swing.trigger, rows=swing.rows)
+        card = make_card(MODEL, swing.before_row, swing.after_row, swing.start_s, trigger=swing.trigger, rows=swing.rows, lead=swing.lead)
 
         assert cause(swing) == card["cause"]
         assert swing.on_air == (card["cause"] in OBJECTIVES)
@@ -114,3 +114,76 @@ def test_the_live_program_decides_what_airs_with_the_model_that_splits_the_card(
 
     assert swing["on_air"] and used
     assert all(model == night_shift_model(MODEL) != MODEL for model in used)
+
+
+# Takes the Lead
+
+
+def lead(before: float, after: float, shown: tuple[float, float] | None = None, **changes) -> list[tuple]:
+    """A fight with kills only that moves Team0 from before to after, and the % printed if another."""
+    made = rows(steps((0, before), (200, after)), events=(200,), changes={200: changes} if changes else None)
+    if shown:
+        made = [{**r, "p_shown": shown[0] if r["t_s"] < 200 else shown[1]} for r in made]
+    return seen(detect_swings(made, CONFIG, cause))
+
+
+def test_the_points_a_lead_card_needs_come_from_the_config_file():
+    assert load_config().lead_pts == 20
+
+
+@pytest.mark.parametrize(("before", "after"), [(0.41, 0.61), (0.61, 0.41), (0.213, 0.622)])
+def test_a_fight_of_20_points_that_changes_the_favourite_airs(before, after):
+    assert lead(before, after) == [(220, True, None, True)]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (0.41, 0.609),  # 19.9 points
+        (0.55, 0.80),  # the favourite stays
+        (0.20, 0.45),
+        (0.30, 0.50),  # nobody leads at 50%
+        (0.50, 0.75),
+    ],
+)
+def test_a_smaller_change_or_the_same_favourite_is_held(before, after):
+    assert lead(before, after) == [(220, False, "no objective", False)]
+
+
+@pytest.mark.parametrize(
+    ("shown", "takes"),
+    [
+        ((0.38, 0.62), True),
+        ((0.52, 0.72), False),  # the printed favourite stays
+        ((0.30, 0.504), False),  # prints 50%
+        ((0.496, 0.70), False),  # printed 50% before
+        ((0.494, 0.70), True),  # printed 49% before
+    ],
+)
+def test_the_favourite_must_change_in_the_printed_percent_too(shown, takes):
+    assert lead(0.41, 0.63, shown) == [(220, takes, None if takes else "no objective", takes)]
+
+
+def test_a_printed_change_alone_is_not_a_lead():
+    assert lead(0.55, 0.76, (0.45, 0.66)) == [(220, False, "no objective", False)]
+
+
+def test_a_lead_card_starts_the_cooldown_and_waits_for_it_like_any_other():
+    p = steps((0, 0.40), (200, 0.61), (235, 0.75))
+    first = detect_swings(rows(p, events=(200,), changes={235: {"walkers_0": 1}}), CONFIG, cause)
+    assert seen(first) == [(220, True, None, True), (255, False, "cooldown", False)]
+
+    p = steps((0, 0.30), (200, 0.45), (235, 0.66))
+    second = detect_swings(rows(p, events=(235,), changes={200: {"walkers_0": 1}}), CONFIG, cause)
+    assert seen(second) == [(220, True, None, False), (255, False, "cooldown", True)]
+
+
+def test_a_fight_cut_by_the_end_of_the_game_still_says_who_took_the_lead():
+    feed = rows(steps((0, 0.30), (200, 0.70)), events=(200,), stop=210)
+    [swing] = detect_swings([*feed, {"end": True, "winner": 0}], CONFIG, cause)
+
+    assert (swing.end_s, swing.on_air, swing.held, swing.lead) == (210, False, "game over", True)
+
+
+def test_a_fight_that_took_an_objective_keeps_its_own_name_when_it_changes_the_favourite():
+    assert lead(0.30, 0.70, walkers_0=1) == [(220, True, None, False)]

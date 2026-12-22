@@ -55,8 +55,8 @@ def scene(*messages: dict, at: list[float] = AT, missing: tuple[str, ...] = (), 
 
 
 SCENES = {
-    "sapphire gains": scene(message(0.787, 0.378, {"walkers_1": 1}), shot=True),
-    "amber gains": scene(message(0.213, 0.622, WALKER), shot=True),
+    "lead": scene(message(0.787, 0.378, lead=True), shot=True),
+    "lead amber": scene(message(0.213, 0.622, lead=True), shot=True),
     "94 to 99": scene(message(0.94, 0.99, {"patrons_0": 1}), shot=True),
     "94 to 99 sapphire": scene(message(0.06, 0.01, {"patrons_1": 1}), shot=True),
     "walker": scene(message(0.322, 0.562, WALKER), shot=True),
@@ -78,19 +78,21 @@ SCENES = {
     "rift": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT])),
     "end of lanes": scene(message(0.50, 0.802, trigger="End of lanes", team=0), shot=True),
     "same printed percent": scene({**message(0.602, 0.604, WALKER), "flat": False}, shot=True),
-    "no logos": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["", ""]),
-    "one logo": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["leviathan.webp", ""]),
-    "long names": scene(message(0.787, 0.378, {"walkers_1": 1}, names=LONG), team_names=list(LONG)),
-    "long names, no logos": scene(message(0.787, 0.378, {"walkers_1": 1}, names=LONG), team_names=list(LONG), team_logos=["", ""]),
+    "no logos": scene(message(0.787, 0.378, lead=True), team_logos=["", ""]),
+    "one logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", ""]),
+    "long names": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG)),
+    "long names, no logos": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG), team_logos=["", ""]),
     "pictures drawn as nothing": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT]), blank=True),
     "pictures not ready": scene(message(0.322, 0.562, WALKER), undecoded=True),
     "one-word names": scene(message(0.322, 0.562, WALKER, names=ONE_WORD), team_names=list(ONE_WORD)),
-    "one-word names, no logos": scene(message(0.787, 0.378, {"walkers_1": 1}, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]),
+    "one-word names, no logos": scene(message(0.787, 0.378, lead=True, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]),
     "long name with the buff": scene(recap(0.572, 0.901, [0, 3], 1, names=LONG), team_names=list(LONG)),
     "no picture": scene(message(0.322, 0.562, WALKER), icons={}),
     "picture does not load": scene(message(0.322, 0.562, WALKER), missing=(load_stream_settings().icons["Walker Down"],)),
-    "logo does not load": scene(message(0.787, 0.378, {"walkers_1": 1}), missing=("buff_enjoyers.png",)),
-    "wide logo": scene(message(0.787, 0.378, {"walkers_1": 1}), team_logos=["leviathan.webp", "wide.svg"], files={"wide.svg": WIDE}),
+    "logo does not load": scene(message(0.787, 0.378, lead=True), missing=("buff_enjoyers.png",)),
+    "wide logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", "wide.svg"], files={"wide.svg": WIDE}),
+    "large logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", "large.svg"], files={"large.svg": WIDE.replace('width="200" height="100"', 'width="4000" height="2000" viewBox="0 0 200 100"', 1)}),
+    "widest letters": scene(message(0.787, 0.378, lead=True, names=("M" * 24, "W" * 24)), team_names=["M" * 24, "W" * 24]),
     "no kills": scene(message(0.322, 0.562, WALKER, kills=(0, 0))),
     "unknown totals": scene(message(0.322, 0.562, WALKER, totals=False)),
     "left": scene(message(0.322, 0.562, WALKER), card_side="left", card_edge_px=40, card_bottom_px=300),
@@ -116,7 +118,7 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo")]
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters")]
 
 
 def hue(color) -> str:
@@ -143,11 +145,20 @@ def test_every_card_is_titled_win_probability_from_the_first_frame_to_the_last(n
     [
         ("walker", "Walker Down"), ("two shrines amber", "2 Shrines Down"), ("shrines of both, amber", "Shrine Down"),
         ("shrines of both, sapphire", "Shrine Down"), ("patron and shrines", "Patron Down"), ("stolen", "Mid Boss Stolen"), ("recap", "Rejuvenator Buff Recap"),
-        ("rift", "Unstable Rift"), ("end of lanes", "End of Lanes"), 
+        ("rift", "Unstable Rift"), ("end of lanes", "End of Lanes"), ("lead", "Takes the Lead"),
     ],
 )  # fmt: skip
 def test_the_event_and_its_time_stand_under_the_title(name, what):
     assert (view(name)["what"]["text"], view(name)["time"]["text"]) == (what, "28:32")
+
+
+@pytest.mark.parametrize(("name", "team", "color"), [("lead", "Buff Enjoyers", SAPPHIRE), ("lead amber", "Leviathan", AMBER), ("long names", LONG[1], SAPPHIRE)])
+def test_a_lead_card_has_the_teams_name_in_its_colour_on_a_line_above(name, team, color):
+    seen = view(name)
+
+    assert (seen["lead"]["text"], hue(seen["lead"]["color"])) == (team, color)
+    assert seen["lead"]["box"]["bottom"] <= seen["what"]["box"]["top"] + 1
+    assert view("walker")["lead"] is None
 
 
 # Both %, the band and what moved
@@ -155,7 +166,7 @@ def test_the_event_and_its_time_stand_under_the_title(name, what):
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("sapphire gains", ["38%", "62%"]), ("amber gains", ["62%", "38%"]), ("94 to 99", ["99%", "1%"]), ("94 to 99 sapphire", ["1%", "99%"]), ("end of lanes", ["80%", "20%"])],
+    [("lead", ["38%", "62%"]), ("lead amber", ["62%", "38%"]), ("94 to 99", ["99%", "1%"]), ("94 to 99 sapphire", ["1%", "99%"]), ("end of lanes", ["80%", "20%"])],
 )
 def test_both_percents_are_white_and_final_from_2_5_seconds_to_the_end(name, expected):
     for at in (FINAL_S, 7.9):
@@ -181,7 +192,7 @@ def band_at(name: str, share: float, at: float = FINAL_S):
 
 @pytest.mark.parametrize(
     ("name", "before", "after"),
-    [("sapphire gains", 0.787, 0.378), ("amber gains", 0.213, 0.622), ("walker", 0.322, 0.562), ("split recap", 0.231, 0.672)],
+    [("lead", 0.787, 0.378), ("lead amber", 0.213, 0.622), ("walker", 0.322, 0.562), ("split recap", 0.231, 0.672)],
 )
 def test_the_band_is_true_to_scale_with_a_white_marker_and_the_moved_part_lighter(name, before, after):
     low, high = sorted((before, after))
@@ -196,7 +207,7 @@ def test_the_band_is_true_to_scale_with_a_white_marker_and_the_moved_part_lighte
     assert max(light(s) for s in moved) - min(light(s) for s in moved) < 0.15  # one tone, no stripes
 
 
-@pytest.mark.parametrize("name", ["sapphire gains", "walker", "end of lanes"])
+@pytest.mark.parametrize("name", ["lead", "walker", "end of lanes"])
 def test_the_band_is_round_and_the_plate_shows_outside_it(name):
     seen, band = view(name), view(name)["band"]
     picture = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"])))
@@ -215,7 +226,7 @@ def test_no_lighter_part_and_no_up_from_without_a_change_to_tell(name):
 
 @pytest.mark.parametrize(
     ("name", "team", "text"),
-    [("sapphire gains", 1, "up from 21%"), ("amber gains", 0, "up from 21%"), ("94 to 99", 0, "up from 94%"), ("94 to 99 sapphire", 1, "up from 94%"), ("recap, the other team gained", 0, "up from 53%")],
+    [("lead", 1, "up from 21%"), ("lead amber", 0, "up from 21%"), ("94 to 99", 0, "up from 94%"), ("94 to 99 sapphire", 1, "up from 94%"), ("recap, the other team gained", 0, "up from 53%")],
 )
 def test_up_from_stands_under_the_team_that_gained_in_its_colour(name, team, text):
     seen = view(name)
@@ -289,7 +300,12 @@ def test_the_centre_is_the_picture_of_what_the_header_names(name, icon):
     assert view(name)["picture"]["file"] == ICONS[icon]
 
 
-@pytest.mark.parametrize("name", [n for n in CARDS if n not in ("no picture", "picture does not load")])
+@pytest.mark.parametrize(("name", "logo"), [("lead", "buff_enjoyers.png"), ("lead amber", "leviathan.webp")])
+def test_the_centre_of_a_lead_card_is_the_logo_of_the_team_that_leads(name, logo):
+    assert view(name)["picture"]["file"] == logo
+
+
+@pytest.mark.parametrize("name", [n for n in CARDS if n not in ("no logos", "one logo", "long names, no logos", "one-word names, no logos", "no picture", "picture does not load", "logo does not load")])
 def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
     drawing, centre = view(name)["picture"], view(name)["centre"]
     middle, height = (centre["left"] + centre["right"]) / 2, centre["bottom"] - centre["top"]
@@ -301,7 +317,7 @@ def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
         assert drawing["top"] >= centre["top"] - 2 and drawing["bottom"] <= centre["bottom"] + 2, above
 
 
-@pytest.mark.parametrize("name", ["no picture", "picture does not load"])
+@pytest.mark.parametrize("name", ["no logos", "one logo", "long names, no logos", "one-word names, no logos", "no picture", "picture does not load", "logo does not load"])
 def test_without_a_picture_the_time_takes_the_centre_and_leaves_the_header(name):
     for seen in played()[name]:
         assert (seen["picture"], seen["centre_time"]["text"], seen["time"]) == (None, "28:32", None)
@@ -317,12 +333,27 @@ def test_a_logo_never_grows_out_of_its_place(name):
             assert abs(image["left"] + image["right"] - holder["left"] - holder["right"]) <= 12
 
 
+@pytest.mark.parametrize("name", ["wide logo", "large logo"])
+def test_a_logo_twice_as_wide_as_high_is_not_taken_for_a_picture_cropped_for_the_centre(name):
+    drawing, centre = view(name)["picture"], view(name)["centre"]
+
+    # Its drawing is the right half of the file: 200x100 with a square of 80 from x = 110.
+    assert drawing["right"] - drawing["left"] == pytest.approx(57.4 * 80 / 200, abs=1.5)
+    assert (drawing["left"] + drawing["right"]) / 2 == pytest.approx((centre["left"] + centre["right"]) / 2, abs=1.5)
+
+
 def test_a_logo_shows_nothing_outside_its_place():
     drawing, holder = view("wide logo")["logo_images"][1], view("wide logo")["logos"][1]["box"]
 
     assert drawing["right"] - drawing["left"] > 50  # the empty part of its file is hidden
     assert view("wide logo")["logo_overflow"] == ["hidden", "hidden"]
     assert drawing["left"] + 0.75 * (drawing["right"] - drawing["left"]) == pytest.approx((holder["left"] + holder["right"]) / 2, abs=1)
+
+
+def test_the_widest_name_is_not_cut_on_the_line_above_a_lead():
+    line = view("widest letters")["lead"]
+
+    assert line["box"]["left"] <= line["ink"]["left"] and line["ink"]["right"] <= line["box"]["right"]
 
 
 def test_a_picture_shows_only_once_it_is_in_its_place():
@@ -341,7 +372,7 @@ def test_a_logo_that_does_not_load_leaves_the_name_alone():
 
 
 def test_the_two_rows_have_their_label_in_the_middle_and_each_teams_number_on_its_side():
-    seen = view("sapphire gains")
+    seen = view("lead")
 
     assert [[c["text"].lower() for c in r] for r in seen["rows"]] == [["2", "kills", "4"], ["+9.6k", "souls", "+10.4k"]]
     middle = (seen["card"]["left"] + seen["card"]["right"]) / 2

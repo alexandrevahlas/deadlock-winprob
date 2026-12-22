@@ -116,6 +116,8 @@ body.overlay {
     text-transform: uppercase;
     white-space: nowrap;
 }
+.card .line.team { height: 25px; margin-bottom: -1px; line-height: 25px; color: var(--team); }
+.card .line.narrow { font-family: var(--display); }
 .card .line time { color: var(--gold-light); }
 .card.no-picture .line time { display: none; }
 .card .credit {

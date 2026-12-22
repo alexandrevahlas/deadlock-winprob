@@ -34,7 +34,7 @@ card_edge_px = 12
 card_bottom_px = 441
 
 # The picture in the middle of each card, as a file name in frontend/assets/. They are Valve's. With no
-# file the time takes its place.
+# file the time takes its place. A team that takes the lead shows its logo.
 [icons]
 "Walker Down" = "walker_portrait.png"
 "Base Guardian Down" = "guardian_portrait.png"

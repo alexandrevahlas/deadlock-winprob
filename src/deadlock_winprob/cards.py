@@ -3,8 +3,9 @@
 A card at the end of a fight names what happened in it, not the biggest model cause: the Patron if the
 gaining team took it, else the building kind or the Mid Boss it took with the most points, else "Team
 fight" if it won the kills, else the biggest cause. Lane Guardians are named only when they are the
-biggest cause. A fight with no objective stays on the panel. The panel shows the top 3 causes with
-their points, with each second's souls credited to that second's kills and buildings.
+biggest cause. A fight with no objective airs under the name of the team that takes the lead (see
+swings.takes_lead). The panel shows the top 3 causes with their points, with each second's souls
+credited to that second's kills and buildings.
 """
 
 from typing import Any
@@ -31,6 +32,7 @@ TEXT = {
     "Rejuv push": "Rejuv push",
     "End of lanes": "End of lanes",
     "Rift": "Unstable Rift",
+    "Takes the lead": "{team} takes the lead in win probability",
     "had the buff": "had the buff",
     "took the rift": "took the rift",
     "split buff": "Rejuvenators",
@@ -62,6 +64,7 @@ HEADERS = {
     "Rejuv push": "Rejuvenator Buff Recap",
     "Rift": "Unstable Rift",
 }
+LEAD_HEADER = "Takes the Lead"  # after the team's name; its picture is the team's logo
 # The pictures of a fallen Patron and Shrine, by the team that lost it.
 LOST_ICONS = {
     "Patron": ("Hidden King Down", "Archmother Down"),
@@ -172,6 +175,8 @@ def cause_line(
         if table is TEXT and mid_boss is not None and sum(mid_boss["pickups"]):
             line += TEXT["rejuvs"].format(mine=mid_boss["pickups"][team], theirs=mid_boss["pickups"][1 - team])
         return line
+    if cause == "Takes the lead" and table is HEADERS:
+        return LEAD_HEADER
     if cause in BUILDING_FEATURE:
         name = f"{BUILDING_FEATURE[cause]}_{team}"
         n = after["features"][name] - before["features"][name]
@@ -185,6 +190,8 @@ def icon_name(cause: str, team: int, mid_boss: dict[str, Any] | None = None) -> 
     that "2 Walkers Down" shows the "Walker Down" icon. A Patron or Shrine taken by `team` is the other team's."""
     if cause in LOST_ICONS:
         return LOST_ICONS[cause][1 - team]
+    if cause == "Takes the lead":
+        return LEAD_HEADER
     if cause == "Mid Boss":
         return HEADERS["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
     header = HEADERS[cause]
@@ -233,7 +240,7 @@ def card_causes(
     return split
 
 
-def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None) -> str:
+def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None, lead: bool) -> str:
     """The cause a card prints: its trigger, or what the fight is named after. A Patron that fell in the
     fight of a Mid Boss names that card too."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
@@ -241,6 +248,8 @@ def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[s
         return "Patron"
     if trigger is not None:
         return trigger
+    if lead:
+        return "Takes the lead"
     gained = {cause: pts if team == 0 else -pts for cause, pts in split.items()}
     return named_cause(gained, team, before["features"], after["features"])
 
@@ -248,7 +257,7 @@ def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[s
 def swing_cause(model: Model, swing: Swing) -> str:
     """The cause the swing's card prints. It decides what airs (see swings.SwingDetector)."""
     split = card_causes(model, swing.before_row, swing.after_row, swing.rows)
-    return printed_cause(split, swing.before_row, swing.after_row, swing.trigger)
+    return printed_cause(split, swing.before_row, swing.after_row, swing.trigger, swing.lead)
 
 
 def make_card(
@@ -260,19 +269,21 @@ def make_card(
     trigger: str | None = None,
     rows: list[dict[str, Any]] | None = None,
     owner: int | None = None,
+    lead: bool = False,
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
     the team that gained: two lines for the overlay, and the top causes with points for the panel.
     trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second
     from before to after, to credit souls to their events; owner is the team the trigger belongs to
-    (the team with the Rejuvenator buff, or that took the rift)."""
+    (the team with the Rejuvenator buff, or that took the rift); lead is a fight named after the team
+    that takes the lead."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
     split = card_causes(model, before, after, rows)
     gained = {cause: sign * pts for cause, pts in split.items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
     top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
-    cause = printed_cause(split, before, after, trigger)
+    cause = printed_cause(split, before, after, trigger, lead)
     mid_boss = (after.get("mid_bosses") or [None])[-1] if trigger == "Mid Boss" else fight_mid_boss(after, start_s)
     shown_before, shown_after = before.get("p_shown", before["p_team0"]), after.get("p_shown", after["p_team0"])
     p_before = shown_before if team == 0 else 1 - shown_before
@@ -282,11 +293,11 @@ def make_card(
         "team": team,
         "lines": [
             TEXT["change"].format(team=names[team], before=percent(p_before), after=percent(p_after)),
-            cause_line(cause, team, before, after, mid_boss),
+            cause_line(cause, team, before, after, mid_boss).format(team=names[team]),
         ],
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
         "icon": icon_name(cause, team, mid_boss),
-        "header_team": owner if cause in ("Rejuv push", "Rift") else None,
+        "header_team": team if cause == "Takes the lead" else owner if cause in ("Rejuv push", "Rift") else None,
         "credit": buff_credit(cause, owner, after, start_s),
         "rows": card_rows(cause, before, after),
         "stats": card_stats(cause, before, after, mid_boss),

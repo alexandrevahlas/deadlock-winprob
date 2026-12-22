@@ -16,6 +16,25 @@ def card(*args, **kwargs) -> dict:
     return message(*args, **kwargs)["card"]
 
 
+# Takes the Lead
+
+
+@pytest.mark.parametrize(("before", "after", "team"), [(0.787, 0.378, 1), (0.445, 0.66, 0)])
+def test_a_lead_card_names_the_team_and_always_says_takes(before, after, team):
+    made = card(before, after, lead=True)
+
+    assert (made["cause"], made["header"], made["header_team"], made["team"]) == ("Takes the lead", "Takes the Lead", team, team)
+
+
+def test_in_a_list_the_words_say_it_is_the_win_probability():
+    made = card(0.787, 0.378, lead=True)
+
+    assert made["lines"] == ["Buff Enjoyers 21% → 62%", "Buff Enjoyers takes the lead in win probability"]
+    # The viewer lists a card by its header; this one is never shown alone.
+    app = (ASSETS.parent / "viewer" / "app.js").read_text()
+    assert "listTitle(card)" in app and "card.header}, " not in app and 'node("span", card.header)' not in app
+
+
 # Who had the buff
 
 
@@ -46,7 +65,7 @@ def test_a_rift_card_says_who_took_it():
     assert (made["header"], made["credit"]) == ("Unstable Rift", {"team": 0, "text": "took the rift", "pickups": None})
 
 
-@pytest.mark.parametrize("kwargs", [{"taken": {"walkers_0": 1}}, {"trigger": "End of lanes"}])
+@pytest.mark.parametrize("kwargs", [{"taken": {"walkers_0": 1}}, {"lead": True}, {"trigger": "End of lanes"}])
 def test_other_cards_credit_nobody(kwargs):
     assert card(0.40, 0.62, **kwargs)["credit"] is None
 
@@ -155,7 +174,7 @@ def test_no_picture_is_larger_than_512_pixels():
 
 
 def test_the_rows_are_the_kills_then_the_souls_of_the_swing_itself():
-    assert card(0.787, 0.378, {"walkers_1": 1})["rows"] == [{"label": "Kills", "text": ["2", "4"]}, {"label": "Souls", "text": ["+9.6k", "+10.4k"]}]
+    assert card(0.787, 0.378, lead=True)["rows"] == [{"label": "Kills", "text": ["2", "4"]}, {"label": "Souls", "text": ["+9.6k", "+10.4k"]}]
 
 
 @pytest.mark.parametrize("trigger", ["Mid Boss", "Rejuv push", "Rift", None])

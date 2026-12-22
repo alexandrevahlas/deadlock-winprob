@@ -17,7 +17,8 @@ ends, once the fight going on is over, and a rift once a team secures it (see ri
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
 airs before the end of lanes, what starts during a Rejuvenator buff is covered by its recap, two
-cards are at least cooldown_s apart, and a fight airs only if its card names an objective.
+cards are at least cooldown_s apart, and a fight airs only if its card names an objective or its
+team takes the lead (see takes_lead).
 """
 
 import tomllib
@@ -58,6 +59,7 @@ class SwingConfig:
     lanes_end_guardians: int = 3
     lanes_end_floor_s: int = 540
     lanes_end_cap_s: int = 840
+    lead_pts: float = 20
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -75,6 +77,7 @@ class Swing:
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
     trigger: str | None = None  # "Mid Boss" or a recap; None at a fight's end
     team: int | None = None  # the team that took the trigger
+    lead: bool = False  # a fight that names no objective and changes the favourite: see takes_lead
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     after_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     rows: list[dict[str, Any]] = field(default_factory=list, compare=False, repr=False)  # baseline to end_s
@@ -95,6 +98,21 @@ def points(before: float, after: float) -> float:
 def percent(p: float) -> int:
     """The whole % shown for p: never 0 or 100, which would call a game that is still on."""
     return min(99, max(1, round(100 * p)))
+
+
+def takes_lead(before: dict[str, Any], after: dict[str, Any], lead_pts: float) -> bool:
+    """Whether the game moved by lead_pts or more and changed the favourite, also in the printed %:
+    the team that gained is under 50% before and over 50% after."""
+    team = 0 if after["p_team0"] >= before["p_team0"] else 1
+    if gained(team, before["p_team0"], after["p_team0"]) < lead_pts:
+        return False
+    for name in ("p_team0", "p_shown"):
+        was, now = before.get(name, before["p_team0"]), after.get(name, after["p_team0"])
+        if team == 1:
+            was, now = 1 - was, 1 - now
+        if not percent(was) < 50 < percent(now):
+            return False
+    return True
 
 
 def mid_boss_killed(previous: dict[str, Any], current: dict[str, Any]) -> bool:
@@ -186,7 +204,8 @@ class SwingDetector:
         team = 0 if swing.after >= swing.before else 1
         if held is None and pregame_outweighs(team, swing.before_row, swing.after_row, self.config.threshold_pts):
             held = "pre-game edge"
-        if held is None and not self.names_objective(swing):
+        swing = self.with_lead(swing)
+        if held is None and not swing.lead and not self.names_objective(swing):
             held = "no objective"
         if held is None:
             self.last_on_air_s = swing.end_s
@@ -194,6 +213,10 @@ class SwingDetector:
 
     def names_objective(self, swing: Swing) -> bool:
         return swing.trigger is not None or self.cause is None or self.cause(swing) in OBJECTIVES
+
+    def with_lead(self, swing: Swing) -> Swing:
+        lead = not self.names_objective(swing) and takes_lead(swing.before_row, swing.after_row, self.config.lead_pts)
+        return replace(swing, lead=lead)
 
     def held(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> str | None:
         """Why a swing stays off the overlay, or None. laning is the state before its second;
@@ -221,7 +244,7 @@ class SwingDetector:
             swings.append(self.recap_swing(push, self.previous))
         if self.rift is not None:
             swings.append(self.rift_recap(self.rift, self.previous))
-        return [replace(swing, on_air=False, held="game over") for swing in swings if swing is not None]
+        return [replace(self.with_lead(swing), on_air=False, held="game over") for swing in swings if swing is not None]
 
     def note_rift(self, row: dict[str, Any]) -> None:
         """Start a rift recap in the second a team secures a rift, if the second before was seen

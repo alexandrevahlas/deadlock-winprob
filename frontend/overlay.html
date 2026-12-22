@@ -88,11 +88,11 @@ function place(img, box, scale, x, y) {
     img.style.top = y - scale * (box.top + box.height / 2) + "px";
 }
 
-function centrePicture(file) {
-    // A picture twice as wide as high was cropped for the centre and fills it. Any other fits a square
-    // of 57 px, with its drawing in the middle of the half circle.
+function centrePicture(file, isLogo) {
+    // Our pictures twice as wide as high were cropped for the centre and fill it. Any other, and every
+    // logo, fits a square of 57 px, with its drawing in the middle of the half circle.
     const img = image(file, "picture", () => {
-        if (img.naturalWidth === 2 * img.naturalHeight) return;
+        if (!isLogo && img.naturalWidth === 2 * img.naturalHeight) return;
         place(img, drawingBox(img), 57.4 / Math.max(img.naturalWidth, img.naturalHeight), 74.6, 41.8);
     });
     img.onerror = () => card.classList.add("no-picture");
@@ -141,6 +141,7 @@ function fitRoll(roll) {
 
 function header(message, c) {
     const box = element("div", "event");
+    if (c.header_team !== null && c.cause === "Takes the lead") box.append(element("div", "line team t" + c.header_team, settings.team_names[c.header_team]));
     const line = element("div", "line");
     line.append(element("span", "what", c.header), element("time", "", clock(message.t_s)));
     box.append(line);
@@ -157,7 +158,7 @@ function credit({team, text, pickups}) {
 function dial(message, c, file, gained) {
     const box = element("div", "dial");
     const centre = element("div", LIGHT_CENTRE.includes(c.icon) ? "centre light" : "centre");
-    if (file) centre.append(centrePicture(file));
+    if (file) centre.append(centrePicture(file, c.cause === "Takes the lead"));
     centre.append(element("time", "", clock(message.t_s)));
     box.append(element("div", "rim"), element("div", "band t" + gained), element("div", "marker"), centre);
     return box;
@@ -193,7 +194,7 @@ function buildCard(message) {
     const before = percents(message.before), after = percents(message.after);
     const still = message.flat || message.trigger === "End of lanes" || before[0] === after[0];  // no change to tell
     const gained = message.after >= message.before ? 0 : 1;
-    const file = settings.icons[c.icon];
+    const file = c.cause === "Takes the lead" ? settings.team_logos[c.team] : settings.icons[c.icon];
     const plate = element("div", "plate");
     plate.append(element("div", "frame"), header(message, c));
     if (c.credit) plate.append(credit(c.credit));
@@ -220,8 +221,8 @@ function buildCard(message) {
     card.style.bottom = settings.card_bottom_px + "px";
     card.replaceChildren(element("div", "title", "Win probability"), plate);
     for (const roll of card.querySelectorAll(".roll")) fitRoll(roll);
-    for (const text of card.querySelectorAll(".line, .credit")) shrink(text);
-    for (const text of card.querySelectorAll(".name")) fitName(text);
+    for (const text of card.querySelectorAll(".line:not(.team), .credit")) shrink(text);
+    for (const text of card.querySelectorAll(".line.team, .name")) fitName(text);
 }
 
 // Cards that arrive together are shown one after the other, each for card_s seconds.

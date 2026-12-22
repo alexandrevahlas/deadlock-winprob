@@ -43,6 +43,7 @@ def message(
     kills: tuple[int, int] = (2, 4),
     souls: tuple[int, int] = (9_600, 10_400),
     totals: bool = True,
+    lead: bool = False,
     names: tuple[str, str] = NAMES,
     start_s: int = START_S,
     **more: Any,
@@ -53,7 +54,7 @@ def message(
     start = row(start_s - 1, before, [250_000, 240_000] if totals else None, [30, 35], even_state(start_s - 1))
     changed = with_change(even_state(start_s - 1), **(taken or {}))
     end = row(end_s, after, [250_000 + souls[0], 240_000 + souls[1]] if totals else None, [30 + kills[0], 35 + kills[1]], changed, **more)
-    swing = Swing(start_s, end_s, before, after, trigger=trigger, team=team, before_row=start, after_row=end)
+    swing = Swing(start_s, end_s, before, after, trigger=trigger, team=team, lead=lead, before_row=start, after_row=end)
     return swing_message(swing, MODEL, CONFIG, names)
 
 

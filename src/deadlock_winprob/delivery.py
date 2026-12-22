@@ -132,7 +132,7 @@ def card_model(model: Model, swing: Swing) -> Model:
 
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
     model = card_model(model, swing)
-    card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team)
+    card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team, swing.lead)
     if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1
         edge_pts = sign * 100 * (

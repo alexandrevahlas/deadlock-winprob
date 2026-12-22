@@ -31,14 +31,14 @@ def test_a_card_that_says_stolen_must_be_a_steal_in_the_match_data(stolen, kille
 
 @pytest.mark.parametrize(
     ("before", "after", "on_air", "cause"),
-    [(0.60, 0.75, False, "Team fight")],
+    [(0.60, 0.75, False, "Team fight"), (0.40, 0.65, True, "Takes the lead")],
 )
 def test_the_report_counts_what_really_airs(monkeypatch, before, after, on_air, cause):
     fight = rows(lambda t: before if t < 200 else after, events=(200,))
     monkeypatch.setattr(swings_report, "fight_facts", lambda players, start_s, end_s: {"kills": [1, 0], "buildings": [{}, {}], "mid_bosses": []})
     monkeypatch.setattr(swings_report, "read_recording", lambda path: [])
     monkeypatch.setattr(swings_report, "run", lambda events, model: fight)
-    config = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+    config = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0, lead_pts=20)
 
     [made] = match_cards(Path("match"), [], load(DEFAULT_MODEL), config)["cards"]
 
