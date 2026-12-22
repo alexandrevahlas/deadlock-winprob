@@ -7,6 +7,7 @@ const LINK = "http://localhost:" + location.port + "/overlay.html";
 let socket = null, last = null;
 let settings = null, match = null, status = null, teams = {};
 let next = null;  // the teams picked for the next match, null as long as they stay
+let updated = false, reload = false;  // after an update this page loads its new files, once the program is back
 let form = null;  // the open team form: {pick, side, from, saving}
 
 function send(message) {
@@ -248,6 +249,19 @@ function showPublic(message) {
     }));
 }
 
+// What is missing before a live match
+
+function showSetup(lines) {
+    byId("setup").replaceChildren(...lines.map((line) => {
+        const row = element("div", "notice"), button = element(line.link ? "a" : "button", line.link ? "button main" : "main", line.button);
+        button.id = "setup-" + line.id;
+        if (line.link) Object.assign(button, {href: line.link, target: "_blank"});
+        else button.onclick = () => send({cmd: "setup", value: line.id});
+        row.append(element("p", "", line.text), ...(line.button ? [button] : []));
+        return row;
+    }));
+}
+
 // No form: Enter in a field must not open a match, only the button does.
 byId("open").onclick = openMatch;
 byId("again").onclick = () => send({cmd: "again", confirmed: []});
@@ -277,6 +291,8 @@ function heard(m) {
         byId("sides").querySelector("b").textContent = first;
         byId("sides").querySelector("span").textContent = rest.length ? " " + rest.join(" ") : "";
     }
+    else if (m.type === "setup") showSetup(m.lines);
+    else if (m.type === "updated") updated = true;
     else if (m.type === "public") showPublic(m);
     else if (m.type === "refused") say("refused", m.text);
     else if (m.type === "ask" && confirm(m.text)) send({...last, confirmed: [...last.confirmed, m.ask]});
@@ -285,10 +301,12 @@ function heard(m) {
 function connect() {
     socket = new WebSocket("ws://" + location.host + "/start");
     socket.onmessage = (event) => {
+        if (reload) return location.reload();
         byId("offline").hidden = true;
         heard(JSON.parse(event.data));
     };
     socket.onclose = () => {
+        reload = updated;
         byId("offline").hidden = false;
         setTimeout(connect, 1000);
     };
