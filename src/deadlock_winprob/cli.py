@@ -125,7 +125,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     which.add_argument("--top", action="store_true", help="the live matches with the highest match score")
     find.add_argument("--count", type=int, default=10)
     find.set_defaults(run=cmd_find)
-    w = commands.add_parser("watch", help="record and serve a live match, and open the panel and overlay")
+    w = commands.add_parser("watch", help="record and serve a live match, and open the panel")
     target = w.add_mutually_exclusive_group(required=True)
     target.add_argument("match_id", type=int, nargs="?")
     target.add_argument("--player")

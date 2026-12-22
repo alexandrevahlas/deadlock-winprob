@@ -273,7 +273,8 @@ def watch(
     events = recorded(live_events(broadcast_events_url(broadcast, server)), recording, stop, closed)
     print(f"recording to {recording}, notes to {notes}; Ctrl-C stops")
     if open_pages:
-        threading.Timer(1.0, lambda: [webbrowser.open(f"http://localhost:{port}/{page}.html") for page in ("panel", "overlay")]).start()
+        # Not the overlay: a tab with it would count as the stream, and cards would be on air with OBS closed.
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{port}/panel.html")).start()
     try:
         asyncio.run(serve_match(events, model, config, settings, port, notes, ratings))
     except KeyboardInterrupt:

@@ -22,6 +22,7 @@
     </div>
     <label>Delay <input type="number" id="delay" min="0" step="1"> s</label>
     <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
+    <span class="status" id="overlays"></span>
     <span class="status" id="pregame">Night Shift odds off</span>
 </header>
 
@@ -96,7 +97,9 @@ let cardStates = {};  // swing id -> what the server says happened to the card
 let shownSwings = new Map();  // swing id -> its part of the page that changes: see renderState
 let sure = null;  // the old card whose send button was pressed once
 let lastRejuv = null;
+let lastUrn = null;
 let events = [];
+let gaps = [];  // the parts of the match that never came
 let teams = {};  // registered teams: name -> logo file, "" without one
 let teamsOpened = false;
 
@@ -145,12 +148,20 @@ function paintCurve() {
     for (let t = Math.ceil(t0 / 300) * 300; t <= t1; t += 300) {
         if (x(t) > left + 16 && x(t) < right - 16) ctx.fillText(clock(t), x(t), h - 10);
     }
+    ctx.fillStyle = color("--grid");
+    for (const gap of gaps) ctx.fillRect(x(gap.from_s), top, x(gap.to_s) - x(gap.from_s), bottom - top);
     // Team0's %, in the color of the team that is ahead: the same line drawn in each half.
     const line = new Path2D(), area = new Path2D();
     area.moveTo(x(t0), y(0.5));
     ticks.forEach((tick, i) => {
-        if (i) line.lineTo(x(tick.t_s), y(tick.p_team0));
-        else line.moveTo(x(tick.t_s), y(tick.p_team0));
+        const before = ticks[i - 1];
+        const cut = i > 0 && gaps.some((gap) => gap.from_s < tick.t_s && gap.to_s > before.t_s);
+        if (cut) {
+            area.lineTo(x(before.t_s), y(0.5));
+            area.moveTo(x(tick.t_s), y(0.5));
+        }
+        if (i === 0 || cut) line.moveTo(x(tick.t_s), y(tick.p_team0));
+        else line.lineTo(x(tick.t_s), y(tick.p_team0));
         area.lineTo(x(tick.t_s), y(tick.p_team0));
     });
     area.lineTo(x(t1), y(0.5));
@@ -218,9 +229,21 @@ function buffText(buff, now) {
     return "buff " + clock(buff.window_end_s - now) + " left, " + buff.revives_left + (buff.revives_left === 1 ? " revive left" : " revives left");
 }
 
+const MID_BOSS_FROM_S = 60, URN_FROM_S = 600;  // none can come before
+
+function noneSeen(what, yet, from_s) {
+    // One that came before the first second, or in a hole of the feed, was missed.
+    const since = gaps.length ? gaps[gaps.length - 1].to_s : ticks.length ? ticks[0].t_s : 0;
+    return since < from_s ? yet : "no " + what + " seen since " + clock(since);
+}
+
 function renderRejuv() {
+    if (!lastRejuv) {
+        document.getElementById("rejuv").textContent = noneSeen("Mid Boss", "no Mid Boss yet", MID_BOSS_FROM_S);
+        return;
+    }
     const last = ticks[ticks.length - 1];
-    if (!lastRejuv || !last) return;
+    if (!last) return;
     const lines = lastRejuv.buffs.flatMap((buff, team) => (buff ? [teamLine(team, ": " + buffText(buff, last.t_s))] : []));
     document.getElementById("rejuv").replaceChildren(...(lines.length ? lines : ["Mid Boss down, no Rejuvenator picked up yet"]));
 }
@@ -231,11 +254,25 @@ function teamLine(team, text) {
     return line;
 }
 
-function renderUrn(urn) {
+function urnText(urn) {
+    if (!urn) return noneSeen("urn", "no urn picked up yet", URN_FROM_S);
     const team = urn.team === null ? "unknown team" : names()[urn.team];
-    document.getElementById("urn").textContent = urn.returned_s === null
+    return urn.returned_s === null
         ? team + " carrying since " + clock(urn.t_s)
         : team + " returned it at " + clock(urn.returned_s) + ", +" + urn.souls + " souls";
+}
+
+function renderUrn() {
+    document.getElementById("urn").textContent = urnText(lastUrn);
+}
+
+function addGap(gap) {
+    if (gap.to_s <= gap.from_s) return;  // the feed came back in the same second, in a pause: nothing was missed
+    gaps.push(gap);
+    if (lastUrn && lastUrn.returned_s === null) lastUrn = null;  // it may have been returned in the hole
+    renderRejuv();
+    renderUrn();
+    drawCurve();
 }
 
 // Swings
@@ -261,6 +298,7 @@ function stateText(swing, card) {
         aired: "Aired at " + clock(card.game_s),
         "not shown": "Not shown: " + NOT_SHOWN[card.why],
         dropped: "Dropped",
+        "not sent": "Not sent: the game is over",
     }[card.state];
 }
 
@@ -478,15 +516,15 @@ document.getElementById("save-names").onclick = () =>
 let feedError = "";
 
 function clearGame() {
-    ticks = []; swings = []; events = []; cardStates = {}; lastRejuv = null;
+    ticks = []; swings = []; events = []; gaps = []; cardStates = {}; lastRejuv = lastUrn = null;
     for (const id of ["p0", "p1", "warnings", "sync-result", "note-saved"]) document.getElementById(id).replaceChildren();
     turn(live, 0.5, 0.5);
     live.querySelector("time").textContent = " ";
     renderFeed({state: "waiting"}, "");
     document.getElementById("feed-clock").textContent = clock(0);
     document.getElementById("pregame").textContent = "Night Shift odds off";
-    document.getElementById("rejuv").textContent = "no Mid Boss yet";
-    document.getElementById("urn").textContent = "no urn picked up yet";
+    renderRejuv();
+    renderUrn();
     renderSwings();
     renderTimeline();
     drawCurve();
@@ -507,12 +545,13 @@ function connect() {
         const message = JSON.parse(event.data);
         if (message.type === "settings") { settings = message; renderSettings(); }
         else if (message.type === "tick") {
-            ticks.push(message); renderProb(); renderRejuv(); drawCurve();
+            ticks.push(message); renderProb(); renderRejuv(); renderUrn(); drawCurve();
             document.getElementById("pregame").textContent = message.pregame ? "Night Shift odds on" : "Night Shift odds off";
             document.getElementById("feed-clock").textContent = clock(message.t_s);
         }
         else if (message.type === "status") {
             cardStates = message.cards;
+            document.getElementById("overlays").textContent = "The overlay is open in " + message.overlays + (message.overlays === 1 ? " place" : " places");
             swings.forEach(renderState);
             renderFeed(message.feed, feedError);
         }
@@ -522,7 +561,8 @@ function connect() {
         else if (message.type === "note") noteAnswered(message);
         else if (message.type === "warning") addWarning(message.text);
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
-        else if (message.type === "urn") renderUrn(message);
+        else if (message.type === "urn") { lastUrn = message; renderUrn(); }
+        else if (message.type === "gap") addGap(message);
         else if (message.type === "event") { events.push(message); renderTimeline(); }
         else if (message.type === "swing") { swings.push(message); swingsList.prepend(renderSwing(message)); drawCurve(); }
         else if (message.type === "end") { feedError = message.error || ""; renderFeed({state: "ended"}, feedError); }
