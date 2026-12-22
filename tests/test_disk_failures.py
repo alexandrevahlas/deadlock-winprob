@@ -249,7 +249,7 @@ def test_watch_plays_the_match_when_nothing_can_be_written(tmp_path, monkeypatch
     ratings = Ratings()
     ratings.players = {str(i): [1.0, 0] for i in range(12)}
     monkeypatch.setattr(watch_module, "serve_match", serve_match)
-    monkeypatch.setattr(watch_module, "live_events", lambda url: iter(EVENTS))
+    monkeypatch.setattr(watch_module, "live_events", lambda url, *more: iter(EVENTS))
     monkeypatch.setattr(watch_module, "ensure_container", lambda: None)
     monkeypatch.setattr(watch_module, "live_night_shift_ratings", lambda *args: (ratings, ""))
     monkeypatch.setattr(watch_module, "spectate", lambda match_id: "https://broadcast")
