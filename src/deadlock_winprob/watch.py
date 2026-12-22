@@ -5,8 +5,11 @@ the panel's notes next to it in recordings/<match>.notes.jsonl.
 """
 
 import asyncio
+import errno
 import gzip
 import json
+import os
+import socket
 import subprocess
 import threading
 import time
@@ -18,13 +21,13 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import BinaryIO
 
-from deadlock_winprob.delivery import load_stream_settings
+from deadlock_winprob.delivery import StreamSettings, load_stream_settings
 from deadlock_winprob.live_events import DEFAULT_SERVER, RawEvent, broadcast_events_url, live_events, recording_line, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, Ratings, aired_ratings_file, live_night_shift_ratings, save_ratings
 from deadlock_winprob.stream_server import WARNING, append_line, reason, serve_match
-from deadlock_winprob.swings import load_config
+from deadlock_winprob.swings import SwingConfig, load_config
 
 CONTAINER = "live-events-patched"
 IMAGE = "live-events-patched:local"
@@ -86,7 +89,13 @@ def spectates_left(now: float, log: Path = SPECTATE_LOG) -> int:
     return max(0, SPECTATES_PER_HOUR - len(spectates_last_hour(now, log)))
 
 
-def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url: Callable[[int], str] = spectate) -> str:
+def spectate_logged(
+    match_id: int,
+    now: float,
+    log: Path = SPECTATE_LOG,
+    get_url: Callable[[int], str] = spectate,
+    warn: Callable[[str], None] = lambda text: None,
+) -> str:
     """Spectate a match, logging it, with clear errors for the limit, a match that is over, and a
     private match."""
     try:
@@ -103,16 +112,19 @@ def spectate_logged(match_id: int, now: float, log: Path = SPECTATE_LOG, get_url
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
         log_spectate(match_id, now, log)  # the request got through, so it may have counted
         raise WatchError(f"no usable answer from the deadlock-api spectate endpoint: {error!r}") from error
-    log_spectate(match_id, now, log)
+    log_spectate(match_id, now, log, warn)
     return url
 
 
-def log_spectate(match_id: int, now: float, log: Path) -> None:
-    """Count a spectate. It is already used, so a log that cannot be written must not stop the match."""
+def log_spectate(match_id: int, now: float, log: Path, warn: Callable[[str], None] = lambda text: None) -> None:
+    """Count a spectate. It is already used, so a log that cannot be written must not stop the match:
+    the terminal says it, and so does warn, for a page."""
     try:
         append_line(log, json.dumps({"match_id": match_id, "time": now}))
     except OSError as error:
-        print(f"warning: this match is not counted among the {SPECTATES_PER_HOUR} of the hour, {log} cannot be written: {reason(error)}.")
+        problem = f"This match is not counted among the {SPECTATES_PER_HOUR} of the hour: {reason(error)}."
+        print(f"warning: {problem} File: {log}")
+        warn(problem)
 
 
 class Recording:
@@ -163,10 +175,13 @@ class Recording:
 
 def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
     """Pass events on while recording them. Ends at the feed's end or at the first event after stop is
-    set, and always closes the file. A recording that fails gives one warning event, and the match goes on."""
+    set, which is not written: the match may be open again by then, with the same file. Always closes
+    the file. A recording that fails gives one warning event, and the match goes on."""
     recording, warned = Recording(path), False
     try:
         for event in events:
+            if stop.is_set():
+                return
             recording.write(event)
             if recording.problem and not warned:
                 warned = True
@@ -180,15 +195,50 @@ def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, clos
             closed.set()
 
 
-def keep_ratings(ratings: Ratings, recording: Path) -> None:
-    """Save the ratings a match is shown with, for the session report and replays."""
+def keep_ratings(ratings: Ratings, recording: Path, warn: Callable[[str], None] = lambda text: None) -> None:
+    """Save the ratings a match is shown with, for the session report and replays. A failure is told to
+    the terminal and to warn, for a page."""
     path = aired_ratings_file(recording)
     try:
         save_ratings(ratings, path)
     except OSError as error:
-        print(f"warning: the player ratings of this match are not saved: {reason(error)}. File: {path}")
+        problem = f"The player ratings of this match are not saved: {reason(error)}."
+        print(f"warning: {problem} File: {path}")
+        warn(problem)
         with suppress(OSError):
             path.unlink(missing_ok=True)  # half a file would stop the session report
+
+
+def port_problem(port: int, option: str, error: Exception) -> str:
+    if isinstance(error, OSError) and error.errno == errno.EADDRINUSE:
+        return f"port {port} is used by another program: close it, or choose another port with {option}."
+    return f"port {port} cannot be used ({reason(error)}): choose another port with {option}."
+
+
+def check_port(port: int) -> None:
+    """Fail before a spectate is taken, not after."""
+    try:
+        addresses = socket.getaddrinfo("localhost", port, type=socket.SOCK_STREAM)
+    except (OSError, OverflowError) as error:  # not a port number
+        raise WatchError(port_problem(port, "--port", error)) from error
+    for family, kind, _, _, address in addresses:
+        with socket.socket(family, kind) as s:
+            if os.name == "posix":
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the server does
+            try:
+                s.bind(address)
+            except OSError as error:
+                if error.errno == errno.EADDRNOTAVAIL:
+                    continue  # this computer has no such address (no IPv6), and the server skips it too
+                raise WatchError(port_problem(port, "--port", error)) from error
+
+
+def read_configs() -> tuple[SwingConfig, StreamSettings]:
+    """The two config files. A mistake in them must show before a spectate is taken."""
+    try:
+        return load_config(), load_stream_settings()
+    except (OSError, ValueError, TypeError) as error:
+        raise WatchError(f"a file in config/ has a mistake: {error}") from error
 
 
 def watch(
@@ -200,6 +250,8 @@ def watch(
     pregame: bool = False,
 ) -> Path:
     """Watch a match. pregame adds the player ratings and the Night Shift correction, to Night Shift games only."""
+    check_port(port)
+    config, settings = read_configs()
     ensure_container()
     if not model_path.exists():
         raise WatchError(f"no model at {model_path}: run `uv run python -m deadlock_winprob.train_model` first.")
@@ -220,7 +272,7 @@ def watch(
     if open_pages:
         threading.Timer(1.0, lambda: [webbrowser.open(f"http://localhost:{port}/{page}.html") for page in ("panel", "overlay")]).start()
     try:
-        asyncio.run(serve_match(events, model, load_config(), load_stream_settings(), port, notes, ratings))
+        asyncio.run(serve_match(events, model, config, settings, port, notes, ratings))
     except KeyboardInterrupt:
         pass
     finally:

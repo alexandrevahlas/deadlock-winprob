@@ -23,14 +23,24 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 from deadlock_winprob.card_log import CardLog
-from deadlock_winprob.delivery import DISPLAYS, DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
+from deadlock_winprob.delivery import (
+    DISPLAYS,
+    MAX_DELAY_S,
+    DelayBuffer,
+    Gate,
+    StreamSettings,
+    encode,
+    load_stream_settings,
+    pipeline,
+    save_settings,
+)
 from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, noted
 from deadlock_winprob.live_events import DEFAULT_SERVER, GaveUp, RawEvent, broadcast_events_url, live_events, read_recording, spectate
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
@@ -48,7 +58,6 @@ FONT_TYPES = {".ttf": "font/ttf"}
 # A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
 ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
 RELEASE_EVERY_S = 0.1
-MAX_DELAY_S = 600
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
@@ -101,8 +110,13 @@ class StreamServer:
         teams_file: Path | None = None,
         starting_teams: Path | None = None,
         assets: Path = ASSETS,
+        settings_file: Path | None = None,
+        warning: str = "",
     ) -> None:
         self.settings = settings
+        self.warning = warning  # about the settings it starts with, until the delay is set
+        self.unsaved = ""  # why the last change was not saved
+        self.settings_file = settings_file  # None: settings last only as long as the server
         self.notes = notes
         self.teams_file = teams_file  # None: teams last only as long as the server
         self.teams = load_teams(teams_file, starting_teams) if teams_file else {}  # name -> logo file, "" without one
@@ -123,6 +137,27 @@ class StreamServer:
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
         self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
+        self.starts: set[ServerConnection] = set()  # start pages, which show the settings too
+
+    def reset(self, notes: Path | None) -> None:
+        """Forget the match shown so far, before another one: its cards, what waits, and its notes file."""
+        shown = bool(self.history)
+        self.notes = notes
+        self.last_tick = self.last_card = None
+        self.gate = Gate(self.settings.mode)
+        self.delay = DelayBuffer(self.settings.delay_s)
+        self.card_log = CardLog(self.settings.card_s)
+        self.clock = FeedClock()
+        self.on_panels, self.on_overlays = Shown(self.clock), Shown(self.clock)
+        self.told_late = False
+        self.swung_at, self.history, self.on_stream = {}, [], {}
+        if shown:
+            broadcast(self.panels | self.overlays, encode({"type": "reset"}))
+        self.send_status()
+
+    def behind_s(self, now: float) -> float:
+        """How long until everything on its way to the overlay is out."""
+        return self.delay.waiting[-1][0] + self.delay.delay_s - now if self.delay.waiting else 0.0
 
     def names(self) -> tuple[str, str]:
         return (self.settings.team_names[0], self.settings.team_names[1])
@@ -180,7 +215,20 @@ class StreamServer:
             broadcast(self.panels, encode({"type": "status", **status}))
 
     def send_settings(self) -> None:
-        broadcast(self.panels | self.overlays, encode(self.settings.public()))
+        if self.settings_file:
+            try:
+                save_settings(self.settings, self.settings_file, delay_known=not self.warning)
+                self.unsaved = ""
+            except (OSError, UnicodeEncodeError) as error:  # a full disk must not cost the choice, or the match
+                self.unsaved = f"The settings are not saved, so a restart would lose them: {reason(error)}."
+                print(f"warning: {self.unsaved} File: {self.settings_file}")
+        broadcast(self.panels | self.starts, encode(self.settings_message()))
+        broadcast(self.overlays, encode(self.settings.public()))
+
+    def settings_message(self) -> dict[str, Any]:
+        """The settings for the caster's pages, with what is wrong with the saved ones."""
+        warning = " ".join(text for text in (self.warning, self.unsaved) if text)
+        return {**self.settings.public(), "warning": warning} if warning else self.settings.public()
 
     def teams_message(self, error: str = "") -> dict[str, Any]:
         return {"type": "teams", "teams": self.teams, "error": error}
@@ -239,6 +287,7 @@ class StreamServer:
             if not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S:
                 return
             self.settings.delay_s = delay
+            self.warning = ""
             self.delay.set_delay(self.settings.delay_s)
             self.send_settings()
         elif cmd == "display" and value in DISPLAYS:
@@ -279,6 +328,7 @@ class StreamServer:
         """Append a note with game time, wall time, the current % and the last card; written at once. The
         panels hear that it is saved, or why it is not."""
         if self.notes is None:
+            broadcast(self.panels, encode({"type": "note", "kind": kind, "error": "no live match is open"}))
             return
         tick, card = self.last_tick or {}, self.last_card or {}
         note = {
@@ -331,9 +381,12 @@ class StreamServer:
         path = connection.request.path if connection.request else ""
         if path == "/panel":
             self.panels.add(connection)
-            await connection.send(encode(self.settings.public()))
+            await connection.send(encode(self.settings_message()))
             await connection.send(encode(self.teams_message()))
-            for message in self.history:
+            history = self.history
+            for message in history:
+                if self.history is not history:
+                    break  # another match began while this one was being sent
                 await connection.send(encode(message))
             await connection.send(encode({"type": "status", **self.status()}))
             try:
@@ -408,8 +461,16 @@ def without_warnings(events: Iterable[RawEvent], publish: Callable[[dict[str, An
             yield event
 
 
+class Screen(Protocol):
+    """Where feed() sends a match: the server itself, or one match's way to it."""
+
+    def names(self) -> tuple[str, str]: ...
+    def heard(self, paused: bool | None = None, tick: int | None = None) -> None: ...
+    def publish(self, message: dict[str, Any]) -> None: ...
+
+
 def feed(
-    server: StreamServer,
+    server: Screen,
     loop: asyncio.AbstractEventLoop,
     events: Iterable[RawEvent],
     model: Model,

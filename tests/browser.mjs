@@ -2,7 +2,7 @@
 // node browser.mjs <chrome> <frontend dir>, with [{settings, messages, at: [seconds], missing: [file], files: {name: svg}, blank, undecoded, undecodable, shot}, ...] on stdin.
 // For the panel and the viewer a scene also has: page, folder (looked in first for the page's files), size,
 // look (JavaScript that says what is on screen) and steps, in place of at: [{at, messages, run}, ...], run
-// being JavaScript for the page, such as a click. Each view then has sent, the commands sent so far.
+// being JavaScript for the page, such as a click. enter: the id of an element that gets the Enter key. Each view then has sent, the commands sent so far.
 // The page's clock is ours: it moves in 60 fps steps, so a card is measured at an exact second.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -143,6 +143,10 @@ for (const scene of scenes) {
   for (const step of scene.steps ?? scene.at.map((at) => ({ at }))) {
     await play(step.messages ?? []);
     if (step.run) await run(`{ ${step.run} }`);
+    if (step.enter) {
+      await run(`document.getElementById("${step.enter}").focus()`);
+      for (const type of ["keyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+    }
     await pictures();
     await run(`advance(${step.at})`);
     if (scene.look) await pictures(); // the viewer draws on the next frame
