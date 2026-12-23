@@ -103,6 +103,7 @@ SCENES = {
     "counting to amber": scene(message(0.055, 0.995, WALKER), at=COUNTING),
     "slow computer": scene(message(0.787, 0.378, lead=True), at=[*COUNTING, 3.2], frame_ms=350),
     "frozen computer": scene(message(0.787, 0.378, lead=True), at=[1.6, 5.0], frame_ms=3000),
+    "not drawn at first": scene(message(0.787, 0.378, lead=True), at=[7.0, 7.9], frame_ms=7000),
     "gliding": scene(message(0.322, 0.562, WALKER), at=GLIDING),
     "gliding on the left": scene(message(0.322, 0.562, WALKER), at=GLIDING, card_side="left", card_edge_px=40),
     "two at once": scene(message(0.322, 0.562, WALKER), {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"}, at=[3, 7.9, 8.2, 11.5, 17.5]),
@@ -127,7 +128,7 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "gliding", "gliding on the left")]
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left")]
 
 
 def hue(color) -> str:
@@ -259,6 +260,10 @@ def test_the_larger_percent_changes_sides_while_it_counts():
 def test_a_computer_that_draws_a_frame_every_3_seconds_still_ends_on_the_new_percent():
     assert [p["text"] for p in played()["frozen computer"][-1]["pct"]] == ["38%", "62%"]
     assert shares("frozen computer")[-1] == pytest.approx(0.378)
+
+
+def test_a_card_that_came_while_obs_did_not_draw_the_page_shows_the_new_percent_at_once():
+    assert [[p["text"] for p in seen["pct"]] for seen in played()["not drawn at first"]] == [["38%", "62%"]] * 2
 
 
 @pytest.mark.parametrize("name", CARDS)

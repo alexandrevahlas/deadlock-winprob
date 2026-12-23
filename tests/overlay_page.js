@@ -42,6 +42,7 @@ const context = vm.createContext({
     WebSocket: class { constructor() { socket = this; } },
     setTimeout: () => 1,
     clearTimeout: () => {},
+    performance: { now: () => now },
     requestAnimationFrame: (run) => run((now += 1000)),  // a second a frame: every movement is over at once
 });
 vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);

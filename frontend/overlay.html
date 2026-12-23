@@ -131,7 +131,8 @@ function buildCard(message) {
 
 function count(before, after, middle, figures) {
     // The dial and both % go from the old odds to the new ones as one movement. Every frame is worked out
-    // from the time and not from the frame before, so a busy computer skips some and still ends on time.
+    // from the time since the card came and not from the frame before, so a busy computer skips some and still
+    // ends on time, and so does OBS when it goes back to the scene of this page while the card is on.
     const numbers = figures.querySelectorAll(".number");
     const show = (share) => {
         const p = before * (1 - share) + after * share;
@@ -139,9 +140,8 @@ function count(before, after, middle, figures) {
         percents(p).forEach((percent, team) => { numbers[team].textContent = percent; });
         figures.style.setProperty("--moved-share", share);
     };
-    let start = null;
+    const start = performance.now() + COUNT_AFTER_MS;
     const frame = (now) => {
-        start ??= now + COUNT_AFTER_MS;
         const time = Math.min(1, Math.max(0, (now - start) / COUNT_MS));
         show(time < 0.5 ? 4 * time ** 3 : 1 - 4 * (1 - time) ** 3);  // slow, fast, slow
         if (time < 1) requestAnimationFrame(frame);
