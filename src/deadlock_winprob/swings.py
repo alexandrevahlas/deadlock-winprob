@@ -105,13 +105,13 @@ def percent(p: float) -> int:
 
 
 def takes_lead(before: dict[str, Any], after: dict[str, Any], lead_pts: float) -> bool:
-    """Whether the game moved by lead_pts or more and changed the favourite, also in the printed %:
+    """Whether the game moved by lead_pts or more and changed the favourite, and the printed % too:
     the team that gained is under 50% before and over 50% after."""
     team = 0 if after["p_team0"] >= before["p_team0"] else 1
-    if gained(team, before["p_team0"], after["p_team0"]) < lead_pts:
-        return False
     for name in ("p_team0", "p_shown"):
         was, now = before.get(name, before["p_team0"]), after.get(name, after["p_team0"])
+        if gained(team, was, now) < lead_pts:
+            return False
         if team == 1:
             was, now = 1 - was, 1 - now
         if not percent(was) < 50 < percent(now):
