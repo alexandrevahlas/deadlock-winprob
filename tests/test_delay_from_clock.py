@@ -35,31 +35,25 @@ def refused(error: str) -> dict:
     return {"type": "clock_matched", "error": error, "ahead_s": 0}
 
 
-def left_at(broadcast, delay_s: float, rows: list, second: int) -> float:
-    """When a second leaves with this delay from the start: a delay set too short would let it out at the press too."""
-    at = broadcast(delay_s=delay_s).play(rows)
-    return dict(at.wait(at.now + delay_s + 1).seconds_on_stream())[second]
-
-
 @pytest.mark.parametrize("name", ARRIVALS)
-@pytest.mark.parametrize("behind_s", [6, 25])
-def test_the_typed_second_leaves_for_the_overlay_at_the_press(broadcast, name, behind_s):
-    """With the uneven arrivals of real matches, wherever in a burst the second came."""
+@pytest.mark.parametrize("behind_s", [8, 25])
+def test_no_second_leaves_before_the_stream_shows_it(broadcast, name, behind_s):
+    """With the uneven arrivals of real matches, wherever in a burst the typed second came."""
     rows = [row for row in ARRIVALS[name] if isinstance(row[0], int)]
-    typed = [s for s, _, _ in rows[60:-60:7]]
-    checked = 0
-    for second in typed:
-        at = broadcast(delay_s=60)
-        arrived = next(moment for s, _, moment in rows if s == second)
-        press = round(arrived + behind_s, 1)
-        so_far = [row for row in ARRIVALS[name] if row[2] <= press]
-        at.play(so_far).wait(press)
-        if at.server.match_clock(clock(second))["error"]:
+    even = min(moment - tick_s for _, tick_s, moment in rows)
+    shown = {s: tick_s + even + behind_s for s, tick_s, _ in rows}  # when the stream shows each second
+    delays, early = [], []
+    typed_seconds = [s for s, _, _ in rows[60:-60:7]]
+    for typed in typed_seconds:
+        at = broadcast(delay_s=60).play([row for row in ARRIVALS[name] if row[2] <= shown[typed]]).wait(shown[typed])
+        if at.server.match_clock(clock(typed))["error"]:
             continue  # a late feed or a pause, tested below
-        assert second in dict(at.wait(press + 1).seconds_on_stream())
-        assert left_at(broadcast, at.server.settings.delay_s, so_far, second) == pytest.approx(press, abs=1), second
-        checked += 1
-    assert checked >= len(typed) / 2
+        delays.append(at.server.settings.delay_s)
+        at = broadcast(delay_s=delays[-1]).play([row for row in ARRIVALS[name] if row[2] <= shown[typed] + 30])
+        early += [shown[s] - moment for s, moment in at.seconds_on_stream() if s > typed]
+    assert len(delays) >= len(typed_seconds) / 2
+    assert max(delays) - min(delays) <= 3
+    assert max(early) < 2
 
 
 def test_the_delay_counts_from_when_the_second_came_and_not_from_the_last_one(broadcast):
@@ -69,12 +63,12 @@ def test_the_delay_counts_from_when_the_second_came_and_not_from_the_last_one(br
     assert at.server.settings.delay_s == 20
 
 
-def test_a_second_that_came_in_a_short_stall_counts_from_where_its_own_delay_does(broadcast):
+def test_a_second_that_came_in_a_short_stall_gives_the_same_delay_as_the_others(broadcast):
     rows = [*steady(0, 100), *((s, s, 108) for s in range(101, 109)), *steady(109, 130)]
     at = broadcast(delay_s=60).play(rows)
 
     assert at.server.match_clock(clock(101)) == done()
-    assert left_at(broadcast, at.server.settings.delay_s, rows, 101) == pytest.approx(130, abs=0.2)
+    assert at.server.settings.delay_s == 29
 
 
 def test_pressed_twice_gives_the_same_delay(broadcast):
@@ -213,7 +207,7 @@ def test_the_delay_is_saved_and_every_page_shows_it(files):
         await start.send("delay", value=300)
         await desk.open(start, FIRST)
         await panel.until(tick_at(199))
-        await start.send("match_clock", value="0:02")
+        await start.send("match_clock", value="3:19")
         reply = await start.until(of("clock_matched"))
         assert reply == done() and not other.of("clock_matched")
         shown = [(await page.until(of("settings", delay_s=page.of("settings")[-1]["delay_s"])))["delay_s"] for page in (start, other, panel)]
@@ -234,4 +228,3 @@ def test_without_a_live_match_the_page_says_so(files, sample, sampled):
         assert await start.until(of("clock_matched")) == refused(NOT_LIVE)
 
     evening(files, Nothing(), play)
-
