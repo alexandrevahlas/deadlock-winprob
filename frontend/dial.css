@@ -42,9 +42,7 @@
 /* The dial, 240px wide; zoom makes it smaller or larger. Angles run from 0deg (left, 0% for Team0) to
    180deg (right, 100%). The part between --before and --after is in a lighter tone. */
 
-@property --at { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
-
-.dial { --at: var(--after); position: relative; flex: none; width: 240px; height: 123px; overflow: hidden; }
+.dial { position: relative; flex: none; width: 240px; height: 123px; overflow: hidden; }
 .dial *, .dial *::after { box-sizing: border-box; }
 .dial .rim { position: absolute; inset: 0 0 auto; height: 240px; border: 2.4px solid var(--gold); border-radius: 50%; }
 .dial .band {
@@ -54,8 +52,8 @@
     width: 226.4px;
     height: 113.2px;
     background:
-        conic-gradient(from 270deg at 50% 100%, transparent min(var(--before), var(--at)), var(--moved) 0 max(var(--before), var(--at)), transparent 0),
-        conic-gradient(from 270deg at 50% 100%, #d08f1c, #e0a02c var(--at), #5f95ee 0, #3b6fd6 180deg, transparent 0);
+        conic-gradient(from 270deg at 50% 100%, transparent min(var(--before), var(--after)), var(--moved) 0 max(var(--before), var(--after)), transparent 0),
+        conic-gradient(from 270deg at 50% 100%, #d08f1c, #e0a02c var(--after), #5f95ee 0, #3b6fd6 180deg, transparent 0);
     -webkit-mask: var(--ring);
     mask: var(--ring);
     --ring: radial-gradient(circle at 50% 100%, transparent 74.6px, #000 75.4px 112.4px, transparent 113.2px);
@@ -68,7 +66,7 @@
     height: 113.2px;
     margin-left: -2.9px;
     background: linear-gradient(var(--white) 38.6px, transparent 0);
-    transform: rotate(calc(var(--at) - 90deg));
+    transform: rotate(calc(var(--after) - 90deg));
     transform-origin: 50% 100%;
 }
 .dial .centre {

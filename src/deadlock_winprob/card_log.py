@@ -5,7 +5,7 @@ from collections.abc import Set
 from typing import Any
 
 FRESH_S = 60  # a waiting card is offered as new for this long, or until the stream delay runs out
-FADE_S = 0.4  # between two cards on the overlay page
+FADE_S = 0.5  # between two cards on the overlay page, while the first one leaves
 
 
 def whole_s(seconds: float) -> int:

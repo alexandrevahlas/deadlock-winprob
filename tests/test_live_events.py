@@ -106,9 +106,10 @@ def test_the_client_reconnects_after_a_drop_once_the_match_streams(monkeypatch: 
 
 @pytest.mark.parametrize(("answer", "says_no"), [
     (nullcontext(), False), (urllib.error.HTTPError("", 404, "Broadcast has not started yet", {}, None), True),
+    (urllib.error.HTTPError("", 405, "Method Not Allowed", {}, None), True),
     (urllib.error.HTTPError("", 503, "", {}, None), False), (TimeoutError(), False), (urllib.error.URLError("no network"), False),
-], ids=["there", "404", "503", "too long", "no network"])  # fmt: skip
-def test_only_a_404_of_valve_says_that_the_match_is_not_sent(monkeypatch: pytest.MonkeyPatch, answer, says_no):
+], ids=["there", "404", "405", "503", "too long", "no network"])  # fmt: skip
+def test_only_a_404_or_a_405_of_valve_says_that_the_match_is_not_sent(monkeypatch: pytest.MonkeyPatch, answer, says_no):
     asked = []
 
     def urlopen(request, timeout):

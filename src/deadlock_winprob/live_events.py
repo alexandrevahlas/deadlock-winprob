@@ -14,9 +14,10 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
+from typing import Any
 
 DEFAULT_SERVER = "http://localhost:3000"
-TICKS_PER_S = 64
+TICKS_PER_S = 64  # of nearly every match: see TickRate
 # Spectating is limited to 6 matches an hour per IP, so the client spectates once and connects
 # through the broadcast URL it gets.
 SPECTATE_URL = "https://api.deadlock-api.com/v1/matches/{match_id}/live/url"
@@ -121,30 +122,56 @@ def not_sent(url: str) -> bool:
         with urllib.request.urlopen(urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S):
             return False
     except urllib.error.HTTPError as error:
-        return error.code == 404
+        return error.code in (404, 405)  # 405: seen for 40 seconds just before a match came
     except (OSError, HTTPException, ValueError):
         return False
 
 
-def tick_of(event: RawEvent) -> int:
-    """The server's tick count at a tick_end, else 0."""
+class TickRate:
+    """How many times a second the server of a match ticks: 64, but 32 in a few matches. The game time of a tick
+    comes with it, so the first two ticks that follow each other say it."""
+
+    def __init__(self) -> None:
+        self.per_s, self.known = TICKS_PER_S, False
+        self.tick, self.game_time = 0, 0.0
+
+    def see(self, tick: int, game_time: Any) -> None:
+        if self.known or not isinstance(game_time, (int, float)):
+            return
+        if self.tick and tick - self.tick <= 4 * TICKS_PER_S:  # else seconds were missed
+            self.measure(tick - self.tick, game_time - self.game_time)
+        self.tick, self.game_time = tick, game_time
+
+    def measure(self, ticks: int, seconds: float) -> None:
+        """Unless it is known. It goes wrong where the clock was set or a pause ended: that is not a rate."""
+        per_s = round(ticks / seconds) if seconds > 0 else 0
+        if not self.known and 16 <= per_s <= 256:
+            self.per_s, self.known = per_s, True
+
+
+def tick_and_time(event: RawEvent) -> tuple[int, Any]:
+    """The server's tick count and the game time at a tick_end, else 0 and None."""
     if event.name != "tick_end":
-        return 0
+        return 0, None
     try:
-        tick = json.loads(event.data)["tick"]
+        data = json.loads(event.data)
+        tick = data["tick"]
     except (ValueError, KeyError, TypeError):
-        return 0
-    return tick if isinstance(tick, int) else 0
+        return 0, None
+    return (tick, data.get("game_time")) if isinstance(tick, int) else (0, None)
 
 
-def without_strays(events: Iterable[RawEvent]) -> Iterator[RawEvent]:
+def without_strays(events: Iterable[RawEvent], rate: TickRate) -> Iterator[RawEvent]:
     """The same events, without the tick_end that comes 3 seconds early: every 7 minutes, and sometimes at joining,
     the feed repeats the whole state of the game under the first tick of the next piece, then goes on where it was.
-    Read as it comes, it would pass for 3 missing seconds. When they are really missing, the next tick says so."""
+    Read as it comes, it would pass for 3 missing seconds. When they are really missing, the next tick says so.
+    It keeps rate up to date."""
     last, skipped = 0, False
     for event in events:
-        tick = tick_of(event)
-        if tick and last and tick - last > 2 * TICKS_PER_S and not skipped:
+        tick, game_time = tick_and_time(event)
+        if tick:
+            rate.see(tick, game_time)
+        if tick and last and tick - last > 2 * rate.per_s and not skipped:
             skipped = True
             continue
         yield event
@@ -221,8 +248,8 @@ def live_events(
             if not newest and not_sent(url):
                 raise Lost(NO_MATCH, "not sent")
             for event in one_connection(url, still_open):
-                if tick_of(event) > newest:
-                    newest, new_at = tick_of(event), time.monotonic()
+                if (tick := tick_and_time(event)[0]) > newest:
+                    newest, new_at = tick, time.monotonic()
                     if told:
                         told = ""
                         yield RawEvent(TROUBLE, "", time.time())

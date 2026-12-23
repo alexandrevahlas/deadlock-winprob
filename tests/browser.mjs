@@ -3,7 +3,8 @@
 // For the panel and the viewer a scene also has: page, folder (looked in first for the page's files), size,
 // look (JavaScript that says what is on screen) and steps, in place of at: [{at, messages, run}, ...], run
 // being JavaScript for the page, such as a click. enter: the id of an element that gets the Enter key. Each view then has sent, the commands sent so far.
-// The page's clock is ours: it moves in 60 fps steps, so a card is measured at an exact second.
+// The page's clock is ours: it moves in 60 fps steps, so a card is measured at an exact second. frame_ms, in a scene or
+// a step: how long each frame takes instead, as on a busy computer.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -37,9 +38,9 @@ function beforeThePage() {
       if (at >= animation.effect.getComputedTiming().endTime) animation.finish(); else animation.currentTime = at;
     }
   };
-  window.advance = (seconds) => {
+  window.advance = (seconds, frame_ms = 1000 / 60) => {
     while (now < seconds * 1000 - 0.01) {
-      now = Math.min(now + 1000 / 60, seconds * 1000);
+      now = Math.min(now + frame_ms, seconds * 1000);
       for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
       move();
     }
@@ -80,15 +81,15 @@ function measure() {
     drawing = { file: picture.src.split("/").pop(), left: left + k * x0, top: top + k * y0, right: left + k * x1, bottom: top + k * y1 };
   }
   const shown = card.classList.contains("shown");
-  if (!shown) return { shown };
+  if (!shown) return { shown, card: box(card) };
   return {
     shown,
     card: box(card),
     title: one(".title"), event: one(".event"), what: one(".what"), time: one(".event time"), lead: one(".event .team"),
     credit: one(".credit"), credit_parts: all(".credit span").map(about),
     pct: [one(".t0 .pct"), one(".t1 .pct")], names: [one(".t0 .name"), one(".t1 .name")], logos: [one(".t0 .logo"), one(".t1 .logo")], logo_images: all(".logo img").map(box), logo_overflow: all(".logo").map((e) => getComputedStyle(e).overflow),
-    digits: all(".roll").map((r) => about(r.querySelector("span"))), digit_boxes: all(".roll").map(box),
-    from: [one(".t0 .from"), one(".t1 .from")],
+    digits: all(".number").map(about), signs: all(".sign").map(about),
+    share: parseFloat(getComputedStyle(card.querySelector(".dial")).getPropertyValue("--after")) / 180,
     rows: all(".rows .row").map((r) => [...r.children].map(about)),
     band: box(card.querySelector(".band")), centre: box(card.querySelector(".centre")), centre_time: one(".centre time"), picture: drawing,
     texts: [card, ...card.querySelectorAll("*")].filter((e) => writes(e) && visible(e)).map(about),
@@ -171,7 +172,7 @@ for (const scene of scenes) {
       for (const type of ["keyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
     }
     await pictures();
-    await run(`advance(${step.at})`);
+    await run(`advance(${[step.at, step.frame_ms ?? scene.frame_ms].filter(Boolean)})`);
     if (scene.look) await pictures(); // the viewer draws on the next frame
     const view = scene.look ? { ...(await run(scene.look)), sent: await run("window.sent") } : await run(`(${measure})()`);
     if (scene.shot) view.png = (await call("Page.captureScreenshot")).result.data;

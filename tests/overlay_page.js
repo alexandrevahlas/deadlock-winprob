@@ -29,6 +29,7 @@ class Element {
 
 const [page, messages] = [fs.readFileSync(process.argv[2], "utf8"), JSON.parse(fs.readFileSync(0, "utf8"))];
 const byId = {};
+let now = 0;
 let socket = null;
 const context = vm.createContext({
     document: {
@@ -41,6 +42,8 @@ const context = vm.createContext({
     WebSocket: class { constructor() { socket = this; } },
     setTimeout: () => 1,
     clearTimeout: () => {},
+    performance: { now: () => now },
+    requestAnimationFrame: (run) => run((now += 1000)),  // a second a frame: every movement is over at once
 });
 vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
 vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);

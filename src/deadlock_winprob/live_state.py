@@ -35,7 +35,7 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   as a gap. The timeline ends when a Core (boss_tier3 at health 0) falls. The Core stands at full
   health 13.5 s after its Patron's boss_killed (10 of 10 recorded matches), so a 0 before its health
   has risen again is still the first phase.
-- More than 64 missing ticks between two tick_end events is a gap: the seconds in it are not
+- More than a second of missing ticks between two tick_end events is a gap: the seconds in it are not
   written, and a Gap is reported instead.
 """
 
@@ -47,11 +47,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from deadlock_winprob.features import NO_HERO, GameState, PlayerState, TeamState
-from deadlock_winprob.live_events import TICKS_PER_S, RawEvent, without_strays
+from deadlock_winprob.live_events import RawEvent, TickRate, without_strays
 
 TEAM0, TEAM1 = 2, 3
 MID_BOSS_TEAM = 4
-MAX_TICK_STEP = TICKS_PER_S
 # Building entity type -> (TeamState field, buildings each team starts with, health that ends it).
 BUILDINGS = {
     "trooper_boss": ("guardians", 3, 0),
@@ -291,15 +290,16 @@ class Tracker:
     def paused(self) -> bool:
         return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
 
-    def pause_began(self) -> int | None:
-        """The second the current pause began, None if the rules do not say. The ticks of earlier
-        pauses are not game time; those of the current one are added to the total when it ends."""
+    def pause_began(self, tick: int, game_time: float, rate: TickRate) -> int | None:
+        """The second the current pause began, seen at this tick, None if the rules do not say. The ticks of
+        earlier pauses are not game time; those of the current one are added to the total when it ends."""
         for i, rules in self.entities.items():
             if self.entity_types[i] == "game_rules_proxy" and rules.get("game_paused"):
                 fields = [rules.get(name) for name in ("pause_start_tick", "total_paused_ticks", "game_start_time")]
                 if all(isinstance(value, (int, float)) for value in fields) and fields[0]:  # tick 0: not set
                     pause_start, earlier_pauses, game_start_s = fields
-                    return int(((pause_start - earlier_pauses) / TICKS_PER_S - game_start_s) // 1)
+                    rate.measure(tick - earlier_pauses, game_time + game_start_s)
+                    return int(((pause_start - earlier_pauses) / rate.per_s - game_start_s) // 1)
         return None
 
     def team_of(self, index: int | None) -> int | None:
@@ -483,8 +483,9 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
     written: int | None = None  # the last second yielded
     last_tick: int | None = None
     rejoined = False
+    rate = TickRate()
     error = "the stream stopped before end"
-    for event in without_strays(events):
+    for event in without_strays(events, rate):
         if event.name == "end":
             if current is not None and (written is None or current > written):
                 yield tracker.state(current)
@@ -518,7 +519,7 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             if second > current and (written is None or current > written):
                 yield tracker.state(current)
                 written = current
-            if tick - last_tick > MAX_TICK_STEP:
+            if tick - last_tick > rate.per_s:
                 yield Gap(from_s=current, to_s=second)
                 if second > current + 1:
                     tracker.forget_buffs()
@@ -535,7 +536,7 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             return
         if not tracker.clock_started:
             continue
-        if not clock_was_running and tracker.paused() and (began := tracker.pause_began()) is not None:
+        if not clock_was_running and tracker.paused() and (began := tracker.pause_began(tick, game_time, rate)) is not None:
             second = began  # joined during a pause: game_time is already past it, and will jump back
         came_back = not clock_was_running and rejoined and current is not None
         if came_back:

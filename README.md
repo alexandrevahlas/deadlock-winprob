@@ -4,7 +4,7 @@ Live win probability for Deadlock esports broadcasts, built for Deadlock Night S
 
 <img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Patron Down, Mid Boss Down, two Rejuvenator Buff Recaps, Unstable Rift and End of Lanes">
 
-- **On stream:** a card when a fight or an objective moves the odds, with the odds before and after.
+- **On stream:** a card when a fight or an objective moves the odds. The dial and both % move from the odds before to the odds after.
 - **For the caster:** a private page with the live odds and the reasons behind each swing.
 - **Behind it:** a model trained on 17,015 ranked matches that reads the game every second. A team shown at 70% should win about 70% of the time.
 
@@ -43,7 +43,7 @@ A one-line odds bar can stay on screen instead. It hides by itself while the fee
 
 ### Caster panel
 
-The live odds and their curve, each swing with its causes in points, and what happened to every card: going out, on air, aired or held, and why. Cards go out by themselves, or wait for a click.
+The live odds and their curve, each swing with its causes in points, and what happened to every card: going out, on air, aired or held, and why. Cards go out by themselves, or wait for a click. The panel has no stream delay, but it follows Valve's spectator feed: casters who watch from inside the lobby see a fight before the panel does. The game clock in the dial says which moment the odds are for.
 
 ### Match viewer
 
