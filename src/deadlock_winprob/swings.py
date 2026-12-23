@@ -65,7 +65,7 @@ class SwingConfig:
     max_fight_s: int
     mid_boss_settle_s: int
     lanes_end_guardians: int = 3
-    lanes_end_floor_s: int = 540
+    lanes_end_floor_s: int = 360
     lanes_end_cap_s: int = 840
     lead_pts: float = 10
     objective_settle_s: int = 10

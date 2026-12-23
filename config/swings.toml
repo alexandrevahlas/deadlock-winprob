@@ -27,11 +27,11 @@ cooldown_s = 40
 mid_boss_settle_s = 20
 
 # The end-of-lanes card, the first one on air: once this many of the six lane Guardians, or a Walker, are down
-# (the Deadlock wiki's "half the towers"), never before lanes_end_floor_s (Statlocker's 9:00 laning
-# cutoff) and at lanes_end_cap_s at the latest. It does not wait for the end of a fight,
-# and no card waits cooldown_s after it but those of big moments below.
+# (the Deadlock wiki's "half the towers"), never before lanes_end_floor_s, which only guards
+# against a lane lost in the first minutes, and at lanes_end_cap_s at the latest. It does not wait for the end
+# of a fight, and no card waits cooldown_s after it but those of big moments below.
 lanes_end_guardians = 3
-lanes_end_floor_s = 540
+lanes_end_floor_s = 360
 lanes_end_cap_s = 840
 
 # A fight with no objective airs only as "takes the lead": the win probability moved by this many

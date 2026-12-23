@@ -157,7 +157,7 @@ def test_a_walker_just_before_the_buff_ends_gets_the_card_of_the_recap():
 def test_no_walker_card_before_the_end_of_lanes():
     p = steps((0, 0.40), (222, 0.60))
 
-    swings = cards(p, replace(CONFIG, lanes_end_cap_s=840), events=BUSY, changes={220: {"walkers_0": 1}})
+    swings = cards(p, replace(CONFIG, lanes_end_cap_s=840), events=BUSY, changes={220: {"walkers_0": 1}}, stop=350)
 
     assert [s.held for s in swings] == ["laning"]
 
