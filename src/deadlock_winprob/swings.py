@@ -22,7 +22,7 @@ rift_swing). The rest of a fight going on at the end of lanes is measured from t
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
 airs before the end of lanes, what starts during a Rejuvenator buff waits for its recap unless its
-card names a Walker or a Shrine, two cards are at least cooldown_s apart, a fight airs only if its
+card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a fight airs only if its
 card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
 only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
 has no minimum. big_moments.py adds cards beside these.
@@ -171,8 +171,13 @@ def took_building(team: int, before: dict[str, Any], after: dict[str, Any]) -> b
     return any(after["features"][f"{name}_{team}"] > before["features"][f"{name}_{team}"] for name in ("walkers", "shrines"))
 
 
+def walkers_down(row: dict[str, Any]) -> int:
+    return row["features"]["walkers_0"] + row["features"]["walkers_1"]
+
+
 def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
-    """A fight measured from the row `base`. all_rows runs from its start, whatever cards moved its base."""
+    """A fight measured from the row `base`. all_rows runs from its start, or from the End
+    of lanes card, whatever other cards moved its base."""
     return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "building": None}
 
 
@@ -305,7 +310,7 @@ class SwingDetector:
         swing = self.with_lead(swing)
         if held is None and not swing.lead and not self.names_objective(swing):
             held = "no objective"
-        if held is None and not swing.extra:
+        if held is None and not swing.extra and swing.trigger != "End of lanes":
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
 
@@ -419,9 +424,10 @@ class SwingDetector:
         )
 
     def lanes_swings(self, row: dict[str, Any]) -> list[Swing]:
-        """The end of the laning phase, in its second: once lanes_end_guardians lane Guardians are down,
-        never before lanes_end_floor_s and at lanes_end_cap_s at the latest. The fight going on is cut
-        there: what it moved so far goes to the panel. A stream joined after the laning phase has none."""
+        """The end of the laning phase, in its second: once lanes_end_guardians lane Guardians or a
+        Walker are down, never before lanes_end_floor_s and at lanes_end_cap_s at the latest. The fight going
+        on is cut there: what it moved so far goes to the panel. A Walker that falls in that second is left
+        to its own card. A stream joined after the laning phase has none."""
         if self.first_row is None:
             self.first_row = row
             self.lanes_done = self.lanes_over(row)  # they ended before the stream was joined
@@ -429,19 +435,27 @@ class SwingDetector:
         if self.lanes_done or not self.lanes_over(row):
             return []
         self.lanes_done = True
+        last = row
+        if len(self.recent) > 1 and walkers_down(row) > walkers_down(self.recent[-2]):
+            last = self.recent[-2]
         card = Swing(
             start_s=self.first_row["t_s"],
             end_s=row["t_s"],
             before=self.first_row["p_team0"],
-            after=row["p_team0"],
+            after=last["p_team0"],
             trigger="End of lanes",
-            team=0 if row["p_team0"] >= 0.5 else 1,
+            team=0 if last["p_team0"] >= 0.5 else 1,
             before_row=self.first_row,
-            after_row=row,
+            after_row=last,
         )
-        moved = self.fight is not None and abs(points(self.fight["base"]["p_team0"], row["p_team0"])) >= self.config.threshold_pts
-        swings = [self.make_swing(row), card] if moved else [card]
-        self.measure_from(row, rift_told=False)
+        moved = self.fight is not None and abs(points(self.fight["base"]["p_team0"], last["p_team0"])) >= self.config.threshold_pts
+        swings = [self.make_swing(last), card] if moved else [card]
+        self.measure_from(last, rift_told=False)
+        if self.fight is not None:
+            self.fight["all_rows"] = [last]  # a rift secured later in this fight does not tell the lanes again
+            if last is not row:
+                self.fight["rows"].append(row)
+                self.fight["all_rows"].append(row)
         return swings
 
     def fight_swing(self, row: dict[str, Any]) -> Swing | None:
@@ -472,7 +486,8 @@ class SwingDetector:
         f, t_s = row["features"], row["t_s"]
         if t_s >= self.config.lanes_end_cap_s:
             return True
-        return t_s >= self.config.lanes_end_floor_s and f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians
+        enough = f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians or walkers_down(row) > 0
+        return t_s >= self.config.lanes_end_floor_s and enough
 
     def push_swing(self, row: dict[str, Any]) -> Swing | None:
         """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out

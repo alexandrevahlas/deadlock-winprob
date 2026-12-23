@@ -422,6 +422,41 @@ def test_the_fight_the_lanes_end_in_is_cut_at_their_card():
     ]
 
 
+def test_lanes_end_when_a_walker_falls_first_and_it_keeps_its_own_card():
+    p = steps((0, 0.35), (711, 0.43), (731, 0.56))
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 1}, 711: {"guardians_1": 1}, 731: {"walkers_0": 1}}
+
+    swings = detect_swings(rows(p, changes=changes, stop=900), replace(LANING, objective_settle_s=10))
+
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [(731, "End of lanes", 0.35, 0.43), (741, None, 0.43, 0.56)]
+
+
+def test_a_walker_before_nine_minutes_ends_the_lanes_at_nine():
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 1}, 500: {"walkers_0": 1}}
+
+    assert lanes(detect_swings(rows(steps((0, 0.60)), changes=changes, stop=700), LANING)) == [(540, 0, 0.60, 0.60)]
+
+
+def test_a_rift_in_the_fight_the_lanes_ended_in_does_not_tell_them_again():
+    # Match 159604333: the third Guardian at 11:51, the Walker at 12:11 and a rift in between.
+    p = steps((0, 0.35), (711, 0.43), (731, 0.54))
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 2}, 711: {"guardians_1": 1}, 731: {"walkers_0": 1}}
+    taken = lambda t: [{"appeared_s": 650, "secured_s": 720 if t >= 720 else None, "secured_by": 0 if t >= 720 else None}]
+
+    swings = detect_swings(rows(p, changes=changes, rifts=taken, stop=900), replace(LANING, objective_settle_s=10))
+
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [(711, "End of lanes", 0.35, 0.43), (741, None, 0.43, 0.54)]
+
+
+def test_a_walker_right_after_the_end_of_lanes_does_not_wait():
+    p = steps((0, 0.50), (711, 0.43), (731, 0.56))
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 2}, 711: {"guardians_1": 1}, 731: {"walkers_0": 1}}
+
+    swings = detect_swings(rows(p, changes=changes, stop=900), replace(LANING, objective_settle_s=10))
+
+    assert [(s.end_s, s.before, s.after) for s in swings if s.on_air] == [(711, 0.50, 0.43), (741, 0.43, 0.56)]
+
+
 def test_lanes_end_at_nine_minutes_if_three_guardians_fell_before():
     changes = {100: NO_GUARDIANS, 300: {"guardians_0": 3}}
 
