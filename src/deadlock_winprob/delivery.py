@@ -22,7 +22,7 @@ from typing import Any
 
 from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line, swing_cause
 from deadlock_winprob.live_events import RawEvent
-from deadlock_winprob.live_runner import run
+from deadlock_winprob.live_runner import Players, run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings, night_shift_model
 from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, is_flat
@@ -135,6 +135,7 @@ def pipeline(
     config: SwingConfig,
     names: Callable[[], tuple[str, str]] = lambda: DEFAULT_NAMES,
     ratings: Ratings | None = None,
+    seen: Callable[[Players], None] = lambda players: None,
 ) -> Iterator[dict[str, Any]]:
     """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge. Swings are
     detected and their causes split on the game-state model alone, so the edge fading out never makes
@@ -143,7 +144,7 @@ def pipeline(
     last_mid_boss = None
     last_urn = None
     previous = None
-    for row in run(events, model, ratings):
+    for row in run(events, model, ratings, seen):
         team_names = names()
         if "t_s" in row:
             tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}

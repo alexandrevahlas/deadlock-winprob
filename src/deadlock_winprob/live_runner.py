@@ -15,7 +15,7 @@ import json
 import sys
 import time
 import urllib.error
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -38,7 +38,12 @@ from deadlock_winprob.pregame import DEFAULT_RATINGS, NightShiftRatings, Ratings
 DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "model.json"
 
 
-def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None) -> Iterator[dict[str, Any]]:
+Players = tuple[tuple[int, ...], tuple[int, ...]]  # the account ids of Team0 and Team1
+
+
+def run(
+    events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None, seen: Callable[[Players], None] = lambda players: None
+) -> Iterator[dict[str, Any]]:
     """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
     (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
     Rejuvenator pickups, the rifts and Soul Urns seen, and each team's souls and kills (information for the cards, never a model
@@ -70,7 +75,9 @@ def run(events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None
             extra: dict[str, Any] = {}
             if isinstance(ratings, NightShiftRatings):
                 ratings.see_mode(tracker.match_mode())
-            edge = 0.0 if ratings is None else ratings.edge(tracker.accounts(TEAM0), tracker.accounts(TEAM1), int(first_received[0]))
+            players = tracker.accounts(TEAM0), tracker.accounts(TEAM1)
+            seen(players)
+            edge = 0.0 if ratings is None else ratings.edge(*players, int(first_received[0]))
             if ratings is None or not ratings.applied:
                 p_shown = model.predict(row)
             else:

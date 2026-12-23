@@ -286,7 +286,7 @@ def panel_page(*notes: dict) -> list[dict]:
         pytest.skip("node is not installed")
     messages = [StreamSettings().public(), {"type": "teams", "teams": {}, "error": ""}]
     page = PANEL_PAGE.parents[1] / "frontend" / "panel.html"
-    script = json.dumps({"messages": messages, "pick": [0, ""], "add": "", "notes": notes})
+    script = json.dumps({"messages": messages, "pick": [0, ""], "notes": notes})
     run = subprocess.run([NODE, PANEL_PAGE, page], input=script, capture_output=True, text=True, check=True)
     return json.loads(run.stdout)["notes"]
 

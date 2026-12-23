@@ -106,7 +106,7 @@ def test_a_night_shift_swing_is_decided_and_named_with_the_same_model():
 def test_the_live_program_decides_what_airs_with_the_model_that_splits_the_card(monkeypatch):
     changes = {200: {"walkers_0": 1}}
     made = [{**r, "night_shift": 12, "urns": []} for r in rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes=changes)]
-    monkeypatch.setattr(delivery, "run", lambda events, model, ratings: made)
+    monkeypatch.setattr(delivery, "run", lambda events, model, ratings, seen: made)
     used = []
     monkeypatch.setattr(delivery, "swing_cause", lambda model, swing: used.append(model) or swing_cause(model, swing))
 

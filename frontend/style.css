@@ -224,6 +224,8 @@ body.panel {
 .panel .switch span { display: block; }
 .panel .switch label + label span { margin-left: -1px; }
 
+#sides:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 24px; border: 1px solid var(--gold); background: #0a3d46; }
+
 /* The win probability now */
 
 .panel .now {
@@ -315,8 +317,6 @@ body.panel {
 .panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
 .panel .big { font: 700 24px var(--display); font-variant-numeric: tabular-nums; }
 .panel .team { display: inline-flex; gap: 8px; align-items: center; }
-.panel #team-list { max-width: 32em; }
-.panel #team-list button { margin-left: auto; }
 
 @media (max-width: 1100px) {
     body.panel { height: auto; }

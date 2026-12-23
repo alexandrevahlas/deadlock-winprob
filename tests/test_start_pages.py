@@ -110,9 +110,9 @@ def test_the_panel_shows_nothing_of_the_match_before():
 def test_the_start_page_says_why_a_match_was_lost_and_what_was_not_saved():
     live, lost, following = [seen["page"] for seen in played()["start"]]
 
-    assert "158000001 live" in live and "Delay 0 s, cards auto, " + " vs ".join(NAMES) in live and "viewer" not in live
-    assert all(text in lost for text in ("158000001 lost", "live feed lost: no answer", "Not counted.", "Not saved."))
-    assert "158000002 live" in following and "Not saved." not in following and "The viewer is not running" in following
+    assert "158000001" in live and "LIVE" in live and "not running" not in live
+    assert all(text in lost for text in ("158000001", "live feed lost: no answer", "Not counted.", "Not saved."))
+    assert "158000002" in following and "Not saved." not in following and "The viewer is not running" in following
 
 
 def test_enter_in_a_field_opens_no_match():

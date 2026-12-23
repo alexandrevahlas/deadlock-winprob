@@ -252,46 +252,21 @@ def teams_message(*names: str, error: str = "") -> dict:
     return {"type": "teams", "teams": {name: "" for name in names}, "error": error}
 
 
-def panel(steps: list[dict]) -> dict:
-    """What the panel page shows and sends with Évol and Zed registered, then after each step."""
+def test_the_panel_page_lists_the_teams_and_sends_a_pick():
     if (node := shutil.which("node")) is None:
         pytest.skip("node is not installed")
     messages = [StreamSettings(team_names=["Évol", "Typed"]).public(), teams_message("Évol", "Zed")]
     run = subprocess.run(
         [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend" / "panel.html"],
-        input=json.dumps({"messages": messages, "pick": [1, "Zed"], "add": "New Team", "steps": steps}),
+        input=json.dumps({"messages": messages, "pick": [1, "Zed"]}),
         capture_output=True,
         text=True,
         check=True,
     )
-    return json.loads(run.stdout)
-
-
-def test_the_panel_page_lists_the_teams_and_sends_a_pick():
-    shown = panel(steps=[])
+    shown = json.loads(run.stdout)
 
     assert shown["options"] == [["", "Évol", "Zed"]] * 2 and shown["selected"] == ["Évol", ""]
-    assert shown["listed"] == ["Évol", "Zed"]
-    assert shown["sent"] == [
-        {"cmd": "pick_team", "value": {"side": 1, "name": "Zed"}},
-        {"cmd": "add_team", "value": {"name": "New Team"}},
-    ]
-
-
-def test_the_panel_says_why_a_team_was_not_added_or_removed_and_clears_once_it_was():
-    failed = [{"message": teams_message("Évol", "Zed", error=error)} for error in ("disk full", "read only")]
-    steps = [failed[0], {"remove": "Zed"}, failed[1], {"remove": "Zed"}, {"message": teams_message("Évol")}]
-
-    # "New Team" was sent before the steps: its error shows, and the typed name stays for a retry.
-    assert panel(steps)["forms"] == [[text, "New Team"] for text in ("disk full", "disk full", "read only", "read only", "")]
-    assert panel([{"message": teams_message("Évol", "Zed", "New Team")}])["forms"] == [["", ""]]
-
-
-def test_another_panels_change_leaves_this_panels_form_and_error():
-    done, too_big = {"message": teams_message("Évol", "Zed", "New Team")}, "a logo must be a file of up to 2 MB"
-    steps = [done, {"add": "Zed", "logo_bytes": MAX_LOGO_BYTES + 1}, {"message": teams_message("Évol", "Zed")}, {"message": teams_message(error="disk full")}]
-
-    assert panel(steps)["forms"] == [["", ""]] + [[too_big, "Zed"]] * 3
+    assert shown["sent"] == [{"cmd": "pick_team", "value": {"side": 1, "name": "Zed"}}]
 
 
 # Icons

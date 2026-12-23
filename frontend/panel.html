@@ -26,6 +26,8 @@
     <span class="status" id="pregame">Night Shift odds off</span>
 </header>
 
+<div id="sides" hidden><b id="sides-text"></b><button id="swap-sides" class="main">Swap sides</button><button id="keep-sides">Keep</button></div>
+
 <section class="now plate" id="now" aria-label="Win probability, live, not delayed">
     <div class="frame"></div>
     <div class="tab" id="tab">live, not delayed</div>
@@ -54,14 +56,8 @@
             <span class="team t0"><span class="logo" data-team="0"></span><select class="pick" data-team="0" aria-label="Hidden King team" title="Hidden King side"></select><input type="text" id="name0" maxlength="24" aria-label="Hidden King team name" title="Hidden King side"></span>
             <span class="team t1"><span class="logo" data-team="1"></span><select class="pick" data-team="1" aria-label="Archmother team" title="Archmother side"></select><input type="text" id="name1" maxlength="24" aria-label="Archmother team name" title="Archmother side"></span>
             <button id="save-names">set names</button>
+            <button id="swap">Swap sides</button>
         </div>
-        <div class="row">
-            <input type="text" id="team-name" maxlength="24" placeholder="team name" aria-label="New team name">
-            <label>logo <input type="file" id="team-logo" accept=".png,.svg,.webp,.jpg,.jpeg"></label>
-            <button id="add-team">add team</button>
-            <span class="status" id="team-status"></span>
-        </div>
-        <ul id="team-list"></ul>
     </details>
     <details><summary>Test notes</summary>
         <div class="row">
@@ -442,57 +438,9 @@ function renderPicks() {
     }
 }
 
-function renderTeams() {
-    renderPicks();
-    document.getElementById("team-list").replaceChildren(...registeredTeams().map((name) => {
-        const li = document.createElement("li");
-        const slot = document.createElement("span");
-        const label = document.createElement("span");
-        const remove = document.createElement("button");
-        slot.className = "logo";
-        fillLogo(slot, teams[name]);
-        label.textContent = name;
-        remove.textContent = "remove";
-        remove.setAttribute("aria-label", "remove " + name);
-        remove.onclick = () => sendTeam("remove_team", name, name);
-        li.className = "row";
-        li.append(slot, label, remove);
-        return li;
-    }));
-}
-
-const MAX_LOGO_BYTES = 2000000;  // the server refuses a larger one too
-let asked = null;  // the team command this panel sent, until the server answers
-
-function sendTeam(cmd, name, value) {
-    asked = {cmd, name};
-    send(cmd, value);
-}
-
-async function addTeam() {
-    const name = document.getElementById("team-name"), logo = document.getElementById("team-logo");
-    const status = document.getElementById("team-status"), file = logo.files[0];
-    const team = name.value.trim();
-    if (!team) status.textContent = "a team needs a name";
-    else if (file && file.size > MAX_LOGO_BYTES) status.textContent = "a logo must be a file of up to 2 MB";
-    else if (!file) sendTeam("add_team", team, {name: team});
-    else {
-        let text = "";
-        for (const byte of new Uint8Array(await file.arrayBuffer())) text += String.fromCharCode(byte);
-        sendTeam("add_team", team, {name: team, file: file.name, data: btoa(text)});
-    }
-}
-
 function teamsChanged(message) {
-    // Every panel gets this message; only the one that asked shows the error or clears its form.
     teams = message.teams;
-    renderTeams();
-    if (!asked) return;
-    const added = asked.cmd === "add_team", done = registeredTeams().includes(asked.name) === added;
-    if (!message.error && !done) return;
-    asked = null;
-    document.getElementById("team-status").textContent = message.error;
-    if (added && !message.error) document.getElementById("team-name").value = document.getElementById("team-logo").value = "";
+    renderPicks();
 }
 
 function renderSettings() {
@@ -528,7 +476,15 @@ document.getElementById("overlay-rejuv").onchange = (e) => send("overlay_rejuv",
 for (const pick of document.querySelectorAll(".pick")) {
     pick.onchange = () => pick.value && send("pick_team", {side: Number(pick.dataset.team), name: pick.value});
 }
-document.getElementById("add-team").onclick = addTeam;
+document.getElementById("swap").onclick = document.getElementById("swap-sides").onclick = () => send("swap_sides");
+document.getElementById("keep-sides").onclick = () => send("keep_sides");
+
+function renderSides(text, wrongTeams = false) {
+    document.getElementById("sides").hidden = !text;
+    document.getElementById("swap-sides").hidden = wrongTeams;
+    document.getElementById("sides-text").textContent = text;
+}
+
 document.getElementById("save-names").onclick = () =>
     send("names", [document.getElementById("name0").value, document.getElementById("name1").value]);
 
@@ -540,6 +496,7 @@ function clearGame() {
     turn(live, 0.5, 0.5);
     live.querySelector("time").textContent = " ";
     renderFeed({state: "waiting"}, "");
+    renderSides("");
     document.getElementById("feed-clock").textContent = clock(0);
     document.getElementById("pregame").textContent = "Night Shift odds off";
     renderMissed();
@@ -583,6 +540,7 @@ function connect() {
         else if (message.type === "rejuv") { lastRejuv = message; renderRejuv(); }
         else if (message.type === "urn") { lastUrn = message; renderUrn(); }
         else if (message.type === "gap") addGap(message);
+        else if (message.type === "sides") renderSides(message.text, message.wrong_teams);
         else if (message.type === "event") { events.push(message); renderTimeline(); }
         else if (message.type === "swing") { swings.push(message); swingsList.prepend(renderSwing(message)); drawCurve(); }
         else if (message.type === "end") { feedError = message.error || ""; renderFeed({state: "ended"}, feedError); }
