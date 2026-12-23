@@ -19,7 +19,7 @@ quiet_s = 20
 max_fight_s = 120
 
 # Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster
-# panel only. A Patron never waits.
+# panel only. A Patron never waits, and a Rejuvenator recap waits less (recap_gap_s).
 cooldown_s = 40
 
 # A Mid Boss card waits until all three Rejuvenators are picked up, or this many seconds after the

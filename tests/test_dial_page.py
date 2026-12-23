@@ -122,6 +122,7 @@ SCENES = {
     "patron during a card": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 3, [3.02, 3.1, 3.3, 3.45, 3.52, 3.7, 4.5, 11.4, 11.8, 12.5, 19.9, 20.6])},
     "patron as a card glides in": scene(message(0.322, 0.562, WALKER)) | {"steps": then(PATRON, 0.2, [0.217, 0.3, 0.5, 0.68, 0.72, 1.7])},
     "patron as a card leaves": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 8.2, [8.22, 8.4, 8.6, 9.5, 16.4, 18])},
+    "card after the odds line": scene(message(0.322, 0.562, WALKER)) | {"steps": [{"at": 1}, {"at": 2, "messages": [settings(display="odds")]}, {"at": 3, "messages": [settings()]}, *then(PATRON, 3, [3.1, 10.9, 11.7])[1:]]},
     "patron during a patron": scene(PATRON, GUARDIAN) | {"steps": then(OTHER_PATRON, 3, [3.1, 7.9, 11.5, 18])},
 }
 
@@ -143,7 +144,7 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left") and not name.startswith("patron ")] + ["patron amber", "patron sapphire", "patron and shrines"]
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left") and "steps" not in SCENES[name]]
 
 
 def hue(color) -> str:
@@ -550,6 +551,10 @@ def test_a_patron_is_next_when_a_card_is_leaving_and_waits_for_another_patron():
     assert events("patron as a card leaves") == [None, None, None, *["Patron Down"] * 3, "Base Guardian Down"]
     assert events("patron during a patron") == ["Patron Down", "Patron Down", "Patron Down", "Patron Down", "Base Guardian Down"]
     assert [played()["patron during a patron"][k]["pct"][0]["text"] for k in (2, 3)] == ["95%", "80%"]
+
+
+def test_after_the_odds_line_the_next_card_comes_at_once():
+    assert events("card after the odds line") == ["Walker Down", None, None, "Patron Down", "Patron Down", None]
 
 
 def test_no_card_shows_while_the_odds_line_is_on():

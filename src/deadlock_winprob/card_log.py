@@ -76,7 +76,7 @@ class CardLog:
             if hidden or now >= card.end:
                 self.screen.remove(card)
                 self.settle(card_id, "aired", game_s=self.on_air.pop(card_id))
-                if closed:
+                if hidden:
                     self.free_at = now
 
     def states(self, now: float, leaving: dict[str, float], waiting: dict[str, float], delay_s: float) -> dict[str, dict[str, Any]]:

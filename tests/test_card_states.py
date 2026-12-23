@@ -145,6 +145,18 @@ def test_a_patron_is_next_when_a_card_is_leaving_and_waits_for_another_patron(de
     assert [at.run_to(30.8).card(name)["state"] for name in names] == ["aired", "aired", "on air"]
 
 
+def test_after_the_odds_line_the_next_card_comes_at_once(desk):
+    """On the page too: test_dial_page.py plays this there."""
+    at = desk(delay_s=0)
+    at.run_to(5).swing("walker")
+    at.run_to(6).click("display", "odds")
+    at.run_to(7).click("display", "cards")
+    at.run_to(8).swing("patron", trigger="Patron")
+
+    assert at.run_to(8.2).card("patron") == {"state": "on air"}
+    assert at.run_to(16.2).card("patron")["state"] == "aired"
+
+
 def test_a_changed_delay_moves_the_time_a_waiting_card_goes_out(desk):
     at = desk(delay_s=60)
     at.run_to(5).swing("walker")

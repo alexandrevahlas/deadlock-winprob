@@ -208,6 +208,8 @@ function render() {
     if (settings.display !== "cards" && !testCard) {
         card.classList.remove("shown");
         queue.length = 0;  // the panel already says that these are not shown
+        clearTimeout(hideTimer);
+        hideTimer = onScreen = null;
     }
     // Each team that picked up a Rejuvenator has its own buff, which starts at its own pickup.
     const buffs = settings.overlay_rejuv && lastRejuv && lastTick && !late ? lastRejuv.buffs : [];

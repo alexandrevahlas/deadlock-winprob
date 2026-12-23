@@ -247,6 +247,41 @@ def test_a_recap_still_waiting_when_the_game_ends_stays_on_the_panel():
     assert [(s.trigger, s.held) for s in swings if not s.on_air] == [("Rejuv push", "cooldown")]
 
 
+WAITING = {"changes": {**BUFF["changes"], 380: {"walkers_0": 1}}, "mid_bosses": boss(220, pickups_s=221, window_end_s=392)}  # a Walker card at 390, the recap at 405
+
+
+@pytest.mark.parametrize("what", ["a hole", "a player's rating known late", "a lost feed"])
+def test_a_waiting_recap_is_not_counted_over_seconds_that_say_nothing_of_the_buff(what):
+    made = rows(steps((0, 0.50), (380, 0.62), (402, 0.80)), stop=600, **WAITING)
+    if what == "a hole":
+        made = [r for r in made if r["t_s"] < 402] + [{"gap_from_s": 402, "gap_to_s": 520}] + [r for r in made if r["t_s"] > 520]
+    elif what == "a lost feed":
+        made = [r for r in made if r["t_s"] < 402] + [{"end": True, "error": "live feed lost"}]
+    else:
+        made = [{**r, "night_shift": {"edge": 0.3 if r["t_s"] < 402 else 0.6}} for r in made]
+    swings = detect_cards(made, CONFIG, cause)
+
+    assert named(swings) == [(390, "Walker", 0.50, 0.62)]
+    assert [(s.trigger, s.end_s, s.after, s.held) for s in swings if not s.on_air] == [("Rejuv push", 400, 0.62, "cooldown")]
+
+
+def test_a_late_recap_has_every_second_up_to_its_own():
+    recap = cards(steps((0, 0.50), (380, 0.62)), stop=450, **WAITING)[-1]
+
+    assert (recap.trigger, recap.end_s) == ("Rejuv push", 405)
+    assert [r["t_s"] for r in recap.rows] == list(range(recap.start_s - 1, 406))
+
+
+def test_a_late_recap_does_not_wait_for_a_mid_boss_whose_card_comes_later():
+    def bosses(t: int) -> list[dict]:
+        return [*WAITING["mid_bosses"](t), *boss(402, pickups_s=417, window_end_s=580)(t)]
+
+    changes = {**WAITING["changes"], 402: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    swings = cards(steps((0, 0.50), (380, 0.62), (402, 0.75)), stop=470, changes=changes, mid_bosses=bosses)
+
+    assert [(s.end_s, cause(s)) for s in swings if s.on_air] == [(390, "Walker"), (405, "Rejuv push"), (430, "Mid Boss")]
+
+
 def test_a_recap_that_does_not_air_makes_no_card_wait():
     p = steps((0, 0.50), (222, 0.65), (300, 0.70), (412, 0.82))
     changes = {**killed(220), 410: {"walkers_0": 1}}

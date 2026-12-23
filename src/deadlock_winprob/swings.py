@@ -25,7 +25,7 @@ airs before the end of lanes, what starts during a Rejuvenator buff waits for it
 card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a fight airs only if its
 card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
 only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
-has no minimum. big_moments.py adds cards beside these.
+has no minimum. big_moments.py adds cards beside these, and airs the Rejuvenator recaps held here.
 """
 
 import tomllib
