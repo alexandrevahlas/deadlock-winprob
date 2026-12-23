@@ -16,10 +16,10 @@ End of lanes, Rejuv push and Rift cards, and those named after a team, do not cl
 | 157279879 | 11:42 to 27:25 | 16 | 6 | 2 | 3.8 |
 | 157312094 | 2:49 to 28:40 | 26 | 5 | 4 | 1.9 |
 | 157312444 | 2:03 to 23:00 | 21 | 2 | 2 | 1.0 |
-| 157337251 | 3:06 to 42:34 | 39 | 17 | 7 | 4.3 |
+| 157337251 | 3:06 to 42:34 | 39 | 18 | 8 | 4.6 |
 | 157348296 | 2:25 to 25:45 | 23 | 7 | 3 | 3.0 |
 
-Named causes that match the match data: 48 of 49.
+Named causes that match the match data: 50 of 51.
 
 ## 157245594
 
@@ -77,7 +77,7 @@ Named causes that match the match data: 48 of 49.
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
 | 4:03 | 3:41 | Sapphire 43% → 56% / Sapphire takes the lead in win probability | Soul lead +7.9, Team fight +5.6 | kills 0-2 | not checked, held (laning) |
-| 9:00 | 2:49 | Sapphire 45% → 48% / End of lanes | Team fight +5.4, Soul lead +4.8 | kills 1-12, Amber 3 guardians | not checked |
+| 8:18 | 2:49 | Sapphire 45% → 56% / End of lanes | Soul lead +13.9, Team fight +4.8 | kills 0-11, Amber 3 guardians | not checked |
 | 10:46 | 10:15 | Amber 47% → 58% / Amber takes the lead in win probability | Team fight +5.8, Soul lead +4.3, Time +0.6 | kills 2-0 | not checked |
 | 12:50 | 11:12 | Sapphire 38% → 58% / 2 Guardians down | Guardian +13.1, Team fight +9.2, Soul lead +0.2 | kills 2-4, Sapphire 2 guardians | yes |
 | 13:35 | 13:01 | Sapphire 58% → 68% / Team fight | Team fight +10.9, Soul lead +0.7 | kills 2-3 | yes, held (no objective) |
@@ -107,7 +107,9 @@ Named causes that match the match data: 48 of 49.
 | 20:03 | 19:29 | Sapphire 63% → 78% / Team fight | Team fight +17.0, Soul lead +6.0 | kills 0-3 | yes, held (in Rejuv push) |
 | 20:27 | 20:07 | Amber 23% → 36% / Team fight | Team fight +7.9, Soul lead +3.8, Respawns +0.9 | kills 1-0 | yes, held (in Rejuv push) |
 | 20:56 | 18:48 | Sapphire 66% → 66% / Rejuv push | Team fight +9.9, Soul lead +0.9 | kills 1-3 | not checked |
-| 23:16 | 22:40 | Amber 20% → 43% / Amber comeback | Team fight +14.2, Respawns +5.9, Soul lead +2.0 | kills 2-0 | not checked |
+| 22:45 | 21:57 | Sapphire 60% → 78% / Walker down | Team fight +27.1, Soul lead +2.4 | kills 0-4, Amber 1 walkers, Sapphire 1 walkers | yes |
+| 23:16 | 22:46 | Amber 22% → 43% / Team fight | Team fight +14.5, Respawns +3.4, Soul lead +2.7 | kills 2-0 | yes, held (cooldown) |
+| 23:25 | 22:46 | Amber 22% → 51% / Amber takes the lead in win probability | Team fight +22.5, Soul lead +4.4, Respawns +1.9 | kills 3-1 | not checked |
 | 26:01 | 25:16 | Sapphire 63% → 72% / Walker down | Walker +8.9, Team fight +6.7 | kills 1-2, Sapphire 1 walkers | yes |
 | 28:15 | 27:19 | Amber 32% → 57% / Walker down | Soul lead +10.7, Team fight +9.7, Walker +9.6 | kills 4-3, Amber 1 walkers | yes |
 | 29:28 | 29:02 | Amber 55% → 71% / Mid Boss · Rejuvs 3-0 | Team fight +9.6, Soul lead +4.2, Mid Boss +3.9 | kills 1-0, Mid Boss to Amber | yes |
@@ -130,8 +132,8 @@ Named causes that match the match data: 48 of 49.
 |---|---|---|---|---|---|
 | 3:52 | 3:32 | Sapphire 44% → 54% / Team fight | Soul lead +5.9, Team fight +4.4 | kills 0-1 | yes, held (laning) |
 | 7:00 | 5:44 | Sapphire 55% → 67% / 2 Guardians down | Guardian +15.0, Soul lead +4.5 | kills 4-3, Sapphire 2 guardians | yes, held (laning) |
-| 8:05 | 7:34 | Sapphire 61% → 74% / Guardian down | Guardian +6.8, Team fight +5.0, Soul lead +2.2 | kills 0-2, Sapphire 1 guardians | yes, held (laning) |
-| 9:00 | 2:25 | Sapphire 44% → 78% / End of lanes | Soul lead +30.1, Guardian +5.6, Team fight +3.1 | kills 5-13, Sapphire 3 guardians | not checked |
+| 7:45 | 7:34 | Sapphire 61% → 74% / Guardian down | Guardian +7.0, Team fight +5.1, Soul lead +0.9 | kills 0-2, Sapphire 1 guardians | yes, held (laning) |
+| 7:45 | 2:25 | Sapphire 44% → 74% / End of lanes | Soul lead +26.7, Guardian +5.7, Team fight +1.5 | kills 5-9, Sapphire 3 guardians | not checked |
 | 12:39 | 11:46 | Sapphire 76% → 87% / Walker down | Team fight +9.3, Walker +6.5, Soul lead +4.6 | kills 0-4, Amber 2 guardians, Sapphire 1 walkers | yes |
 | 18:38 | 18:17 | Amber 13% → 27% / Walker down | Walker +7.0, Team fight +5.3, Soul lead +2.4 | kills 1-1, Amber 1 walkers | yes |
 | 21:04 | 20:47 | Sapphire 70% → 88% / Walker down | Team fight +13.7, Walker +6.3, Soul lead +1.7 | kills 0-3, Sapphire 1 walkers | yes |
