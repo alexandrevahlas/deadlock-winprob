@@ -3,14 +3,17 @@
 - A Mid Boss, measured from the second before it dies. A fight that began earlier can hide it: the points
   the other team won before the boss count against it there.
 - A big fight with no objective: "<Team> Wins the Fight".
+- A base defense: "<Team> Holds the Base", for a team nearly beaten that lost a building of its base and then
+  killed the attackers.
 - A comeback over several fights: "<Team> Comeback", or "Takes the Lead" once they are ahead.
 - A Rejuvenator recap the detector held back, for a small change or right after another card. Every buff that
   ends after the end of lanes and before the game does gets its recap, unless seconds were missed meanwhile.
 
 SwingDetector (swings.py) decides everything else and never sees these cards: they do not start its
 cooldown and do not move the start of its fights, so they cannot cost a Walker or a Shrine its card. They
-wait cooldown_s after any card (a late recap: recap_gap_s), and come only after the end of lanes. A big fight
-and a comeback wait for a Rejuvenator buff or a rift under way, which has a card of its own.
+wait cooldown_s after any card (a base defense and a late recap: recap_gap_s), and come only after the end
+of lanes. A big fight and a comeback wait for a Rejuvenator buff or a rift under way, which has a card of
+its own.
 
 Some of the detector's cards change, so that no change is told twice. A Rejuvenator recap counts from the
 Mid Boss card aired during its buff. A fight that would be named after a Mid Boss already told here counts
@@ -26,6 +29,9 @@ from deadlock_winprob.swings import OBJECTIVES, Swing, SwingConfig, SwingDetecto
 
 KEPT_S = 300  # rows kept, more than any of these cards looks back
 TOLD = "told by the Mid Boss card"
+TOLD_LEAD = "told by the card before"
+BASE = ("barrack_bosses", "shrines", "patrons")  # the buildings of a base, as features
+DEFENSE_LATE_S = 30  # after the last death of a defense, its card says nothing new
 LATE = ("small change", "cooldown", "pre-game edge")  # why the detector holds back a recap that airs later all the same
 
 Row = dict[str, Any]
@@ -70,6 +76,7 @@ class CardDetector:
         self.detector = SwingDetector(config, cause)
         self.last_card_s: int | None = None  # the last card of any kind
         self.boss_card_s: int | None = None  # the last Mid Boss card added here
+        self.defense: Swing | None = None  # the last base defense that got its card
         self.recap: Swing | None = None  # a Rejuvenator recap the detector held back, until it airs
         self.quiet_since_s: int | None = None  # the last card of any kind, a late recap too
         self.start_again()
@@ -80,6 +87,8 @@ class CardDetector:
         self.boss_s: int | None = None  # when the last Mid Boss died, while it has no card
         self.last_fight: dict[str, Any] | None = None  # the last one that ended
         self.untold: Swing | None = None  # the last fight with no objective, until a card airs
+        self.base_fell: list[int | None] = [None, None]  # when each team last lost a building of its base
+        self.deaths: list[tuple[int, int]] = []  # (second, team) of the last defense_s seconds and more
 
     def is_unseen(self, row: Row) -> bool:
         """Whether nothing can be measured up to this row: a hole, the end, or a second in which the odds move
@@ -120,6 +129,10 @@ class CardDetector:
             return False
         if rift is not None and not rift["early"]:
             return False
+        return self.quiet(row)
+
+    def quiet(self, row: Row) -> bool:
+        """Whether no card aired for recap_gap_s."""
         return self.quiet_since_s is None or row["t_s"] - self.quiet_since_s >= self.config.recap_gap_s
 
     def cards(self, row: Row) -> list[Swing]:
@@ -131,6 +144,7 @@ class CardDetector:
         swings = self.detector.feed(row)
         self.rows = [*self.rows, row][-KEPT_S:]
         self.watch_mid_boss(row)
+        self.watch_bases(row)
         out = []
         for swing in swings:
             kept = self.without_repeats(swing) if swing.on_air else swing
@@ -142,8 +156,8 @@ class CardDetector:
             fight_over = fight is not None and self.detector.fight is not fight
             if fight_over:
                 self.last_fight = fight
-            wait_over = self.last_card_s == row["t_s"] - self.config.cooldown_s and not self.moving(row)
-            card = self.mid_boss_card(row)
+            wait_over = self.last_told_s() == row["t_s"] - self.config.cooldown_s and not self.moving(row)
+            card = self.mid_boss_card(row) or self.base_defense(row)
             if card is None and (fight_over or wait_over):
                 card = self.comeback(row) or self.big_fight(out, row)
             if card is not None:
@@ -156,7 +170,7 @@ class CardDetector:
         for swing in on_air:
             self.aired(swing, row)
         for swing in out:
-            if swing.held == "no objective":
+            if swing.held == "no objective" and swing.start_s > (self.last_told_s() or 0):
                 self.untold = swing
         return out
 
@@ -164,7 +178,10 @@ class CardDetector:
         return swing.trigger == "Mid Boss" or (swing.trigger is None and not swing.lead and self.cause(swing) == "Mid Boss")
 
     def aired(self, swing: Swing, row: Row) -> None:
-        self.untold, self.last_card_s = None, row["t_s"]
+        self.untold = None
+        if swing is self.defense:
+            return  # a Mid Boss does not wait for it
+        self.last_card_s = row["t_s"]
         if self.names_mid_boss(swing):
             self.boss_s = None
             self.detector.recaps_from(row)
@@ -179,6 +196,8 @@ class CardDetector:
     def without_repeats(self, swing: Swing) -> Swing:
         """A fight named after a Mid Boss that has its card counts from that card: what is left airs if it
         names an objective of its own or its team takes the lead."""
+        if swing.lead and self.defense is not None and self.defense.lead and swing.start_s <= self.defense.end_s and favoured(swing) == self.defense.team:
+            return replace(swing, on_air=False, held=TOLD_LEAD)
         told_s = self.boss_card_s
         if told_s is None or swing.start_s > told_s or not self.names_mid_boss(swing):
             return self.with_untold_fight(swing)
@@ -205,9 +224,13 @@ class CardDetector:
 
     # The added cards
 
-    def free(self, row: Row) -> bool:
-        """Whether cooldown_s passed since the last card of any kind."""
-        return self.last_card_s is None or row["t_s"] - self.last_card_s >= self.config.cooldown_s
+    def last_told_s(self) -> int | None:
+        """When the last card aired, one of a base defense too."""
+        return max((s for s in (self.last_card_s, self.defense and self.defense.end_s) if s is not None), default=None)
+
+    def free(self, row: Row, since_s: int | None) -> bool:
+        """Whether cooldown_s passed since then."""
+        return since_s is None or row["t_s"] - since_s >= self.config.cooldown_s
 
     def held_gain(self, team: int, before: Row) -> float:
         """Points gained since `before`, the smallest of the last hold_s seconds."""
@@ -233,13 +256,50 @@ class CardDetector:
             return None
         fight, bosses = self.detector.fight, row.get("mid_bosses") or []
         team, rows = bosses[-1]["claimed_by"] if bosses else None, self.since(self.boss_s - 1)
-        if team is None or rows is None or not self.free(row):
+        if team is None or rows is None or not self.free(row, self.last_card_s):
             return None
         if fight is not None and (fight["mid_boss_s"] is not None or fight["building"] is not None or took_building(team, fight["base"], row)):
             return None
         gain = self.held_gain(team, rows[0])
         if gain >= self.config.threshold_pts or (gain >= self.config.mid_boss_pts and waited >= self.config.mid_boss_small_s):
             return between(rows, "Mid Boss", team)
+        return None
+
+    def watch_bases(self, row: Row) -> None:
+        if len(self.rows) < 2:
+            return
+        now, before = row["features"], self.rows[-2]["features"]
+        for team in (0, 1):
+            if any(now[f"{name}_{1 - team}"] > before[f"{name}_{1 - team}"] for name in BASE):
+                self.base_fell[team] = row["t_s"]
+            died = max(0, before[f"heroes_alive_{team}"] - now[f"heroes_alive_{team}"])
+            self.deaths += [(row["t_s"], team)] * died
+        self.deaths = [d for d in self.deaths if row["t_s"] - d[0] <= self.config.defense_s + DEFENSE_LATE_S]
+
+    def base_defense(self, row: Row) -> Swing | None:
+        """The card of a team that lost a building of its base and then killed the attackers, once nobody
+        died for defense_settle_s. It waits recap_gap_s after any other card, and makes none wait but a
+        fight's and a comeback's, which would tell the same."""
+        waited = row["t_s"] - self.deaths[-1][0] if self.deaths else 0
+        if not self.config.defense_settle_s <= waited <= DEFENSE_LATE_S or not self.quiet(row):
+            return None
+        from_s, told_s = self.deaths[-1][0] - self.config.defense_s, self.defense.end_s if self.defense else 0
+        for team in (0, 1):
+            fell_s = self.base_fell[team]
+            if fell_s is None or fell_s <= told_s:
+                continue
+            killed = [t_s for t_s, died in self.deaths if died != team and t_s >= max(fell_s, from_s)]
+            if len(killed) < self.config.defense_kills or killed[0] - fell_s > self.config.defense_start_s:
+                continue
+            lost = sum(died == team and t_s >= killed[0] - self.config.hold_s for t_s, died in self.deaths)
+            if len(killed) - lost < self.config.defense_margin:
+                continue
+            rows = self.climb(team, max(fell_s - 1, self.last_told_s() or 0))
+            if rows is None or percent(chance(team, rows[0])) > self.config.defense_below or self.held_gain(team, rows[0]) < self.config.defense_pts:
+                continue
+            lead = takes_lead(rows[0], row, self.config.lead_pts)
+            self.defense = between(rows, None if lead else "Holds the base", team, lead)
+            return self.defense
         return None
 
     def moving(self, row: Row) -> bool:
@@ -253,7 +313,7 @@ class CardDetector:
 
     def big_fight(self, swings: list[Swing], row: Row) -> Swing | None:
         """The card of a fight that just ended without one, if it moved the odds by big_fight_pts."""
-        if self.in_recap() or not self.free(row):
+        if self.in_recap() or not self.free(row, self.last_told_s()):
             return None
         for swing in swings:
             if swing.held == "no objective" and shown_gain(favoured(swing), swing.before_row, swing.after_row) >= self.config.big_fight_pts:
@@ -263,12 +323,12 @@ class CardDetector:
     def comeback(self, row: Row) -> Swing | None:
         """The card of a team that climbed back, at the end of a fight it gained in, or once
         cooldown_s has passed since the last card if that fight ended too soon after it."""
-        if self.last_fight is None or self.in_recap() or not self.free(row):
+        if self.last_fight is None or self.in_recap() or not self.free(row, self.last_told_s()):
             return None
         for team in (0, 1):
             if gained(team, self.last_fight["base"]["p_team0"], row["p_team0"]) <= 0:
                 continue
-            rows = self.climb(team, row)
+            rows = self.climb(team, max(self.last_told_s() or 0, row["t_s"] - self.config.comeback_back_s))
             if rows is None or percent(chance(team, rows[0])) >= self.config.comeback_below:
                 continue
             if self.held_gain(team, rows[0]) < self.config.comeback_pts:
@@ -277,12 +337,11 @@ class CardDetector:
             return between(rows, None if lead else "Comeback", team, lead)
         return None
 
-    def climb(self, team: int, row: Row) -> list[Row] | None:
-        """The seconds since the team's lowest point after the last card. That low must have held for hold_s
-        seconds, so a drop of a second or two is not one, or be what that card said."""
-        from_s = max(self.last_card_s or 0, row["t_s"] - self.config.comeback_back_s)
+    def climb(self, team: int, from_s: int) -> list[Row] | None:
+        """The seconds since the team's lowest point from from_s on. That low must have held for hold_s
+        seconds, so a drop of a second or two is not one, or be what the card of from_s said."""
         rows = [r for r in self.rows if r["t_s"] >= from_s]
-        low = (chance(team, rows[0]), 0) if from_s == self.last_card_s else None
+        low = (chance(team, rows[0]), 0) if from_s == self.last_told_s() else None
         for i in range(len(rows) - self.config.hold_s + 1):
             level, at = max((chance(team, rows[j]), j) for j in range(i, i + self.config.hold_s))
             if low is None or level <= low[0]:

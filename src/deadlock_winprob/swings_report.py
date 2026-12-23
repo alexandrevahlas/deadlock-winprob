@@ -8,7 +8,7 @@ each team destroyed and the Mid Bosses. The named cause matches when:
 - Team fight: the gaining team got more kills than it gave;
 - Soul lead: the gaining team got more kills than it gave, or took a building or a Mid Boss
   (souls come from those; trooper and camp farm is not in the match data by second);
-- Takes the lead, Wins the fight, Comeback and Time: not checked.
+- Takes the lead, Wins the fight, Holds the base, Comeback and Time: not checked.
 
 Usage: uv run python -m deadlock_winprob.swings_report recordings/*.jsonl.gz --metadata-dir DIR [--out docs/swings-report.md]
 """

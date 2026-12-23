@@ -34,6 +34,7 @@ TEXT = {
     "Rift": "Unstable Rift",
     "Takes the lead": "{team} takes the lead in win probability",
     "Wins the fight": "{team} wins the fight",
+    "Holds the base": "{team} holds the base",
     "Comeback": "{team} comeback",
     "had the buff": "had the buff",
     "took the rift": "took the rift",
@@ -68,9 +69,10 @@ HEADERS = {
     # These follow the team's name, and their picture is its logo.
     "Takes the lead": "Takes the Lead",
     "Wins the fight": "Wins the Fight",
+    "Holds the base": "Holds the Base",
     "Comeback": "Comeback",
 }
-TEAM_CAUSES = ("Takes the lead", "Wins the fight", "Comeback")
+TEAM_CAUSES = ("Takes the lead", "Wins the fight", "Holds the base", "Comeback")
 # The pictures of a fallen Patron and Shrine, by the team that lost it.
 LOST_ICONS = {
     "Patron": ("Hidden King Down", "Archmother Down"),

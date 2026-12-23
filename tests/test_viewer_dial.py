@@ -203,7 +203,7 @@ def test_the_tracked_sample_shows_a_picture_for_every_objective():
     swings = [m for m in messages if m["type"] == "swing" and m["card"]["cause"] not in TEAM_CAUSES]
     assert swings
     assert {m["card"]["icon"] for m in swings} - {"Team Fight"} <= set(ICONS)
-    assert {m["card"]["cause"] for m in messages if m["type"] == "swing" and m["on_air"]} >= set(TEAM_CAUSES)
+    assert {m["card"]["cause"] for m in messages if m["type"] == "swing" and m["on_air"]} >= set(TEAM_CAUSES) - {"Holds the base"}  # none in this match
 
 
 def test_the_viewer_never_says_live_over_an_old_percent():

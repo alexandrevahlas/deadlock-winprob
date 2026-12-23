@@ -27,7 +27,7 @@ function isStill(swing) {
     return swing.flat || swing.trigger === "End of lanes" || percents(swing.before)[0] === percents(swing.after)[0];
 }
 
-const TEAM_TITLES = {"Takes the lead": " takes the lead in win probability", "Wins the fight": " wins the fight", "Comeback": " comeback"};
+const TEAM_TITLES = {"Takes the lead": " takes the lead in win probability", "Wins the fight": " wins the fight", "Holds the base": " holds the base", "Comeback": " comeback"};
 const EMBLEMS = ["Hidden King", "Archmother"];  // the icon names of Valve's emblem of each side
 
 function isTeamCard(card) {

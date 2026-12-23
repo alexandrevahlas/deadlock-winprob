@@ -2050,6 +2050,7 @@
 {"type":"tick","t_s":2105,"p_team0":0.346379,"odds":"Amber 35% · 65% Sapphire"}
 {"type":"tick","t_s":2106,"p_team0":0.348789,"odds":"Amber 35% · 65% Sapphire"}
 {"type":"tick","t_s":2107,"p_team0":0.350456,"odds":"Amber 35% · 65% Sapphire"}
+{"type":"swing","id":"swing-2107-fight","start_s":2072,"t_s":2107,"before":0.821656,"after":0.350456,"on_air":true,"held":null,"flat":false,"trigger":null,"card":{"team":1,"lines":["Sapphire 18% → 65%","Sapphire takes the lead in win probability"],"header":"Takes the Lead","icon":"Takes the Lead","header_team":1,"credit":null,"rows":[{"label":"Kills","text":["0","3"]},{"label":"Souls","text":["+1.2k","+7.8k"]}],"stats":[{"label":"Kills","values":[0,3],"text":["0","3"]},{"label":"Souls gained","values":[1208.0,7832.0],"text":["+1.2k","+7.8k"]}],"cause":"Takes the lead","top_causes":[["Team fight",43.1],["Respawns",3.3],["Soul lead",0.7]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":2108,"p_team0":0.351448,"odds":"Amber 35% · 65% Sapphire"}
 {"type":"tick","t_s":2109,"p_team0":0.351007,"odds":"Amber 35% · 65% Sapphire"}
 {"type":"tick","t_s":2110,"p_team0":0.353455,"odds":"Amber 35% · 65% Sapphire"}
@@ -2060,7 +2061,7 @@
 {"type":"tick","t_s":2115,"p_team0":0.369039,"odds":"Amber 37% · 63% Sapphire"}
 {"type":"tick","t_s":2116,"p_team0":0.373152,"odds":"Amber 37% · 63% Sapphire"}
 {"type":"tick","t_s":2117,"p_team0":0.377285,"odds":"Amber 38% · 62% Sapphire"}
-{"type":"swing","id":"swing-2117-fight","start_s":2038,"t_s":2117,"before":0.794206,"after":0.377285,"on_air":true,"held":null,"flat":false,"trigger":null,"card":{"team":1,"lines":["Sapphire 21% → 62%","Sapphire takes the lead in win probability"],"header":"Takes the Lead","icon":"Takes the Lead","header_team":1,"credit":null,"rows":[{"label":"Kills","text":["2","4"]},{"label":"Souls","text":["+9.6k","+10.4k"]}],"stats":[{"label":"Kills","values":[2,4],"text":["2","4"]},{"label":"Souls gained","values":[9626.0,10411.0],"text":["+9.6k","+10.4k"]}],"cause":"Takes the lead","top_causes":[["Team fight",30.8],["Respawns",16.0],["Mid Boss",0.5]],"stolen":false,"rejuvs":null}}
+{"type":"swing","id":"swing-2117-fight","start_s":2038,"t_s":2117,"before":0.794206,"after":0.377285,"on_air":false,"held":"told by the card before","flat":false,"trigger":null,"card":{"team":1,"lines":["Sapphire 21% → 62%","Sapphire takes the lead in win probability"],"header":"Takes the Lead","icon":"Takes the Lead","header_team":1,"credit":null,"rows":[{"label":"Kills","text":["2","4"]},{"label":"Souls","text":["+9.6k","+10.4k"]}],"stats":[{"label":"Kills","values":[2,4],"text":["2","4"]},{"label":"Souls gained","values":[9626.0,10411.0],"text":["+9.6k","+10.4k"]}],"cause":"Takes the lead","top_causes":[["Team fight",30.8],["Respawns",16.0],["Mid Boss",0.5]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":2118,"p_team0":0.380081,"odds":"Amber 38% · 62% Sapphire"}
 {"type":"tick","t_s":2119,"p_team0":0.384292,"odds":"Amber 38% · 62% Sapphire"}
 {"type":"tick","t_s":2120,"p_team0":0.375973,"odds":"Amber 38% · 62% Sapphire"}
