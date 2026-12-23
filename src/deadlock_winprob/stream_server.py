@@ -676,7 +676,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
     parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame")
     parser.add_argument("--port", type=int, default=8765)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.from_s and not args.recording:
+        parser.error("--from needs --recording")
+    return args
 
 
 def main() -> None:

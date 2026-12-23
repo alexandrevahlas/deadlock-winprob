@@ -128,3 +128,12 @@ def test_a_time_that_is_no_clock_is_refused(monkeypatch: pytest.MonkeyPatch, cap
         stream_server.parse_args()
 
     assert "--from" in capsys.readouterr().err
+
+
+def test_a_live_match_cannot_start_from_a_time(monkeypatch: pytest.MonkeyPatch, capsys):
+    monkeypatch.setattr("sys.argv", ["stream_server", "--match-id", "158000001", "--from", "13:00"])
+
+    with pytest.raises(SystemExit):
+        stream_server.parse_args()
+
+    assert "--from needs --recording" in capsys.readouterr().err
