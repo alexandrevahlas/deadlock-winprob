@@ -455,6 +455,13 @@ def test_the_lead_right_after_a_defense_needs_10_points_of_its_own(low, airs):
     assert named(swings) == [(235, "Holds the base", 0.06, low), *([(245, "Takes the lead", low, 0.55)] if airs else [])]
 
 
+def test_a_lead_held_back_after_a_defense_makes_no_walker_wait():
+    p = steps((0, 0.24), (200, 0.18), (225, 0.60), (262, 0.75))
+    swings = cards(p, changes={**siege(0), 262: {"walkers_0": 1}})
+
+    assert named(swings) == [(235, "Takes the lead", 0.18, 0.60), (272, "Walker", 0.60, 0.75)]
+
+
 def test_what_a_team_gains_once_a_defense_put_it_ahead_is_a_big_fight():
     swings = held_base(((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66)))
 

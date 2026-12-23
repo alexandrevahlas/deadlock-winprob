@@ -147,8 +147,9 @@ class CardDetector:
         self.watch_bases(row)
         out = []
         for swing in swings:
-            swing = self.since_defense(swing)
-            kept = self.without_repeats(swing) if swing.on_air else swing
+            kept = self.since_defense(swing)
+            if kept.on_air:
+                kept = self.without_repeats(kept)
             if swing.on_air and not kept.on_air:
                 self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
             out.append(kept)
