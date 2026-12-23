@@ -2,6 +2,7 @@
 
 import hashlib
 import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,27 +33,44 @@ def check_container(run: Run) -> Check:
     messages = {
         "running": (True, "live-events container running"),
         "stopped": (True, "live-events container stopped; `winprob watch` starts it"),
-        "missing": (False, "no live-events container: build the image (README, Live feed), `winprob watch` then runs it"),
+        "missing": (False, "no live-events container: build the image, `winprob start` or `winprob watch` then runs it"),
         "no docker": (False, "Docker is not running: start Docker Desktop"),
     }
     ok, message = messages[state]
     return Check("docker", ok, message)
 
 
-def check_image(run: Run, patch: Path = PATCH) -> Check:
+def build_command(patch: Path = PATCH) -> list[str]:
+    """Builds the live feed from server/Dockerfile. The label says from which patch."""
+    label = f"{PATCH_LABEL}={hashlib.sha256(patch.read_bytes()).hexdigest()}"
+    return ["docker", "build", "--progress=plain", "-t", IMAGE, "--label", label, str(patch.parent)]
+
+
+def image_state(run: Run, patch: Path = PATCH) -> str:
+    """"current", "missing", "unlabelled", "another patch", or "no docker"."""
     try:
         result = run(["docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{PATCH_LABEL}"}}}}', IMAGE])
-    except (FileNotFoundError, OSError):
-        return Check("image", False, "Docker is not available")
+    except (OSError, subprocess.TimeoutExpired):
+        return "no docker"
     if result.returncode != 0:
-        return Check("image", False, f"no image {IMAGE}: build it with the README steps")
+        return "missing" if "No such" in result.stderr else "no docker"  # it answers with other errors while it starts
     label = result.stdout.strip()
-    current = hashlib.sha256(patch.read_bytes()).hexdigest()
     if not label or label == "<no value>":
-        return Check("image", False, f"{IMAGE} has no {PATCH_LABEL} label: rebuild with --label {PATCH_LABEL}={current} to check it")
-    if label != current:
-        return Check("image", False, f"{IMAGE} was built from another patch: rebuild it")
-    return Check("image", True, f"{IMAGE} built from the current patch")
+        return "unlabelled"
+    return "current" if label == hashlib.sha256(patch.read_bytes()).hexdigest() else "another patch"
+
+
+def check_image(run: Run, patch: Path = PATCH) -> Check:
+    build = f"press Install on the start page, or run `{' '.join(build_command(patch))}`"
+    messages = {
+        "current": f"{IMAGE} built from the current patch",
+        "missing": f"no image {IMAGE}: {build}",
+        "unlabelled": f"{IMAGE} has no {PATCH_LABEL} label to check it: rebuild with --label, {build}",
+        "another patch": f"{IMAGE} was built from another patch: rebuild it, {build}",
+        "no docker": "Docker is not available",
+    }
+    state = image_state(run, patch)
+    return Check("image", state == "current", messages[state])
 
 
 def check_file(name: str, path: Path, fix: str) -> Check:

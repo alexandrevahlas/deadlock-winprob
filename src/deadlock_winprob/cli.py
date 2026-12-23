@@ -81,11 +81,10 @@ def cmd_viewer(args: argparse.Namespace) -> int:
 
 def cmd_start(args: argparse.Namespace) -> int:
     try:
-        run_start(args.port, args.viewer_port, not args.no_browser)
+        return run_start(args.port, args.viewer_port, not args.no_browser)
     except WatchError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    return 0
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:

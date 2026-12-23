@@ -82,6 +82,9 @@ button:disabled, input:disabled { opacity: 0.45; cursor: default; }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 0 34px; padding: 14px 20px; border: 1px solid var(--gold); background: #0a3d46; }
 .notice > p:first-child { flex: 1 1 300px; }
+#setup .notice { margin-bottom: 14px; }
+#setup .notice:last-child { margin-bottom: 34px; }
+#setup p { overflow-wrap: anywhere; }
 .notice > p b { font-weight: 600; }
 #team-form { display: block; padding: 14px 20px 18px; font-size: 14px; text-align: left; }
 .side > #team-form { width: 100%; margin: 0; padding: 0; border: 0; background: none; }
