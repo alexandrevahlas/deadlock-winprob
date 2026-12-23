@@ -57,11 +57,11 @@ function fitName(e) {
     shrink(e);
 }
 
-function header(message, c) {
+function header(c) {
     const box = element("div", "event");
-    if (c.header_team !== null && c.cause === "Takes the lead") box.append(element("div", "line team t" + c.header_team, settings.team_names[c.header_team]));
+    if (isTeamCard(c)) box.append(element("div", "line team t" + c.header_team, settings.team_names[c.header_team]));
     const line = element("div", "line");
-    line.append(element("span", "what", c.header), element("time", "", clock(message.t_s)));
+    line.append(element("span", "what", c.header));
     box.append(line);
     return box;
 }
@@ -101,13 +101,12 @@ function buildCard(message) {
     const before = percents(message.before), after = percents(message.after);
     const still = isStill(message);
     const plate = element("div", "plate");
-    plate.append(element("div", "frame"), header(message, c));
+    plate.append(element("div", "frame"), header(c));
     if (c.credit) plate.append(credit(c.credit));
     card.className = "card shown" + (still ? " still" : "");
     const middle = dial({
         before: still ? message.after : message.before, after: message.after,
-        picture: swingPicture(c, settings), icon: c.icon, time: clock(message.t_s),
-        onMissing: () => card.classList.add("no-picture"),  // the header then leaves the time to the dial
+        ...centreOf(c, settings),
     });
     plate.append(middle, element("div", "base"));
     const figures = element("div", "figures"), teams = element("div", "teams");

@@ -14,12 +14,13 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import InvalidStatus
 
 from deadlock_winprob import stream_server
-from deadlock_winprob.cards import HEADERS, icon_name
+from deadlock_winprob.cards import HEADERS, TEAM_CAUSES, icon_name
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
 from deadlock_winprob.stream_server import StreamServer, allowed_origins, asset
 from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, STARTING_TEAMS, load_teams
 
 ROOT = Path(__file__).parent.parent
+EMBLEMS = {"Hidden King", "Archmother"}  # of Amber's side and of Sapphire's
 
 
 def server(folder: Path, **settings) -> StreamServer:
@@ -276,7 +277,7 @@ def test_the_shipped_icons_are_set_for_headers_that_cards_use():
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
 
-    assert set(icons) <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
+    assert set(icons) - EMBLEMS <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
     assert {icon_name(cause, team) for cause in objectives for team in (0, 1)} <= set(icons)
 
 
@@ -284,8 +285,9 @@ def test_every_card_header_is_in_the_icon_settings():
     causes = [cause for cause in HEADERS if cause != "Mid Boss stolen"]
     headers = {icon_name(cause, team) for cause in causes for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
     headers -= {HEADERS["Team fight"], HEADERS["Soul lead"]}  # these stay on the panel
+    headers -= {HEADERS[cause] for cause in TEAM_CAUSES}  # these show a logo or an emblem
 
-    assert headers == set(load_stream_settings().icons)
+    assert headers | EMBLEMS == set(load_stream_settings().icons)
 
 
 def test_the_icons_and_starting_logos_ship_with_the_repo_and_logos_added_on_the_panel_do_not():

@@ -6,18 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from deadlock_winprob.cards import swing_cause
+from deadlock_winprob.big_moments import detect_cards
+from deadlock_winprob.cards import TEAM_CAUSES, swing_cause
 from deadlock_winprob.delivery import swing_message
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_runner import DEFAULT_MODEL, run
 from deadlock_winprob.model import load
-from deadlock_winprob.swings import OBJECTIVES, detect_swings, load_config
+from deadlock_winprob.swings import OBJECTIVES, load_config
 
 pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1")
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
-    157245594: 6, 157278939: 4, 157279687: 1, 157279879: 2, 157312094: 4, 157312444: 2, 157337251: 10, 157348296: 5,
-    157734009: 5, 157778559: 6, 157786858: 0,
+    157245594: 8, 157278939: 5, 157279687: 1, 157279879: 5, 157312094: 4, 157312444: 2, 157337251: 14, 157348296: 6,
+    157734009: 7, 157778559: 9, 157786858: 0,
 }  # fmt: skip
 LEADS = {  # match -> (second, team) of each Takes the Lead card
     157245594: [(19 * 60 + 32, 1)],
@@ -27,17 +28,17 @@ LEADS = {  # match -> (second, team) of each Takes the Lead card
 
 
 @pytest.mark.parametrize("match_id", ON_AIR)
-def test_every_card_on_air_names_an_objective_a_recap_or_a_team_that_takes_the_lead(match_id):
+def test_every_card_on_air_names_an_objective_a_recap_or_a_team(match_id):
     recording = RECORDINGS / f"{match_id}.jsonl.gz"
     if not recording.exists():
         pytest.skip("no recording")
     model, config = load(DEFAULT_MODEL), load_config()
-    swings = detect_swings(list(run(read_recording(recording), model)), config, lambda swing: swing_cause(model, swing))
+    swings = detect_cards(list(run(read_recording(recording), model)), config, lambda swing: swing_cause(model, swing))
     on_air = [s for s in swings if s.on_air]
     cards = [swing_message(s, model, config, ("Amber", "Sapphire"))["card"] for s in on_air]
 
     assert len(on_air) == ON_AIR[match_id]
-    assert {c["cause"] for c in cards} <= OBJECTIVES | {"End of lanes", "Rejuv push", "Rift", "Takes the lead"}
+    assert {c["cause"] for c in cards} <= OBJECTIVES | {"End of lanes", "Rejuv push", "Rift", *TEAM_CAUSES}
     leads = [(s.end_s, c["team"]) for s, c in zip(on_air, cards) if c["cause"] == "Takes the lead"]
     assert leads == LEADS.get(match_id, [])
     if match_id == 157278939:

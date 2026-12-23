@@ -3,8 +3,8 @@
 A card at the end of a fight names what happened in it, not the biggest model cause: the Patron if the
 gaining team took it, else the building kind or the Mid Boss it took with the most points, else "Team
 fight" if it won the kills, else the biggest cause. Lane Guardians are named only when they are the
-biggest cause. A fight with no objective airs under the name of the team that takes the lead (see
-swings.takes_lead). The panel shows the top 3 causes with their points, with each second's souls
+biggest cause. A fight with no objective, or a comeback, airs under the name of its team (see
+swings.takes_lead and big_moments.py). The panel shows the top 3 causes with their points, with each second's souls
 credited to that second's kills and buildings.
 """
 
@@ -33,6 +33,8 @@ TEXT = {
     "End of lanes": "End of lanes",
     "Rift": "Unstable Rift",
     "Takes the lead": "{team} takes the lead in win probability",
+    "Wins the fight": "{team} wins the fight",
+    "Comeback": "{team} comeback",
     "had the buff": "had the buff",
     "took the rift": "took the rift",
     "split buff": "Rejuvenators",
@@ -63,8 +65,12 @@ HEADERS = {
     "End of lanes": "End of Lanes",
     "Rejuv push": "Rejuvenator Buff Recap",
     "Rift": "Unstable Rift",
+    # These follow the team's name, and their picture is its logo.
+    "Takes the lead": "Takes the Lead",
+    "Wins the fight": "Wins the Fight",
+    "Comeback": "Comeback",
 }
-LEAD_HEADER = "Takes the Lead"  # after the team's name; its picture is the team's logo
+TEAM_CAUSES = ("Takes the lead", "Wins the fight", "Comeback")
 # The pictures of a fallen Patron and Shrine, by the team that lost it.
 LOST_ICONS = {
     "Patron": ("Hidden King Down", "Archmother Down"),
@@ -175,8 +181,6 @@ def cause_line(
         if table is TEXT and mid_boss is not None and sum(mid_boss["pickups"]):
             line += TEXT["rejuvs"].format(mine=mid_boss["pickups"][team], theirs=mid_boss["pickups"][1 - team])
         return line
-    if cause == "Takes the lead" and table is HEADERS:
-        return LEAD_HEADER
     if cause in BUILDING_FEATURE:
         name = f"{BUILDING_FEATURE[cause]}_{team}"
         n = after["features"][name] - before["features"][name]
@@ -190,8 +194,6 @@ def icon_name(cause: str, team: int, mid_boss: dict[str, Any] | None = None) -> 
     that "2 Walkers Down" shows the "Walker Down" icon. A Patron or Shrine taken by `team` is the other team's."""
     if cause in LOST_ICONS:
         return LOST_ICONS[cause][1 - team]
-    if cause == "Takes the lead":
-        return LEAD_HEADER
     if cause == "Mid Boss":
         return HEADERS["Mid Boss stolen" if is_stolen(mid_boss) else "Mid Boss"]
     header = HEADERS[cause]
@@ -270,7 +272,7 @@ def make_card(
 ) -> dict[str, Any]:
     """A card for the swing from runner row `before` to runner row `after`, told from the side of
     the team that gained: two lines for the overlay, and the top causes with points for the panel.
-    trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second
+    trigger is what fired the card, None for a fight (see Swing); rows are every second
     from before to after, to credit souls to their events; owner is the team the trigger belongs to
     (the team with the Rejuvenator buff, or that took the rift); lead is a fight named after the team
     that takes the lead. A Patron card is told from the side of the team that took it."""
@@ -294,7 +296,7 @@ def make_card(
         ],
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
         "icon": icon_name(cause, team, mid_boss),
-        "header_team": team if cause == "Takes the lead" else owner if cause in ("Rejuv push", "Rift") else None,
+        "header_team": team if cause in TEAM_CAUSES else owner if cause in ("Rejuv push", "Rift") else None,
         "credit": buff_credit(cause, owner, after, start_s),
         "rows": card_rows(cause, before, after),
         "stats": card_stats(cause, before, after, mid_boss),

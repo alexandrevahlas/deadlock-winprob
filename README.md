@@ -2,7 +2,7 @@
 
 Live win probability for Deadlock esports broadcasts, built for Deadlock Night Shift.
 
-<img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Patron Down, Mid Boss Down, two Rejuvenator Buff Recaps, Unstable Rift and End of Lanes">
+<img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Wins the Fight, Comeback, Mid Boss Down, Patron Down, Rejuvenator Buff Recap and Unstable Rift">
 
 - **On stream:** a card when a fight or an objective moves the odds. The dial and both % move from the odds before to the odds after.
 - **For the caster:** a private page with the live odds and the reasons behind each swing.
@@ -37,7 +37,7 @@ The program runs with [uv](https://docs.astral.sh/uv/), and `Start.command` asks
 
 ### Cards on stream
 
-A card airs when a fight that took an objective moved the odds by 8 points or more: 10 seconds after a Walker or a rift, at the end of the fight for the rest. A fight without an objective airs only if it changed the favourite and moved the odds by 10. One card sums up the lanes, even after a small change; a Rejuvenator buff gets one if it moved the odds by 8, and a rift if its team gained 8. A Patron always gets its card, in the second it falls. What else starts while a buff runs waits for its recap, except a Walker or a Shrine. Two cards are at least 40 seconds apart, and nothing airs before the end of lanes. In 8 recorded matches that gave 2.1 cards on air per 10 minutes, up to 4.8.
+A card airs when a fight that took an objective moved the odds by 8 points or more: 10 seconds after a Walker, a Shrine or a rift, at the end of the fight for the rest. A fight without an objective airs if it changed the favourite and moved the odds by 10, or if it moved them by 12. A team that was under 45% and climbs 20 points over several fights gets a comeback card, and a Mid Boss gets one from 5 points. One card sums up the lanes when the third Guardian or the first Walker falls, from 9:00 on, even after a small change; a Rejuvenator buff gets one if it moved the odds by 8 since its Mid Boss card, if there was one, and a rift if its team gained 8. A Patron always gets its card, in the second it falls. What else starts while a buff runs waits for its recap, except a Walker or a Shrine. Two cards are at least 40 seconds apart, except that an objective never waits for a fight, a comeback or an early Mid Boss card. Nothing airs before the end of lanes. In 8 recorded matches that gave 2.8 cards on air per 10 minutes, up to 6.4.
 
 A one-line odds bar can stay on screen instead. It hides by itself while the feed is late, so an old % does not stay on stream.
 
@@ -66,7 +66,7 @@ All numbers come from the reports in `docs/`, with 95% intervals.
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | all 44 causes the match data can confirm match it (34 cards on air, 34 held back); 2.1 cards on air per 10 minutes, up to 4.8 |
+| Swing cards (8 recorded matches) | all 48 causes the match data can confirm match it (45 cards on air, 31 held back); 2.8 cards on air per 10 minutes, up to 6.4 |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 What to know before trusting a number:

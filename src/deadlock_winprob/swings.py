@@ -9,21 +9,23 @@ kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the
 - A Mid Boss makes its own swing once its claim is settled: all three Rejuvenators picked up, or
   mid_boss_settle_s after the kill, so a steal is never credited to the killer. It moves the
   baseline to its own second.
-
+- A Walker, a Shrine or a rift makes its swing objective_settle_s after it falls if it can air then,
+  and moves the baseline there (see early_swing).
 - A Patron makes its own swing in the second it falls, whatever the change. It always goes on air: none
   of the rules below holds it. It too moves the baseline to its own second.
 
 A slow drift with no fight is never a swing.
 
-Three recaps are made whatever the change: the end of the laning phase and a Rejuvenator buff when it
-ends, once the fight going on is over, and a rift once a team secures it (see rift_swing).
+Three recaps are made whatever the change: the end of the laning phase in the second it ends, a
+Rejuvenator buff when it ends, once the fight going on is over, and a rift once a team secures it (see
+rift_swing). The rest of a fight going on at the end of lanes is measured from that card.
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
 airs before the end of lanes, what starts during a Rejuvenator buff waits for its recap unless its
-card names a Walker or a Shrine, two cards are at least cooldown_s apart, a fight airs only if its
+card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a fight airs only if its
 card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
 only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
-has no minimum.
+has no minimum. big_moments.py adds cards beside these.
 """
 
 import tomllib
@@ -67,6 +69,15 @@ class SwingConfig:
     lanes_end_cap_s: int = 840
     lead_pts: float = 10
     objective_settle_s: int = 10
+    # The cards of big_moments.py.
+    mid_boss_pts: float = 5
+    mid_boss_small_s: int = 30
+    mid_boss_card_s: int = 45
+    big_fight_pts: float = 12
+    comeback_pts: float = 20
+    comeback_below: int = 45
+    comeback_back_s: int = 150
+    untold_fight_s: int = 30
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -82,9 +93,10 @@ class Swing:
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
-    trigger: str | None = None  # "Mid Boss", "Patron" or a recap; None at a fight's end
+    trigger: str | None = None  # "Mid Boss", "Patron", a recap, "Wins the fight" or "Comeback"; None at a fight's end
     team: int | None = None  # the team that took the trigger
-    lead: bool = False  # a fight that names no objective and changes the favourite: see takes_lead
+    lead: bool = False  # a fight or a comeback that names no objective and changes the favourite: see takes_lead
+    extra: bool = False  # a recap that airs only as it counts from a Mid Boss card: it takes no other card's place
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     after_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     rows: list[dict[str, Any]] = field(default_factory=list, compare=False, repr=False)  # baseline to end_s
@@ -154,9 +166,19 @@ def outlasts(push: dict[str, Any], gap: dict[str, Any]) -> bool:
     return "gap_to_s" in gap and push["ends_s"] is not None and gap["gap_to_s"] < push["ends_s"]
 
 
+def took_building(team: int, before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Whether the team took a Walker or a Shrine between two rows."""
+    return any(after["features"][f"{name}_{team}"] > before["features"][f"{name}_{team}"] for name in ("walkers", "shrines"))
+
+
+def walkers_down(row: dict[str, Any]) -> int:
+    return row["features"]["walkers_0"] + row["features"]["walkers_1"]
+
+
 def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
-    """A fight measured from the row `base`. all_rows runs from its start, whatever cards moved its base."""
-    return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "walker": None}
+    """A fight measured from the row `base`. all_rows runs from its start, or from the End
+    of lanes card, whatever other cards moved its base."""
+    return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "building": None}
 
 
 class SwingDetector:
@@ -174,7 +196,6 @@ class SwingDetector:
         self.pushes_done: set[int] = set()
         self.first_row: dict[str, Any] | None = None
         self.lanes_done = False
-        self.lanes_recap: dict[str, Any] = {}  # see waits
         self.rift: dict[str, Any] | None = None  # a secured rift waiting for its fight to end
 
     def feed(self, row: dict[str, Any]) -> list[Swing]:
@@ -192,7 +213,7 @@ class SwingDetector:
         self.recent = [*self.recent, row][-self.config.hold_s :]
         previous, self.previous = self.previous, row
         laning = not self.lanes_done
-        buff_s = min((push["base"]["t_s"] + 1 for push in self.pushes.values()), default=None)
+        buff_s = min((push["first"]["t_s"] + 1 for push in self.pushes.values()), default=None)
         if previous is not None and is_event(previous["features"], row["features"]):
             if self.fight is None:
                 self.fight = new_fight(previous, t_s)
@@ -200,17 +221,17 @@ class SwingDetector:
             if mid_boss_killed(previous["features"], row["features"]) and self.fight["mid_boss_s"] is None:
                 self.fight["mid_boss_s"] = t_s
             for team in (0, 1):
-                if row["features"][f"walkers_{team}"] > previous["features"][f"walkers_{team}"]:
-                    self.fight["walker"] = (t_s, team)
+                if took_building(team, previous, row):
+                    self.fight["building"] = (t_s, team)
         patron = self.patron_swing(previous, row)
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
-        if swings[1] is not None and self.recap_held(swings[1]) is None:
+        if swings[1] is not None and not swings[1].extra and self.recap_held(swings[1]) is None:
             buff_s = 0  # the buff's recap goes out in this second and covers whatever else ends in it
         elif swings == [None, None] and (early := self.early_swing(row, laning, buff_s)) is not None:
             return [early]
         in_rift = self.rift_covers_fight(row, buff_s)
-        swings += [self.rift_swing(row), self.lanes_swing(row)]
+        swings += [self.rift_swing(row), *self.lanes_swings(row)]
         out = [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
         return out if patron is None else [patron, *out]
 
@@ -240,12 +261,12 @@ class SwingDetector:
         return None
 
     def early_swing(self, row: dict[str, Any], laning: bool, buff_s: int | None) -> Swing | None:
-        """The card of a Walker or a rift objective_settle_s after it falls, without waiting for the
+        """The card of a Walker, a Shrine or a rift objective_settle_s after it falls, without waiting for the
         end of the fight, if it airs. The rest of the fight is then measured from there. If it does
         not air, nothing changes: the end of the fight tells it as usual."""
         if self.fight is not None and self.fight["mid_boss_s"] is not None:
             return None  # who claims the Mid Boss is not known yet
-        for swing, team in (self.walker_due(row), self.rift_due(row)):
+        for swing, team in (self.building_due(row), self.rift_due(row)):
             if swing is None or team is None or gained(team, swing.before, swing.after) < self.config.threshold_pts:
                 continue
             swing = self.decided(swing, laning, buff_s, in_rift=False)
@@ -254,12 +275,12 @@ class SwingDetector:
                 return swing
         return None
 
-    def walker_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
-        """The fight so far and the team that took its last Walker, objective_settle_s after it fell."""
+    def building_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
+        """The fight so far and the team that took its last Walker or Shrine, objective_settle_s after it fell."""
         fight = self.fight
-        if fight is None or fight["walker"] is None or row["t_s"] < fight["walker"][0] + self.config.objective_settle_s:
+        if fight is None or fight["building"] is None or row["t_s"] < fight["building"][0] + self.config.objective_settle_s:
             return None, None
-        team, fight["walker"] = fight["walker"][1], None
+        team, fight["building"] = fight["building"][1], None
         return self.make_swing(row), team
 
     def rift_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
@@ -289,7 +310,7 @@ class SwingDetector:
         swing = self.with_lead(swing)
         if held is None and not swing.lead and not self.names_objective(swing):
             held = "no objective"
-        if held is None:
+        if held is None and not swing.extra and swing.trigger != "End of lanes":
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
 
@@ -402,27 +423,40 @@ class SwingDetector:
             rows=rift["rows"],
         )
 
-    def lanes_swing(self, row: dict[str, Any]) -> Swing | None:
-        """The end of the laning phase: once lanes_end_guardians lane Guardians are down, never
-        before lanes_end_floor_s and at lanes_end_cap_s at the latest, sent only once the
-        fight going on is over. A stream joined after the laning phase ended has none."""
+    def lanes_swings(self, row: dict[str, Any]) -> list[Swing]:
+        """The end of the laning phase, in its second: once lanes_end_guardians lane Guardians or a
+        Walker are down, never before lanes_end_floor_s and at lanes_end_cap_s at the latest. The fight going
+        on is cut there: what it moved so far goes to the panel. A Walker that falls in that second is left
+        to its own card. A stream joined after the laning phase has none."""
         if self.first_row is None:
             self.first_row = row
             self.lanes_done = self.lanes_over(row)  # they ended before the stream was joined
-            return None
-        if self.lanes_done or not self.lanes_over(row) or self.waits(self.lanes_recap):
-            return None
+            return []
+        if self.lanes_done or not self.lanes_over(row):
+            return []
         self.lanes_done = True
-        return Swing(
+        last = row
+        if len(self.recent) > 1 and walkers_down(row) > walkers_down(self.recent[-2]):
+            last = self.recent[-2]
+        card = Swing(
             start_s=self.first_row["t_s"],
             end_s=row["t_s"],
             before=self.first_row["p_team0"],
-            after=row["p_team0"],
+            after=last["p_team0"],
             trigger="End of lanes",
-            team=0 if row["p_team0"] >= 0.5 else 1,
+            team=0 if last["p_team0"] >= 0.5 else 1,
             before_row=self.first_row,
-            after_row=row,
+            after_row=last,
         )
+        moved = self.fight is not None and abs(points(self.fight["base"]["p_team0"], last["p_team0"])) >= self.config.threshold_pts
+        swings = [self.make_swing(last), card] if moved else [card]
+        self.measure_from(last, rift_told=False)
+        if self.fight is not None:
+            self.fight["all_rows"] = [last]  # a rift secured later in this fight does not tell the lanes again
+            if last is not row:
+                self.fight["rows"].append(row)
+                self.fight["all_rows"].append(row)
+        return swings
 
     def fight_swing(self, row: dict[str, Any]) -> Swing | None:
         """The swing of the fight going on, if a Mid Boss settles or the fight is over in this second."""
@@ -452,7 +486,8 @@ class SwingDetector:
         f, t_s = row["features"], row["t_s"]
         if t_s >= self.config.lanes_end_cap_s:
             return True
-        return t_s >= self.config.lanes_end_floor_s and f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians
+        enough = f["guardians_0"] + f["guardians_1"] >= self.config.lanes_end_guardians or walkers_down(row) > 0
+        return t_s >= self.config.lanes_end_floor_s and enough
 
     def push_swing(self, row: dict[str, Any]) -> Swing | None:
         """A recap of a Rejuvenator buff, from its first pickup to when it ends (its window runs out
@@ -466,7 +501,8 @@ class SwingDetector:
                 if not self.first_pickup(key):
                     self.pushes_done.add(key)  # its start was not seen: no recap
                     continue
-                self.pushes[key] = {"base": self.previous_or(row), "rows": [], "team": None, "ends_s": None}
+                base = self.previous_or(row)
+                self.pushes[key] = {"first": base, "base": base, "rows": [], "team": None, "ends_s": None}
             if key not in self.pushes:
                 continue
             push = self.pushes[key]
@@ -478,6 +514,12 @@ class SwingDetector:
                 out = self.recap_swing(self.pushes.pop(key), row)
         return out
 
+    def recaps_from(self, row: dict[str, Any]) -> None:
+        """Measure the recap of the buff under way from this second, as a Mid Boss card has just told what
+        came before."""
+        for push in self.pushes.values():
+            push["base"], push["rows"] = row, []
+
     def recap_swing(self, push: dict[str, Any], row: dict[str, Any]) -> Swing:
         base = push["base"]
         return Swing(
@@ -487,6 +529,7 @@ class SwingDetector:
             after=row["p_team0"],
             trigger="Rejuv push",
             team=push["team"],
+            extra=base is not push["first"] and abs(points(push["first"]["p_team0"], row["p_team0"])) < self.config.threshold_pts,
             before_row=base,
             after_row=row,
             rows=[base, *push["rows"]],

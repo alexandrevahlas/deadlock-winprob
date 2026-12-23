@@ -5,6 +5,7 @@ from functools import cache
 
 import pytest
 
+from deadlock_winprob.cards import TEAM_CAUSES
 from deadlock_winprob.delivery import load_stream_settings
 from dial_fixtures import message
 from pages import FRONTEND, LOOK, needs_browser, play
@@ -137,7 +138,7 @@ def test_a_swing_says_who_gained_from_what_to_what():
     assert lead["title"] == "Buff Enjoyers takes the lead in win probability"
     assert lanes["odds"] == "Leviathan 50%, Buff Enjoyers 50%"
     assert view("sides")["swings"][1]["title"] == "Sapphire takes the lead in win probability"
-    assert view("sides")["swings"][1]["dial"]["picture"] is None  # no team picked, so no logo
+    assert view("sides")["swings"][1]["dial"]["picture"] == ICONS["Archmother"]  # no team picked, so the emblem of the side
 
 
 def test_a_swing_keeps_its_causes_and_its_kills_and_souls():
@@ -199,9 +200,10 @@ def test_the_name_of_every_hero_of_the_sample_is_whole(size):
 
 def test_the_tracked_sample_shows_a_picture_for_every_objective():
     header, *messages = [json.loads(line) for line in SAMPLE.read_text().splitlines()]
-    swings = [m for m in messages if m["type"] == "swing" and m["card"]["cause"] != "Takes the lead"]
+    swings = [m for m in messages if m["type"] == "swing" and m["card"]["cause"] not in TEAM_CAUSES]
     assert swings
     assert {m["card"]["icon"] for m in swings} - {"Team Fight"} <= set(ICONS)
+    assert {m["card"]["cause"] for m in messages if m["type"] == "swing" and m["on_air"]} >= set(TEAM_CAUSES)
 
 
 def test_the_viewer_never_says_live_over_an_old_percent():

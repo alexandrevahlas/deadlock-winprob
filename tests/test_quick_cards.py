@@ -1,4 +1,4 @@
-"""A Walker or a rift gets its card 10 s after it falls, without waiting for the end of the fight."""
+"""A Walker, a Shrine or a rift gets its card 10 s after it falls, without waiting for the end of the fight."""
 
 from dataclasses import replace
 
@@ -25,14 +25,15 @@ def changes(swings):
 
 
 @pytest.mark.parametrize("team", [0, 1])
-def test_a_walker_gets_its_card_10_seconds_later_from_the_start_of_the_fight(team):
+@pytest.mark.parametrize(("feature", "name"), [("walkers", "Walker"), ("shrines", "Shrine")])
+def test_a_walker_or_a_shrine_gets_its_card_10_seconds_later_from_the_start_of_the_fight(feature, name, team):
     side = lambda p: p if team == 0 else round(1 - p, 2)
     p = steps((0, side(0.40)), (205, side(0.45)), (222, side(0.60)))
 
-    swings = cards(p, events=BUSY, changes={220: {f"walkers_{team}": 1}})
+    swings = cards(p, events=BUSY, changes={220: {f"{feature}_{team}": 1}})
 
     assert changes(swings) == [(230, side(0.40), side(0.60), None, None)]
-    assert cause(swings[0]) == "Walker"
+    assert cause(swings[0]) == name
 
 
 def test_what_follows_the_card_is_measured_from_it():
@@ -64,10 +65,19 @@ def test_a_walker_too_soon_after_a_card_does_not_cut_the_fight():
     assert changes(swings) == [(210, 0.30, 0.45, None, None), (270, 0.45, 0.60, None, None)]
 
 
-def test_a_shrine_waits_for_the_end_of_the_fight():
-    p = steps((0, 0.40), (222, 0.60))
+@pytest.mark.parametrize(("second_s", "expected"), [(226, [(236, 0.40, 0.70)]), (240, [(230, 0.40, 0.60), (270, 0.60, 0.70)])])
+def test_two_shrines_do_not_get_two_cards_in_a_row(second_s, expected):
+    p = steps((0, 0.40), (222, 0.60), (second_s, 0.70))
+    swings = cards(p, events=BUSY, changes={220: {"shrines_0": 1}, second_s: {"shrines_0": 1}})
 
-    assert told(cards(p, events=BUSY, changes={220: {"shrines_0": 1}})) == [(270, None, None)]
+    assert [(s.end_s, round(s.before, 2), round(s.after, 2)) for s in swings if s.on_air] == expected
+
+
+def test_a_patron_right_after_a_shrine_keeps_its_card():
+    p = steps((0, 0.40), (222, 0.60), (236, 0.80))
+    swings = cards(p, events=BUSY, changes={220: {"shrines_0": 1}, 236: {"patrons_0": 1}})
+
+    assert changes(swings)[:2] == [(230, 0.40, 0.60, None, None), (236, 0.60, 0.80, "Patron", None)]
 
 
 def test_a_rift_gets_its_card_10_seconds_later_from_the_start_of_the_fight():

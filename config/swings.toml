@@ -26,9 +26,10 @@ cooldown_s = 40
 # kill, so that a steal (the other team's pickup moves the claim) is never credited to the killer.
 mid_boss_settle_s = 20
 
-# The end-of-lanes card, the first one on air: once this many of the six lane Guardians are down
+# The end-of-lanes card, the first one on air: once this many of the six lane Guardians, or a Walker, are down
 # (the Deadlock wiki's "half the towers"), never before lanes_end_floor_s (Statlocker's 9:00 laning
-# cutoff) and at lanes_end_cap_s at the latest, once the fight going on is over.
+# cutoff) and at lanes_end_cap_s at the latest. It does not wait for the end of a fight,
+# and no card waits cooldown_s after it but those of big moments below.
 lanes_end_guardians = 3
 lanes_end_floor_s = 540
 lanes_end_cap_s = 840
@@ -37,7 +38,29 @@ lanes_end_cap_s = 840
 # percentage points or more, and the favourite changed.
 lead_pts = 10
 
-# A Walker or a rift gets its card this many seconds after it falls, if its team gained threshold_pts
+# A Walker, a Shrine or a rift gets its card this many seconds after it falls, if its team gained threshold_pts
 # since the start of the fight, instead of waiting for quiet_s. hold_s does not apply to it. The rest of
 # the fight is then measured from there.
 objective_settle_s = 10
+
+# The cards of big moments below come beside the ones above: they never delay them, wait cooldown_s after
+# any card, and need the change to have held for hold_s.
+
+# A Mid Boss can also be measured from the second before it dies, for the team that holds it: a card from
+# threshold_pts at once, and from mid_boss_pts from mid_boss_small_s after the kill on, up to mid_boss_card_s.
+mid_boss_pts = 5
+mid_boss_small_s = 30
+mid_boss_card_s = 45
+
+# A fight with no objective airs as "<Team> Wins the Fight" from this many percentage points.
+big_fight_pts = 12
+
+# A comeback airs when a fight ends with a team this many percentage points above its lowest since the last
+# card, comeback_back_s back at most, if that lowest was under comeback_below percent.
+comeback_pts = 20
+comeback_below = 45
+comeback_back_s = 150
+
+# An objective's card also tells the fight before it, if that one ended this many seconds before or less,
+# went the same way and had no card.
+untold_fight_s = 30

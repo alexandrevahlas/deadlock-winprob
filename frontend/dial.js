@@ -27,14 +27,25 @@ function isStill(swing) {
     return swing.flat || swing.trigger === "End of lanes" || percents(swing.before)[0] === percents(swing.after)[0];
 }
 
-function swingPicture(card, settings) {
-    // The file in the middle of a swing's dial: the logo of the team that takes the lead, or the objective.
-    return (card.cause === "Takes the lead" ? settings.team_logos[card.team] : settings.icons[card.icon]) || "";
+const TEAM_TITLES = {"Takes the lead": " takes the lead in win probability", "Wins the fight": " wins the fight", "Comeback": " comeback"};
+const EMBLEMS = ["Hidden King", "Archmother"];  // the icon names of Valve's emblem of each side
+
+function isTeamCard(card) {
+    // A card named after its team, not after an objective.
+    return card.cause in TEAM_TITLES;
+}
+
+function centreOf(card, settings) {
+    // What is in the middle of a swing's dial: the team's logo, or the emblem of its side when it has
+    // none or it does not load; else the objective.
+    const areLogos = isTeamCard(card);
+    const files = areLogos ? [settings.team_logos[card.team], settings.icons[EMBLEMS[card.team]]] : [settings.icons[card.icon]];
+    return {pictures: files.filter(Boolean), areLogos, icon: card.icon};
 }
 
 function listTitle(card, names) {
-    // In a list the header alone would not say which team leads, nor in what.
-    return card.cause === "Takes the lead" ? names[card.team] + " takes the lead in win probability" : card.header;
+    // In a list the header alone would not say which team it is about, nor what it leads in.
+    return isTeamCard(card) ? names[card.team] + TEAM_TITLES[card.cause] : card.header;
 }
 
 function changeText(swing, names) {
@@ -102,17 +113,20 @@ function centrePicture(file, isLogo, onMissing) {
     return img;
 }
 
-function dial({before, after, picture, icon, time, onMissing}) {
+function dial({before, after, pictures = [], areLogos, icon, time}) {
     // A half circle split at the win probability of Team0, with the part it moved in a lighter tone.
-    // Without a picture the time takes its place.
+    // In its middle the first of the pictures that loads, or the time.
     const box = element("div", "dial " + (after >= before ? "t0" : "t1"));
     const centre = element("div", LIGHT_CENTRE.includes(icon) ? "centre light" : "centre");
-    const missing = () => {
-        box.classList.add("no-picture");
-        onMissing?.();
+    const show = ([file, ...others]) => {
+        if (!file) return box.classList.add("no-picture");
+        const picture = centrePicture(file, areLogos, () => {
+            picture.remove();
+            show(others);
+        });
+        centre.append(picture);
     };
-    if (picture) centre.append(centrePicture(picture, icon === "Takes the Lead", missing));
-    else missing();
+    show(pictures);
     if (time) centre.append(element("time", "", time));
     box.append(element("div", "rim"), element("div", "band"), element("div", "marker"), centre);
     turn(box, before, after);
@@ -138,7 +152,7 @@ function showNow(box, p, t_s) {
 
 function swingDial(swing, settings) {
     // The small dial of a swing in a list.
-    const box = dial({before: isStill(swing) ? swing.after : swing.before, after: swing.after, picture: swingPicture(swing.card, settings), icon: swing.card.icon});
+    const box = dial({before: isStill(swing) ? swing.after : swing.before, after: swing.after, ...centreOf(swing.card, settings)});
     box.classList.add("lined");
     return box;
 }

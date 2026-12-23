@@ -255,7 +255,7 @@ def test_every_overlay_header_is_title_case():
     headers = [h for value in HEADERS.values() for h in (value if isinstance(value, tuple) else (value,))]
 
     for header in headers:
-        words = [w for w in header.split() if w not in ("{n}", "of")]
+        words = [w for w in header.split() if w not in ("{n}", "of", "the")]
         assert all(w[0].isupper() for w in words), header
 
 
