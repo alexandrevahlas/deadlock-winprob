@@ -273,7 +273,8 @@ class CardDetector:
 
     def mid_boss_card(self, row: Row) -> Swing | None:
         """The card of the last Mid Boss, for the team holding it once its Rejuvenators are picked up: at
-        threshold_pts at once, at mid_boss_pts from mid_boss_small_s on. It waits while a Walker's or a Shrine's
+        threshold_pts at once, at mid_boss_pts from mid_boss_small_s on. From then on the fight that won it can
+        count too, from the team's lowest point in the mid_boss_fight_s before the kill. It waits while a Walker's or a Shrine's
         card is about to be decided, and while the fight has one of that team to tell: that card would show
         the same change again seconds later."""
         if self.boss_s is None:
@@ -290,6 +291,11 @@ class CardDetector:
             return None
         gain = self.held_gain(team, rows[0])
         if gain >= self.config.threshold_pts or (gain >= self.config.mid_boss_pts and waited >= self.config.mid_boss_small_s):
+            return between(rows, "Mid Boss", team)
+        if waited < self.config.mid_boss_small_s:
+            return None
+        rows = self.climb(team, self.boss_s - self.config.mid_boss_fight_s, self.last_told_s())
+        if rows is not None and rows[0]["t_s"] < self.boss_s and self.held_gain(team, rows[0]) >= self.config.threshold_pts:
             return between(rows, "Mid Boss", team)
         return None
 

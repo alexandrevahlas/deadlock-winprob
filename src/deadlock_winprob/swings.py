@@ -72,6 +72,7 @@ class SwingConfig:
     # The cards of big_moments.py.
     mid_boss_pts: float = 5
     mid_boss_small_s: int = 30
+    mid_boss_fight_s: int = 60
     mid_boss_card_s: int = 45
     big_fight_pts: float = 12
     comeback_pts: float = 20

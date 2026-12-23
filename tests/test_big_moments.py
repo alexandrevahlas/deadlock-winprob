@@ -67,6 +67,49 @@ def test_the_card_comes_within_45_seconds_or_not_at_all(gain_s, airs):
     assert any(s.on_air for s in swings) == airs
 
 
+FIGHT = ((0, 0.86), (170, 0.69), (190, 0.87), (221, 0.88))  # match 159713147: the other team gained first, then lost it all
+
+
+@pytest.mark.parametrize("team", [0, 1])
+def test_a_boss_that_gave_little_counts_the_fight_that_won_it_after_30_seconds(team):
+    p = steps(*[(at, flip(value, team)) for at, value in FIGHT])
+    match = {"events": (170, 180, 190, 210), "changes": killed(220, team), "mid_bosses": boss(220, team)}
+    [card] = [s for s in cards(p, **match) if s.on_air]
+
+    assert (card.end_s, card.trigger, card.team) == (250, "Mid Boss", team)
+    assert (card.before, card.after) == (flip(0.69, team), flip(0.88, team))
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        ((0, 0.69), (150, 0.87), (221, 0.88)),  # won more than a minute before the boss
+        ((0, 0.86), (170, 0.81), (190, 0.87), (221, 0.88)),  # 7 points
+        ((0, 0.86), (170, 0.69), (173, 0.87), (221, 0.88)),  # the low held 3 seconds only
+        ((0, 0.86), (170, 0.69), (190, 0.87), (221, 0.88), (247, 0.75)),  # lost again by then
+        ((0, 0.88), (230, 0.79), (240, 0.88)),  # lost and won back after the boss
+    ],
+)
+def test_the_fight_that_won_the_boss_is_not_counted(p):
+    swings = cards(steps(*p), changes=killed(220), mid_bosses=boss(220))
+
+    assert not [s for s in swings if s.on_air]
+
+
+def test_the_fight_that_won_the_boss_counts_once_its_points_held_5_seconds():
+    p = steps((0, 0.86), (170, 0.69), (190, 0.74), (249, 0.78))
+    [card] = [s for s in cards(p, changes=killed(220), mid_bosses=boss(220)) if s.on_air]
+
+    assert (card.end_s, card.before, card.after) == (253, 0.69, 0.78)
+
+
+def test_the_fight_that_won_the_boss_counts_from_the_card_before():
+    p = steps((0, 0.50), (171, 0.40), (185, 0.60), (205, 0.70), (221, 0.71))
+    swings = cards(p, events=(170,), changes={**killed(220), 178: {"walkers_0": 1}}, mid_bosses=boss(220))
+
+    assert named(swings) == [(188, "Walker", 0.50, 0.60), (250, "Mid Boss", 0.60, 0.71)]
+
+
 def test_a_stolen_boss_is_told_for_the_team_that_has_it_once_that_is_known():
     changes = {220: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 228: {"mid_boss_claims_1": 1}}
     [card] = [s for s in cards(steps((0, 0.60), (205, 0.70), (221, 0.62)), events=(205,), changes=changes, mid_bosses=boss(220, 1, killer=0, pickups_s=228)) if s.on_air]

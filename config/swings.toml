@@ -48,8 +48,11 @@ objective_settle_s = 10
 
 # A Mid Boss can also be measured from the second before it dies, for the team that holds it: a card from
 # threshold_pts at once, and from mid_boss_pts from mid_boss_small_s after the kill on, up to mid_boss_card_s.
+# From mid_boss_small_s on it can also count the fight that won it: from the team's lowest point in the
+# mid_boss_fight_s before the kill, at threshold_pts.
 mid_boss_pts = 5
 mid_boss_small_s = 30
+mid_boss_fight_s = 60
 mid_boss_card_s = 45
 
 # A fight with no objective airs as "<Team> Wins the Fight" from this many percentage points.
