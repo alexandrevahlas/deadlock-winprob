@@ -2,7 +2,7 @@
 
 Live win probability for Deadlock esports broadcasts, built for Deadlock Night Shift.
 
-<img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Patron Down, Mid Boss Down, two Rejuvenator Buff Recaps, Unstable Rift and End of Lanes">
+<img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Wins the Fight, Comeback, Mid Boss Down, Patron Down, Rejuvenator Buff Recap and Unstable Rift">
 
 - **On stream:** a card when a fight or an objective moves the odds. The dial and both % move from the odds before to the odds after.
 - **For the caster:** a private page with the live odds and the reasons behind each swing.
