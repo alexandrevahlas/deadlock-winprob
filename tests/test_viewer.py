@@ -403,6 +403,17 @@ def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeyp
     clock = [0.0]
     monkeypatch.setattr(viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0]))
 
+    feeds, up_to_date = [], {"type": "feed", "state": "live"}
+
+    def catching_up(m):
+        return m["state"] == "late" and m["silent_s"] == 0 and m["behind_s"] >= 35
+
+    def wait_until_told(found):
+        for _ in range(1000):
+            if any(found(m) for m in feeds[-1:]):
+                return
+            time.sleep(0.01)
+
     def stalled(url):
         """A minute of the match, 40 s of nothing, then five seconds of it each second."""
         for event in match_feed(130):
@@ -413,17 +424,25 @@ def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeyp
                 continue
             time.sleep(0.02)
             yield event
-            if s in (60, 129):
-                clock[0] = {60: 94, 129: 129}[s]  # 34 s after the last data, then up to date
-                time.sleep(0.6)
+            if s == 60:
+                clock[0] = 94  # 34 s after the last data
+                wait_until_told(lambda m: m == {"type": "feed", "state": "late", "silent_s": 34, "behind_s": 34})
+            elif s == 62:
+                wait_until_told(catching_up)
+            elif s == 129:
+                wait_until_told(lambda m: m == up_to_date)
+
+    def ended(page):
+        feeds[:] = [m for m in page.shown if m["type"] == "feed"]
+        return any(m["type"] == "end" for m in page.shown)
 
     async def play(page):
         await page.send("open", match_id=158000001)
-        await page.until(lambda: any(m["type"] == "end" for m in page.shown))
+        await page.until(lambda: ended(page), 40)
         states = [m for m in page.shown if m["type"] == "feed"]
         assert {"type": "feed", "state": "late", "silent_s": 34, "behind_s": 34} in states
-        assert any(m["state"] == "late" and m["silent_s"] == 0 and m["behind_s"] >= 35 for m in states)
-        assert states[-1] == {"type": "feed", "state": "live"}
+        assert any(catching_up(m) for m in states)
+        assert states[-1] == up_to_date
         assert viewer.session_message()["feed"] == {"state": "live"}  # for a page that opens now
 
     viewer = viewer_for(files, Api(), feed=stalled)

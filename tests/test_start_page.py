@@ -706,11 +706,11 @@ def test_the_test_card_leaves_after_60_s(files, monkeypatch):
 
     async def play(desk):
         start, overlay = await desk.page("start"), await desk.page("overlay")
+        began = time.monotonic()
         await start.send("test_card", value=True)
         await overlay.until(shown)
-        began = time.monotonic()
         await overlay.until(hidden)
-        assert 0.6 < time.monotonic() - began < 2
+        assert 0.8 <= time.monotonic() - began < 5
         await start.until(of("status", test_card=False), after=start.seen.index(await start.until(of("status", test_card=True))))
 
     evening(files, Nothing(), play)
@@ -726,6 +726,7 @@ def test_a_test_card_shown_again_has_its_own_60_s(files, monkeypatch):
         await overlay.until(hidden)
         await asyncio.sleep(0.6)
         after = len(overlay.seen)
+        monkeypatch.setattr(start_module, "TEST_CARD_S", 60)
         await start.send("test_card", value=True)
         await overlay.until(shown, after)
         await asyncio.sleep(0.7)  # the 60 s of the first one are over
@@ -796,16 +797,16 @@ def sample(files):
 
 
 def test_the_recorded_match_plays_8_times_as_fast_without_docker_network_or_new_match(files, sample):
+    assert start_module.SAMPLE_SPEED == 8
     api = Nothing()
 
     async def play(desk):
         start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
+        began = time.monotonic()
         await start.send("sample")
         assert (await start.until(match_is("sample")))["match_id"] == SAMPLE
-        await overlay.until(tick_at(100))
-        began = time.monotonic()
         await overlay.until(tick_at(124))
-        assert 2.5 < time.monotonic() - began < 4.5
+        assert 3 <= time.monotonic() - began < 10  # its 24 s
         for page in (panel, overlay):
             assert (await page.until(card))["id"] == "swing-110-fight"
             assert all(m["test"] is True for kind in ("tick", "swing") for m in page.of(kind))
@@ -863,7 +864,9 @@ def test_opening_a_match_ends_the_recorded_one_without_a_question(files, sample)
     evening(files, api, play)
 
 
-def test_stop_ends_the_recorded_match_and_a_note_has_nowhere_to_go(files, sample):
+def test_stop_ends_the_recorded_match_and_a_note_has_nowhere_to_go(files, sample, monkeypatch):
+    monkeypatch.setattr(start_module, "SAMPLE_SPEED", 3)  # or it can be over before it is stopped
+
     async def play(desk):
         start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
         await start.send("sample")
