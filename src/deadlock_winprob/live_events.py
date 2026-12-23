@@ -16,6 +16,7 @@ from http.client import HTTPException
 from pathlib import Path
 
 DEFAULT_SERVER = "http://localhost:3000"
+TICKS_PER_S = 64
 # Spectating is limited to 6 matches an hour per IP, so the client spectates once and connects
 # through the broadcast URL it gets.
 SPECTATE_URL = "https://api.deadlock-api.com/v1/matches/{match_id}/live/url"
@@ -134,6 +135,21 @@ def tick_of(event: RawEvent) -> int:
     except (ValueError, KeyError, TypeError):
         return 0
     return tick if isinstance(tick, int) else 0
+
+
+def without_strays(events: Iterable[RawEvent]) -> Iterator[RawEvent]:
+    """The same events, without the tick_end that comes 3 seconds early: every 7 minutes, and sometimes at joining,
+    the feed repeats the whole state of the game under the first tick of the next piece, then goes on where it was.
+    Read as it comes, it would pass for 3 missing seconds. When they are really missing, the next tick says so."""
+    last, skipped = 0, False
+    for event in events:
+        tick = tick_of(event)
+        if tick and last and tick - last > 2 * TICKS_PER_S and not skipped:
+            skipped = True
+            continue
+        yield event
+        if event.name == "tick_end":
+            last, skipped = tick, False
 
 
 def reason_of(error: urllib.error.HTTPError) -> str:

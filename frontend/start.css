@@ -68,6 +68,7 @@ button:disabled, input:disabled { opacity: 0.45; cursor: default; }
 .logo.none { display: grid; place-items: center; border: 1px dashed var(--edge); color: var(--soft); font-size: 14px; }
 .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .middle { position: relative; text-align: center; }
+#clock.old { opacity: 0.4; }
 .middle p { color: var(--soft); font-size: 14px; }
 .middle p.alert { color: #fff; }
 .middle p.on, #overlays { color: #8fdc8f; }

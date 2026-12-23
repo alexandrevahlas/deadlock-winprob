@@ -603,9 +603,11 @@ def feed(
     model: Model,
     config: SwingConfig,
     ratings: Ratings | None = None,
+    from_s: float = 0,
 ) -> None:
     """Run the blocking pipeline in a thread and hand each message to the event loop. If the feed
-    fails, the panel and overlay get an end message with the error instead of a frozen number."""
+    fails, the panel and overlay get an end message with the error instead of a frozen number. The cards
+    before game second from_s count for the rules but are not sent."""
 
     def publish(message: dict[str, Any]) -> None:
         loop.call_soon_threadsafe(server.publish, message)
@@ -630,7 +632,8 @@ def feed(
     match = noted(only_the_match(events, publish, trouble), heard)
     try:
         for message in until_lost(pipeline(match, model, config, server.names, ratings, seen)):
-            publish(message)
+            if message["type"] != "swing" or message["t_s"] >= from_s:
+                publish(message)
     except RuntimeError:
         return  # the event loop closed: the server is stopping
     finally:
@@ -646,6 +649,7 @@ async def serve_match(
     port: int,
     notes: Path | None = None,
     ratings: Ratings | None = None,
+    from_s: float = 0,
 ) -> None:
     server = StreamServer(settings, notes, teams_file=TEAMS_FILE, starting_teams=STARTING_TEAMS, assets=ASSETS)
     loop = asyncio.get_running_loop()
@@ -653,7 +657,7 @@ async def serve_match(
         server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES
     ):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
-        threading.Thread(target=feed, args=(server, loop, events, model, config, ratings), daemon=True).start()
+        threading.Thread(target=feed, args=(server, loop, events, model, config, ratings, from_s), daemon=True).start()
         await server.release_loop()
 
 
@@ -665,18 +669,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--broadcast-url", help="the live match's broadcast URL; skips spectating")
     parser.add_argument("--server", default=DEFAULT_SERVER, help="the deadlock-live-events server")
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
+    parser.add_argument(
+        "--from", dest="from_s", type=parse_clock, default=0, metavar="12:34", help="with --recording: play from this game time, without the cards before it"
+    )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
     parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame")
     parser.add_argument("--port", type=int, default=8765)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.from_s and not args.recording:
+        parser.error("--from needs --recording")
+    return args
 
 
 def main() -> None:
     args = parse_args()
     ratings = None
     if args.recording:
-        events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed)
+        events: Iterable[RawEvent] = paced(read_recording(args.recording), args.speed, args.from_s)
         if args.pregame:
             ratings, note = ratings_for_recording(args.recording)
             if note:
@@ -691,7 +701,7 @@ def main() -> None:
         except urllib.error.URLError as error:
             raise SystemExit(f"match {args.match_id}: {error}") from error
     try:
-        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port, ratings=ratings))
+        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port, ratings=ratings, from_s=args.from_s))
     except KeyboardInterrupt:
         pass
 

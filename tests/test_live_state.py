@@ -545,3 +545,22 @@ def test_nothing_after_end_is_used():
     events = stream(until=10.0) + ticks(10.25, 20.0)
 
     assert max(states(events)) == 10
+
+
+# A tick that comes too early: as in a match of 23 December, the first tick of the next piece, 3 s ahead
+
+
+def test_a_tick_that_comes_before_the_seconds_in_between_makes_no_gap():
+    events = stream(until=30.0)
+    ten = next(i for i, e in enumerate(events) if e == tick_end(10.0))
+    early = [*events[: ten + 1], tick_end(13.0), *events[ten + 1 :]]
+
+    assert list(timeline(early)) == list(timeline(events))
+
+
+@pytest.mark.parametrize("first", [[], [pawn(20.0, 101, 2, health=0)]])
+def test_seconds_that_are_really_missing_still_make_a_gap(first):
+    """Whether the tick after them brings an event or not."""
+    events = stream(until=10.0)[:-1] + first + ticks(20.0, 30.0) + [end()]
+
+    assert [i for i in timeline(events) if isinstance(i, Gap)] == [Gap(from_s=10, to_s=20)]

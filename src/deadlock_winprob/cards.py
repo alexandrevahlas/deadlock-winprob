@@ -133,10 +133,10 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
 
 def card_rows(cause: str, before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
     """The two rows of the overlay's card, Team0 first: each team's kills and souls in the swing, or since
-    0:00 at the end of lanes. No kills at 0-0, and no row whose numbers are not known."""
+    0:00 at the end of lanes. No row at zero on both sides, and none whose numbers are not known."""
     stats = {s["label"]: s for s in card_stats(cause, before, after, None)}
     kills, gained = stats.get(TEXT["kills"]), stats.get(TEXT["souls gained"]) or stats.get(TEXT["souls"])
-    rows = [("kills", kills if kills and any(kills["values"]) else None), ("souls", gained)]
+    rows = [("kills", kills if kills and any(kills["values"]) else None), ("souls", gained if gained and set(gained["text"]) != {"+0"} else None)]
     return [{"label": TEXT[label], "text": found["text"]} for label, found in rows if found]
 
 
@@ -241,15 +241,12 @@ def card_causes(
 
 
 def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None, lead: bool) -> str:
-    """The cause a card prints: its trigger, or what the fight is named after. A Patron that fell in the
-    fight of a Mid Boss names that card too."""
-    team = 0 if after["p_team0"] >= before["p_team0"] else 1
-    if trigger == "Mid Boss" and after["features"][f"patrons_{team}"] > before["features"][f"patrons_{team}"]:
-        return "Patron"
+    """The cause a card prints: its trigger, or what the fight is named after."""
     if trigger is not None:
         return trigger
     if lead:
         return "Takes the lead"
+    team = 0 if after["p_team0"] >= before["p_team0"] else 1
     gained = {cause: pts if team == 0 else -pts for cause, pts in split.items()}
     return named_cause(gained, team, before["features"], after["features"])
 
@@ -276,8 +273,8 @@ def make_card(
     trigger is "Mid Boss" or the recap that fired the card, None for a fight; rows are every second
     from before to after, to credit souls to their events; owner is the team the trigger belongs to
     (the team with the Rejuvenator buff, or that took the rift); lead is a fight named after the team
-    that takes the lead."""
-    team = 0 if after["p_team0"] >= before["p_team0"] else 1
+    that takes the lead. A Patron card is told from the side of the team that took it."""
+    team = owner if trigger == "Patron" and owner is not None else 0 if after["p_team0"] >= before["p_team0"] else 1
     sign = 1 if team == 0 else -1
     split = card_causes(model, before, after, rows)
     gained = {cause: sign * pts for cause, pts in split.items()}

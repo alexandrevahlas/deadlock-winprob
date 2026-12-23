@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from http.client import IncompleteRead
 from pathlib import Path
 from types import SimpleNamespace
@@ -206,6 +207,12 @@ def test_the_last_spectates_are_asked_for_and_taken_once_confirmed(files):
     assert "1 of the 1 spectates" in header["error"] and api.spectated == 0
     follow(viewer_for(files, api), {"cmd": "open", "match_id": 158000001, "confirmed": True})
     assert api.spectated == 1
+
+
+def test_the_page_gets_the_swing_threshold_from_the_config(files):
+    viewer = viewer_for(files, Api())
+    viewer.config = replace(viewer.config, threshold_pts=6)
+    assert viewer.home_message()["threshold_pts"] == 6
 
 
 def test_teams_come_from_the_panels_list_only(files):

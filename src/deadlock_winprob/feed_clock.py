@@ -9,10 +9,9 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from deadlock_winprob.live_events import RawEvent
+from deadlock_winprob.live_events import TICKS_PER_S, RawEvent, without_strays
 from deadlock_winprob.live_state import said_paused
 
-TICKS_PER_S = 64
 LATE_S = 10  # this far behind, what is shown is late. The feed is normally under 5 s behind, up to 9 s in one recording
 LIVE_S = 5  # late ends under this: with one limit alone the odds line would flicker
 USUAL_LAG_S = 4  # what comes up to this late keeps its own time. Under LIVE_S, or a late stream would stay late
@@ -143,8 +142,9 @@ def whole_s(seconds: float) -> int:
 
 
 def noted(events: Iterable[RawEvent], heard: Callable[[bool | None, int | None], None]) -> Iterator[RawEvent]:
-    """The same events. What they say of a pause, and the tick each group of them ends with, goes to heard."""
-    for event in events:
+    """The same events, without the ticks that come too early: they would make the feed look 3 seconds late from
+    then on. What they say of a pause, and the tick each group of them ends with, goes to heard."""
+    for event in without_strays(events):
         paused = said_paused(event)
         tick = json.loads(event.data).get("tick") if event.name == "tick_end" else None
         if paused is not None or isinstance(tick, int):

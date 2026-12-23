@@ -10,6 +10,9 @@ kill or claim, and ends once quiet_s seconds pass with none. Its baseline is the
   mid_boss_settle_s after the kill, so a steal is never credited to the killer. It moves the
   baseline to its own second.
 
+- A Patron makes its own swing in the second it falls, whatever the change. It always goes on air: none
+  of the rules below holds it. It too moves the baseline to its own second.
+
 A slow drift with no fight is never a swing.
 
 Three recaps are made whatever the change: the end of the laning phase and a Rejuvenator buff when it
@@ -79,7 +82,7 @@ class Swing:
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
-    trigger: str | None = None  # "Mid Boss" or a recap; None at a fight's end
+    trigger: str | None = None  # "Mid Boss", "Patron" or a recap; None at a fight's end
     team: int | None = None  # the team that took the trigger
     lead: bool = False  # a fight that names no objective and changes the favourite: see takes_lead
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
@@ -199,6 +202,7 @@ class SwingDetector:
             for team in (0, 1):
                 if row["features"][f"walkers_{team}"] > previous["features"][f"walkers_{team}"]:
                     self.fight["walker"] = (t_s, team)
+        patron = self.patron_swing(previous, row)
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
         if swings[1] is not None and self.recap_held(swings[1]) is None:
@@ -207,7 +211,8 @@ class SwingDetector:
             return [early]
         in_rift = self.rift_covers_fight(row, buff_s)
         swings += [self.rift_swing(row), self.lanes_swing(row)]
-        return [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
+        out = [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
+        return out if patron is None else [patron, *out]
 
     def start_again(self) -> None:
         """Drop what is under way: a fight, a Rejuv push (see first_pickup) and a rift recap cannot be
@@ -215,6 +220,24 @@ class SwingDetector:
         self.previous, self.recent, self.fight = None, [], None
         self.pushes = {}
         self.rift = None
+
+    def patron_swing(self, previous: dict[str, Any] | None, row: dict[str, Any]) -> Swing | None:
+        """The card of a Patron in the second it falls: the match can end a few seconds later. It tells the
+        fight so far, or that second alone if the team that took the Patron had lost points in the fight."""
+        if previous is None or self.fight is None:
+            return None
+        for team in (0, 1):
+            if row["features"][f"patrons_{team}"] <= previous["features"][f"patrons_{team}"]:
+                continue
+            fight = self.fight
+            if gained(team, fight["base"]["p_team0"], row["p_team0"]) < 0:
+                fight["base"], fight["rows"] = previous, [previous]
+            fight["rows"].append(row)
+            swing = self.make_swing(row, trigger="Patron", team=team)
+            self.measure_from(row, rift_told=False)
+            self.last_on_air_s = swing.end_s
+            return swing
+        return None
 
     def early_swing(self, row: dict[str, Any], laning: bool, buff_s: int | None) -> Swing | None:
         """The card of a Walker or a rift objective_settle_s after it falls, without waiting for the

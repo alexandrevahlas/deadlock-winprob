@@ -119,14 +119,18 @@ def fight_stream() -> list:
 def test_the_fight_a_game_ends_in_reaches_the_panel_before_the_end_message():
     patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
     changes = {
+        90.0: [building("boss_tier3", 90.0, patron[1], 3, None, 1)],
         130.0: KILL,
-        134.0: [building("boss_tier3", 134.0, patron[1], 3, None, 1)],
         138.25: [building("boss_tier3", 138.25, patron[1], 3, None, 0)],  # the Core: Team0 wins
     }
 
     messages = [m for m in pipeline(stream(changes, until=150.0), MODEL, LOOSE) if m["type"] in ("swing", "end")]
 
-    assert [(m["type"], m.get("on_air"), m.get("held")) for m in messages] == [("swing", False, "game over"), ("end", None, None)]
+    assert [(m["type"], m.get("trigger"), m.get("on_air"), m.get("held")) for m in messages] == [
+        ("swing", "Patron", True, None),
+        ("swing", None, False, "game over"),
+        ("end", None, None, None),
+    ]
 
 
 def test_a_fight_cut_by_a_gap_makes_no_card():

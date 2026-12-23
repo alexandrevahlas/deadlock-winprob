@@ -13,7 +13,7 @@ from test_dial_page import WALKER
 pytestmark = needs_browser
 SAMPLE = FRONTEND.parent / "samples" / "157337251.jsonl"
 ICONS = load_stream_settings().icons
-HOME = {"type": "home", "spectates_left": 6, "saved": [], "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png"}, "icons": ICONS}
+HOME = {"type": "home", "spectates_left": 6, "saved": [], "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png"}, "icons": ICONS, "threshold_pts": 6}
 NOW_S = 2125  # 35:25
 
 
@@ -110,6 +110,10 @@ def test_it_says_so_with_a_spoiler_delay_too_until_the_match_starts():
     waiting, started = played()["not sent yet, delayed"]
     assert waiting["problem"]["text"] == NOT_SENT
     assert "spoiler delay is 120 seconds" in started["problem"]["text"]
+
+
+def test_the_empty_swings_list_names_the_threshold_of_the_config():
+    assert "move the odds by 6 points or more" in view("won")["page"]
 
 
 def test_a_match_that_ended_says_who_won_on_the_frame():

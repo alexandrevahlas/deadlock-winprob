@@ -94,7 +94,7 @@ def run(
                 "p_team0": round(p_shown, 6),
                 **extra,
                 **({"unsure": True} if tracker.unsure else {}),
-                "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
+                "mid_bosses": [boss.info(item.t_s) for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
                 "urns": [urn.info() for urn in tracker.urns],
                 "totals": {"souls": [item.team0.net_worth, item.team1.net_worth], "kills": [item.team0.kills, item.team1.kills]},
@@ -110,10 +110,15 @@ def run(
             yield last
 
 
-def paced(events: Iterable[RawEvent], speed: float) -> Iterator[RawEvent]:
-    """Events at `speed` times the pace they were received."""
+def paced(events: Iterable[RawEvent], speed: float, from_s: float = 0) -> Iterator[RawEvent]:
+    """Events at `speed` times the pace they were received, those before game second from_s at once."""
     start_clock = start_received = None
+    skipping = from_s > 0
     for event in events:
+        if skipping:
+            skipping = event.name != "tick_end" or (json.loads(event.data).get("game_time") or 0) < from_s
+            yield event
+            continue
         if start_clock is None:
             start_clock, start_received = time.monotonic(), event.received
         wait = (event.received - start_received) / speed - (time.monotonic() - start_clock)

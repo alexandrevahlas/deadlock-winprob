@@ -179,7 +179,7 @@ def test_a_base_push_makes_one_card_for_the_whole_change():
 
     swings = detect_swings(rows(p, changes=changes), CONFIG)
 
-    assert [(s.end_s, s.trigger, s.before, s.after, s.on_air) for s in swings] == [(260, None, 0.50, 0.90, True)]
+    assert [(s.end_s, s.trigger, s.before, s.after, s.on_air) for s in swings] == [(240, "Patron", 0.50, 0.90, True)]
 
 
 def test_two_traded_walkers_make_no_card():

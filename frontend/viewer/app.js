@@ -93,9 +93,10 @@ function scheduleDraw() {
   requestAnimationFrame(() => { drawing = false; drawMatch(); });
 }
 
-function drawHome({ spectates_left: left, saved, teams: known, icons: pictures }) {
+function drawHome({ spectates_left: left, saved, teams: known, icons: pictures, threshold_pts: threshold }) {
   teams = known;
   icons = pictures;
+  $("threshold").textContent = threshold;
   if (match) scheduleDraw();
   $("spectates").textContent = `${left} of 6 spectates left this hour`;
   $("saved-section").hidden = !saved.length;

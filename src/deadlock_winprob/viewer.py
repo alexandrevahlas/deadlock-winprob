@@ -128,6 +128,7 @@ class Viewer:
             "saved": saved + samples,
             "teams": self.teams(),
             "icons": self.icons,
+            "threshold_pts": self.config.threshold_pts,
         }
 
     def send_home(self) -> None:

@@ -448,6 +448,22 @@ def test_the_next_match_can_be_late_too(files, quick_to_be_late):
     evening(files, api, play)
 
 
+def test_the_start_page_knows_that_the_feed_is_late_and_that_it_is_back(files, quick_to_be_late):
+    live = Feed(*stream(until=20.0)[:-1])
+    api = Broadcasts({FIRST: live})
+
+    async def play(desk):
+        start = await desk.page("start")
+        assert (await start.until(status))["feed"] == "waiting"
+        await desk.open(start, FIRST)
+        await start.until(lambda m: status(m) and m["feed"] == "late")
+        assert (await (await desk.page("start")).until(status))["feed"] == "late"
+        live.send(*ticks(20.25, 23.0))
+        await start.until(lambda m: status(m) and m["feed"] == "live", after=len(start.seen))
+
+    evening(files, api, play)
+
+
 def test_a_panel_that_is_slow_to_load_a_match_gets_nothing_of_it_after_the_next_one_began(files):
     api = Broadcasts({FIRST: Feed(*stream(until=20.0)), SECOND: short_match()})
 

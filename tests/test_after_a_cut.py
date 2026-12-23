@@ -169,6 +169,18 @@ def test_a_rejuvenator_from_before_the_cut_is_no_longer_counted_down():
     assert (at, buffs) == (190, [None, None])
 
 
+def test_a_rejuvenator_from_before_the_cut_is_over_after_its_three_minutes():
+    """The page then says "buff over", as without a cut, and not "time left not known" for the rest of the match."""
+    *_, unknown, (at, buffs) = countdowns(after_cut(until=300.0, before=MID_BOSS))
+
+    assert unknown == (190, [None, None])
+    assert (at, buffs[0]["window_end_s"], buffs[1]) == (285, 285, None)
+
+
+def test_a_rejuvenator_that_was_over_before_the_connection_came_back_is_over_at_once():
+    assert countdowns(after_cut(at=290.0, until=300.0, before=MID_BOSS))[-1][1] == [{"revives_left": 1, "window_end_s": 285}, None]
+
+
 def test_ticks_missed_on_the_same_connection_end_the_countdown_too():
     first = snapshot(0.0) + played(0.25, CUT, MID_BOSS)
     messages = list(pipeline(first + ticks(BACK, 200.0) + [end()], MODEL, LOOSE))

@@ -20,7 +20,7 @@ SWAPPED = "The sides look swapped. 6 of the players on Sapphire last played for 
 OVERLAY_LINK = "http://127.0.0.1:{port}/overlay.html"
 
 TEAMS = {"type": "teams", "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png", "Cloud9": "cloud9.webp"}, "error": ""}
-READY = {"type": "status", "overlays": 1, "spectates_left": 6, "test_card": False}
+READY = {"type": "status", "overlays": 1, "spectates_left": 6, "test_card": False, "feed": "live"}
 NONE = {**MATCH, "match_id": None, "state": "none", "night_shift": "", "viewer_port": 8780}
 LIVE = {**MATCH, "night_shift": "On: 11 of 12 players known", "viewer_port": 8780}
 SAMPLE = {**NONE, "match_id": 157337251, "state": "sample"}
@@ -72,6 +72,10 @@ SCENES = {
     "no count": page([{**READY, "spectates_left": None}]),
     "idle": page([], [{**READY, "overlays": 0, "spectates_left": 1}], [{**READY, "overlays": 2, "spectates_left": 0}]),
     "live": page([{"type": "clock", "t_s": 42}], [SIDES], click("swap-sides"), click("keep-sides"), [{**SIDES, "text": ""}], match=LIVE),
+    "late": page(
+        [{"type": "clock", "t_s": 1642}, {**READY, "feed": "late"}], [READY], [{**READY, "feed": "paused"}],
+        [{**READY, "feed": "late"}, {**LIVE, "state": "ended"}], match=LIVE,
+    ),
     "opening": page([{**NONE, "opening": 158000001}]),
     "no viewer": page([{**LIVE, "viewer": False}]),
     "ended": page([{**LIVE, "state": "ended"}]),
@@ -273,6 +277,14 @@ def test_the_delay_says_what_it_counts_from_and_how_to_find_it_during_a_match():
     assert {"stream-clock", "match-now", "delay"} <= set(live["controls"])
     for state in ("ended", "lost", "opening"):
         assert "stream-clock" not in views(state)[0]["controls"]
+
+
+def test_a_late_feed_is_not_called_live():
+    late, back, paused, over = [view["page"] for view in views("late")]
+
+    assert "LATE" in late and "LIVE" not in late and "27:22" in late
+    assert "LIVE" in back and "PAUSED" in paused
+    assert "THE MATCH IS OVER" in over and "LATE" not in over
 
 
 def test_match_sends_the_typed_clock_and_keeps_it_until_it_worked():
