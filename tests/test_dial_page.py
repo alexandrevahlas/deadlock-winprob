@@ -56,6 +56,14 @@ def scene(*messages: dict, at: list[float] = AT, frame_ms: float | None = None, 
     return {**scene, "frame_ms": frame_ms, "files": files or {}, "blank": blank, "undecoded": undecoded, "undecodable": undecodable}
 
 
+def then(late: dict, at: float, looks: list[float]) -> list[dict]:
+    """A card that comes at this second, and when to look."""
+    return [{"at": at}, *({"at": look, "messages": [] if k else [late]} for k, look in enumerate(looks))]
+
+
+GUARDIAN = message(0.40, 0.55, {"barrack_bosses_0": 1})
+PATRON = message(0.80, 0.95, {"patrons_0": 1}, trigger="Patron", team=0)
+OTHER_PATRON = message(0.95, 0.80, {"patrons_1": 1}, trigger="Patron", team=1)
 SCENES = {
     "lead": scene(message(0.787, 0.378, lead=True), shot=True),
     "lead amber": scene(message(0.213, 0.622, lead=True), shot=True),
@@ -111,6 +119,10 @@ SCENES = {
     "gliding on the left": scene(message(0.322, 0.562, WALKER), at=GLIDING, card_side="left", card_edge_px=40),
     "two at once": scene(message(0.322, 0.562, WALKER), {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"}, at=[3, 7.9, 8.2, 11.5, 17.5]),
     "odds line": scene(message(0.322, 0.562, WALKER), display="odds"),
+    "patron during a card": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 3, [3.02, 3.1, 3.3, 3.45, 3.52, 3.7, 4.5, 11.4, 11.8, 12.5, 19.9, 20.6])},
+    "patron as a card glides in": scene(message(0.322, 0.562, WALKER)) | {"steps": then(PATRON, 0.2, [0.217, 0.3, 0.5, 0.68, 0.72, 1.7])},
+    "patron as a card leaves": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 8.2, [8.22, 8.4, 8.6, 9.5, 16.4, 18])},
+    "patron during a patron": scene(PATRON, GUARDIAN) | {"steps": then(OTHER_PATRON, 3, [3.1, 7.9, 11.5, 18])},
 }
 
 
@@ -131,7 +143,7 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left")]
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left") and not name.startswith("patron ")] + ["patron amber", "patron sapphire", "patron and shrines"]
 
 
 def hue(color) -> str:
@@ -513,6 +525,31 @@ def test_two_cards_that_arrive_together_are_shown_one_after_the_other():
 
     assert (first["what"]["text"], still["what"]["text"], second["what"]["text"]) == ("Walker Down", "Walker Down", "Shrine Down")
     assert not between["shown"] and not after["shown"]
+
+
+def events(name: str) -> list[str | None]:
+    return [seen["what"]["text"] if seen["shown"] else None for seen in played()[name]]
+
+
+def test_a_patron_makes_the_card_on_screen_glide_out_first_and_the_waiting_card_comes_after_it():
+    there, *leaving, arriving, _, _ = [seen["card"]["left"] for seen in played()["patron during a card"][:9]][:8]
+
+    assert events("patron during a card") == ["Walker Down", *[None] * 4, *["Patron Down"] * 4, None, "Base Guardian Down", "Base Guardian Down", None]
+    assert there - 1 <= leaving[0] < leaving[1] < leaving[2] < leaving[3] and leaving[0] - there < 40  # no jump, no cut
+    assert leaving[3] > 1800 and arriving > 1800  # the one is out before the other comes in
+
+
+def test_a_card_still_on_its_way_in_turns_back_for_a_patron_without_a_jump():
+    before, *leaving = [seen["card"]["left"] for seen in played()["patron as a card glides in"][:5]]
+
+    assert events("patron as a card glides in") == ["Walker Down", None, None, None, None, "Patron Down", "Patron Down"]
+    assert abs(leaving[0] - before) < 40 and leaving == sorted(leaving)
+
+
+def test_a_patron_is_next_when_a_card_is_leaving_and_waits_for_another_patron():
+    assert events("patron as a card leaves") == [None, None, None, *["Patron Down"] * 3, "Base Guardian Down"]
+    assert events("patron during a patron") == ["Patron Down", "Patron Down", "Patron Down", "Patron Down", "Base Guardian Down"]
+    assert [played()["patron during a patron"][k]["pct"][0]["text"] for k in (2, 3)] == ["95%", "80%"]
 
 
 def test_no_card_shows_while_the_odds_line_is_on():

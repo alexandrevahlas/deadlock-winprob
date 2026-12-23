@@ -464,7 +464,7 @@ class StreamServer:
                 if "error" not in message:  # after a lost feed the game goes on
                     self.close_waiting()
             elif message["type"] == "swing":
-                self.card_log.released(message["id"], now, self.overlays)
+                self.card_log.released(message["id"], now, self.overlays, patron=message.get("trigger") == "Patron")
         if not self.on_overlays.late:
             self.tell_overlays(late=False)
         self.follow_cards(now)

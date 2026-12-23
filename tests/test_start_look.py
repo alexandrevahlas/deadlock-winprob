@@ -573,7 +573,7 @@ def test_everything_of_the_recorded_match_says_test_and_nothing_real_does():
 def test_the_test_card_takes_all_the_room_a_card_can_take():
     """Its place is right only if every other card fits in it. With names of two lines, the most a team name can take."""
     names = {"team_names": LONG}
-    cards = [{**one, "settings": settings(**names), "at": [2.5], "frame_ms": None, "shot": False} for one in CARDS.values()]
+    cards = [{**one, "settings": settings(**names), "at": [2.5], "frame_ms": None, "shot": False} for one in CARDS.values() if "steps" not in one]
     [test], *others = play([{**cards[0], "messages": [ON]}, *cards])
 
     top = min(view["card"]["top"] for [view] in others if view["shown"])

@@ -62,8 +62,8 @@ class Desk:
             self.server.release()
         return self
 
-    def swing(self, name: str, held: str | None = None) -> None:
-        self.server.publish({"type": "swing", "id": name, "t_s": GAME_S + self.seconds, "on_air": held is None, "held": held, "card": {"lines": ["", ""]}})
+    def swing(self, name: str, held: str | None = None, trigger: str | None = None) -> None:
+        self.server.publish({"type": "swing", "id": name, "trigger": trigger, "t_s": GAME_S + self.seconds, "on_air": held is None, "held": held, "card": {"lines": ["", ""]}})
 
     def click(self, cmd: str, value) -> None:
         self.server.command({"cmd": cmd, "value": value})
@@ -115,6 +115,34 @@ def test_two_cards_at_once_the_second_is_not_on_air_until_the_first_has_left(des
     assert [at.run_to(23.2).card(name)["state"] for name in ("walker", "shrine")] == ["aired", "queued"]
     assert [at.run_to(23.6).card(name)["state"] for name in ("walker", "shrine")] == ["aired", "on air"]
     assert at.run_to(31.6).card("shrine") == {"state": "aired", "game_s": GAME_S + 23}
+
+
+def test_a_patron_takes_the_place_of_the_card_on_screen_and_comes_before_the_waiting_ones(desk):
+    """The same times as on the page: test_dial_page.py plays this there."""
+    at = desk(delay_s=0)
+    at.run_to(5).swing("walker")
+    at.swing("shrine")
+    at.run_to(8).swing("patron", trigger="Patron")
+    names = ("walker", "patron", "shrine")
+
+    assert [at.run_to(8.2).card(name) for name in names] == [{"state": "aired", "game_s": GAME_S + 5}, {"state": "queued", "in_s": 1}, {"state": "queued", "in_s": 9}]
+    assert [at.run_to(8.8).card(name)["state"] for name in names] == ["aired", "on air", "queued"]
+    assert [at.run_to(16.8).card(name)["state"] for name in names] == ["aired", "aired", "queued"]
+    assert [at.run_to(17.3).card(name)["state"] for name in names] == ["aired", "aired", "on air"]
+    assert at.run_to(25.3).card("shrine")["state"] == "aired"
+
+
+def test_a_patron_is_next_when_a_card_is_leaving_and_waits_for_another_patron(desk):
+    at = desk(delay_s=0)
+    at.run_to(5).swing("walker")
+    at.swing("shrine")
+    at.run_to(13.2).swing("patron", trigger="Patron")
+    at.run_to(15).swing("other patron", trigger="Patron")
+    names = ("patron", "other patron", "shrine")
+
+    assert [at.run_to(15.2).card(name)["state"] for name in names] == ["on air", "queued", "queued"]
+    assert [at.run_to(22.3).card(name)["state"] for name in names] == ["aired", "on air", "queued"]
+    assert [at.run_to(30.8).card(name)["state"] for name in names] == ["aired", "aired", "on air"]
 
 
 def test_a_changed_delay_moves_the_time_a_waiting_card_goes_out(desk):
