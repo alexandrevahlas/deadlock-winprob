@@ -88,8 +88,9 @@
 /* Dark pictures, shown brighter. Their files are only cropped and resized. */
 .dial .picture[src$="/mid_boss_portrait.png"] { filter: brightness(2.1); }
 .dial .picture[src*="/shrine_"] { filter: brightness(1.22); }
+/* The white emblems, with a dark edge against the light foot of the centre. */
+.dial .picture[src$="_emblem.png"] { filter: drop-shadow(0 0 1.5px #04323a) drop-shadow(0 0 1.5px #04323a); }
 .dial .picture:not(.ready) { visibility: hidden; }
-.dial.no-picture .picture { display: none; }
 .dial .centre time { display: none; position: absolute; inset: 22px 0 auto; color: #04222a; font: 700 41px/41px var(--display); text-align: center; }
 .dial.no-picture .centre time { display: block; }
 .dial.lined::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: var(--gold); }  /* on a card a longer line is under it */

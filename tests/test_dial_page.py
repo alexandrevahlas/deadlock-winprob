@@ -81,6 +81,9 @@ SCENES = {
     "end of lanes": scene(message(0.50, 0.802, trigger="End of lanes", team=0), shot=True),
     "same printed percent": scene({**message(0.602, 0.604, WALKER), "flat": False}, shot=True),
     "no logos": scene(message(0.787, 0.378, lead=True), team_logos=["", ""]),
+    "no logos, amber": scene(message(0.213, 0.622, lead=True), team_logos=["", ""]),
+    "wins the fight": scene(message(0.25, 0.12, trigger="Wins the fight", team=1)),
+    "comeback": scene(message(0.11, 0.49, trigger="Comeback", team=0)),
     "one logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", ""]),
     "long names": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG)),
     "long names, no logos": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG), team_logos=["", ""]),
@@ -158,8 +161,8 @@ def test_every_card_is_titled_win_probability_from_the_first_frame_to_the_last(n
         ("rift", "Unstable Rift"), ("end of lanes", "End of Lanes"), ("lead", "Takes the Lead"),
     ],
 )  # fmt: skip
-def test_the_event_and_its_time_stand_under_the_title(name, what):
-    assert (view(name)["what"]["text"], view(name)["time"]["text"]) == (what, "28:32")
+def test_the_event_stands_under_the_title(name, what):
+    assert view(name)["what"]["text"] == what
 
 
 @pytest.mark.parametrize(("name", "team", "color"), [("lead", "Buff Enjoyers", SAPPHIRE), ("lead amber", "Leviathan", AMBER), ("long names", LONG[1], SAPPHIRE)])
@@ -334,7 +337,7 @@ def test_the_centre_of_a_lead_card_is_the_logo_of_the_team_that_leads(name, logo
     assert view(name)["picture"]["file"] == logo
 
 
-@pytest.mark.parametrize("name", [n for n in CARDS if n not in ("no logos", "one logo", "long names, no logos", "one-word names, no logos", "no picture", "picture does not load", "logo does not load")])
+@pytest.mark.parametrize("name", [n for n in CARDS if n not in ("no picture", "picture does not load")])
 def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
     drawing, centre = view(name)["picture"], view(name)["centre"]
     middle, height = (centre["left"] + centre["right"]) / 2, centre["bottom"] - centre["top"]
@@ -346,11 +349,30 @@ def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
         assert drawing["top"] >= centre["top"] - 2 and drawing["bottom"] <= centre["bottom"] + 2, above
 
 
-@pytest.mark.parametrize("name", ["no logos", "one logo", "long names, no logos", "one-word names, no logos", "no picture", "picture does not load", "logo does not load"])
-def test_without_a_picture_the_time_takes_the_centre_and_leaves_the_header(name):
+@pytest.mark.parametrize(
+    ("name", "side"),
+    [("no logos", "Archmother"), ("no logos, amber", "Hidden King"), ("one logo", "Archmother"), ("long names, no logos", "Archmother"), ("logo does not load", "Archmother")],
+)
+def test_a_team_without_a_logo_has_the_emblem_of_its_side_in_the_centre(name, side):
+    assert view(name)["picture"]["file"] == ICONS[side]
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_no_card_shows_the_time(name):
     for seen in played()[name]:
-        assert (seen["picture"], seen["centre_time"]["text"], seen["time"]) == (None, "28:32", None)
-    assert view("walker")["centre_time"] is None
+        assert (seen["time"], seen["centre_time"]) == (None, None)
+
+
+@pytest.mark.parametrize("name", ["no picture", "picture does not load"])
+def test_a_missing_picture_leaves_the_centre_empty(name):
+    assert view(name)["picture"] is None and view(name)["what"]["text"] == "Walker Down"
+
+
+@pytest.mark.parametrize(("name", "what", "team", "logo"), [("wins the fight", "Wins the Fight", "Buff Enjoyers", "buff_enjoyers.png"), ("comeback", "Comeback", "Leviathan", "leviathan.webp")])
+def test_a_big_fight_and_a_comeback_look_like_a_lead_card(name, what, team, logo):
+    seen = view(name)
+
+    assert (seen["lead"]["text"], seen["what"]["text"], seen["picture"]["file"]) == (team, what, logo)
 
 
 @pytest.mark.parametrize("name", CARDS)

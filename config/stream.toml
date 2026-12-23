@@ -34,8 +34,8 @@ card_side = "right"
 card_edge_px = 12
 card_bottom_px = 460
 
-# The picture in the middle of each card, as a file name in frontend/assets/. They are Valve's. With no
-# file the time takes its place. A team that takes the lead shows its logo.
+# The picture in the middle of each card, as a file name in frontend/assets/. They are Valve's. A
+# card named after a team, like Takes the Lead, shows its logo, or the emblem of its side if it has none.
 [icons]
 "Walker Down" = "walker_portrait.png"
 "Base Guardian Down" = "guardian_portrait.png"
@@ -48,4 +48,6 @@ card_bottom_px = 460
 "Mid Boss Stolen" = "mid_boss_portrait.png"
 "Rejuvenator Buff Recap" = "rejuvenator_gold.png"
 "Unstable Rift" = "rift.svg"
+"Hidden King" = "hidden_king_emblem.png"  # the two sides: Amber, then Sapphire
+"Archmother" = "archmother_emblem.png"
 "End of Lanes" = "guardian_portrait.png"  # the phase that ends when the lane Guardians fall
