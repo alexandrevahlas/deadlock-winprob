@@ -19,12 +19,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from deadlock_winprob.big_moments import detect_cards
 from deadlock_winprob.cards import DEFAULT_NAMES, make_card, swing_cause
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import PlayerRow, metadata_players
 from deadlock_winprob.live_runner import DEFAULT_MODEL, run
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
+from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.training_data import objective_tier
 
 TEAM_INDEX = {"Team0": 0, "Team1": 1}
@@ -92,7 +93,7 @@ def match_cards(recording: Path, players: list[PlayerRow], model: Model, config:
     rows = list(run(read_recording(recording), model))
     seconds = [r for r in rows if "t_s" in r]
     cards = []
-    for swing in detect_swings(rows, config, lambda swing: swing_cause(model, swing)):
+    for swing in detect_cards(rows, config, lambda swing: swing_cause(model, swing)):
         card = make_card(model, swing.before_row, swing.after_row, swing.start_s, DEFAULT_NAMES, swing.trigger, swing.rows, swing.team, swing.lead)
         facts = fight_facts(players, swing.start_s, swing.end_s)
         cards.append({"swing": swing, "card": card, "facts": facts, "matches": cause_matches(card, facts)})

@@ -20,12 +20,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from deadlock_winprob.big_moments import CardDetector
 from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line, swing_cause
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import Players, run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings, night_shift_model
-from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, SwingDetector, is_flat
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, is_flat
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -140,7 +141,7 @@ def pipeline(
     """Messages for the panel and overlay. With ratings, ticks carry the pre-game edge. Swings are
     detected and their causes split on the game-state model alone, so the edge fading out never makes
     a card; a card prints the shown probability, and the edge's change is its own cause."""
-    detector = SwingDetector(config, lambda swing: swing_cause(card_model(model, swing), swing))
+    detector = CardDetector(config, lambda swing: swing_cause(card_model(model, swing), swing))
     last_mid_boss = None
     last_urn = None
     previous = None

@@ -31,7 +31,7 @@ def test_a_card_that_says_stolen_must_be_a_steal_in_the_match_data(stolen, kille
 
 @pytest.mark.parametrize(
     ("before", "after", "on_air", "cause"),
-    [(0.60, 0.75, False, "Team fight"), (0.40, 0.65, True, "Takes the lead")],
+    [(0.60, 0.71, False, "Team fight"), (0.60, 0.75, True, "Wins the fight"), (0.40, 0.65, True, "Takes the lead")],
 )
 def test_the_report_counts_what_really_airs(monkeypatch, before, after, on_air, cause):
     fight = rows(lambda t: before if t < 200 else after, events=(200,))

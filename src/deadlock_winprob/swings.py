@@ -23,7 +23,7 @@ airs before the end of lanes, what starts during a Rejuvenator buff waits for it
 card names a Walker or a Shrine, two cards are at least cooldown_s apart, a fight airs only if its
 card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
 only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
-has no minimum.
+has no minimum. big_moments.py adds cards beside these.
 """
 
 import tomllib
@@ -67,6 +67,15 @@ class SwingConfig:
     lanes_end_cap_s: int = 840
     lead_pts: float = 10
     objective_settle_s: int = 10
+    # The cards of big_moments.py.
+    mid_boss_pts: float = 5
+    mid_boss_small_s: int = 30
+    mid_boss_card_s: int = 45
+    big_fight_pts: float = 12
+    comeback_pts: float = 20
+    comeback_below: int = 45
+    comeback_back_s: int = 150
+    untold_fight_s: int = 30
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -82,9 +91,9 @@ class Swing:
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
-    trigger: str | None = None  # "Mid Boss", "Patron" or a recap; None at a fight's end
+    trigger: str | None = None  # "Mid Boss", "Patron", a recap, "Wins the fight" or "Comeback"; None at a fight's end
     team: int | None = None  # the team that took the trigger
-    lead: bool = False  # a fight that names no objective and changes the favourite: see takes_lead
+    lead: bool = False  # a fight or a comeback that names no objective and changes the favourite: see takes_lead
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     after_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     rows: list[dict[str, Any]] = field(default_factory=list, compare=False, repr=False)  # baseline to end_s
