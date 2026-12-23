@@ -28,9 +28,9 @@
 
 <div id="sides" hidden><b id="sides-text"></b><button id="swap-sides" class="main">Swap sides</button><button id="keep-sides">Keep</button></div>
 
-<section class="now plate" id="now" aria-label="Win probability, live, not delayed">
+<section class="now plate" id="now" aria-label="Win probability, live, no stream delay">
     <div class="frame"></div>
-    <div class="tab" id="tab">live, not delayed</div>
+    <div class="tab" id="tab">live, no stream delay</div>
     <div class="side t0"><span class="logo" data-team="0"></span><div><strong id="p0"></strong><b id="team0"></b></div></div>
     <div class="middle">
         <div id="dial"></div>
@@ -217,7 +217,7 @@ function renderFeed({state, silent_s, behind_s, on_stream, why}, error) {
     feed.className = state === "ended" && error ? "late" : state;
     const now = document.getElementById("now");
     now.classList.toggle("old", state === "late" || (state === "ended" && !!error));
-    const tab = (state === "late" ? "late" : state === "ended" ? (error ? "lost" : "over") : "live") + ", not delayed";
+    const tab = (state === "late" ? "late" : state === "ended" ? (error ? "lost" : "over") : "live") + ", no stream delay";
     document.getElementById("tab").textContent = tab;
     now.setAttribute("aria-label", "Win probability, " + tab);
 }

@@ -43,7 +43,7 @@ A one-line odds bar can stay on screen instead. It hides by itself while the fee
 
 ### Caster panel
 
-The live odds and their curve, each swing with its causes in points, and what happened to every card: going out, on air, aired or held, and why. Cards go out by themselves, or wait for a click.
+The live odds and their curve, each swing with its causes in points, and what happened to every card: going out, on air, aired or held, and why. Cards go out by themselves, or wait for a click. The panel has no stream delay, but it follows Valve's spectator feed: casters who watch from inside the lobby see a fight before the panel does. The game clock in the dial says which moment the odds are for.
 
 ### Match viewer
 

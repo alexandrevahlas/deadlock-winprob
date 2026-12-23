@@ -122,7 +122,7 @@ def not_sent(url: str) -> bool:
         with urllib.request.urlopen(urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S):
             return False
     except urllib.error.HTTPError as error:
-        return error.code == 404
+        return error.code in (404, 405)  # 405: seen for 40 seconds just before a match came
     except (OSError, HTTPException, ValueError):
         return False
 

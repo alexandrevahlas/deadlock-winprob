@@ -279,7 +279,7 @@ def test_the_panel_says_live_late_lost_or_over_and_always_that_its_numbers_are_n
         feed = seen["feed"]["text"] if seen["feed"] else ""
         words = {"No new data": "late", "Catching up": "late", "Game over": "over", "live feed lost": "lost"}
         word = next((word for text, word in words.items() if feed.startswith(text)), "live")
-        assert seen["tab"]["text"].lower() == f"{word}, not delayed"
+        assert seen["tab"]["text"].lower() == f"{word}, no stream delay"
         assert seen["needles"] == 0
 
 

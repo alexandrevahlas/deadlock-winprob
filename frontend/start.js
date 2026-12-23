@@ -76,7 +76,7 @@ function renderMatch() {
 }
 
 function renderTab() {
-    const live = {late: "Late", paused: "Paused"}[status?.feed] ?? "Live";
+    const live = {waiting: "Waiting for the game", late: "Late", paused: "Paused"}[status?.feed] ?? "Live";
     byId("tab").textContent = match.opening ? "Opening " + match.opening : {live, ended: "The match is over", lost: "The feed is lost", sample: "Recorded match"}[match.state] ?? "Next match";
     byId("clock").classList.toggle("old", match.state === "live" && live === "Late");
 }

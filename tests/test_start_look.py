@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from deadlock_winprob.live_events import NOT_SENT
 from deadlock_winprob.start import TEST_CARD
 from dial_fixtures import NAMES, settings
 from pages import needs_browser, play
@@ -76,6 +77,7 @@ SCENES = {
         [{"type": "clock", "t_s": 1642}, {**READY, "feed": "late"}], [READY], [{**READY, "feed": "paused"}],
         [{**READY, "feed": "late"}, {**LIVE, "state": "ended"}], match=LIVE,
     ),
+    "not sent yet": page([{**READY, "feed": "waiting"}, {**LIVE, "why": f"{NOT_SENT}, trying again by itself"}], [READY, LIVE]),
     "opening": page([{**NONE, "opening": 158000001}]),
     "no viewer": page([{**LIVE, "viewer": False}]),
     "ended": page([{**LIVE, "state": "ended"}]),
@@ -285,6 +287,13 @@ def test_a_late_feed_is_not_called_live():
     assert "LATE" in late and "LIVE" not in late and "27:22" in late
     assert "LIVE" in back and "PAUSED" in paused
     assert "THE MATCH IS OVER" in over and "LATE" not in over
+
+
+def test_a_match_that_is_not_sent_yet_is_not_called_live():
+    waiting, started = [view["page"] for view in views("not sent yet")]
+
+    assert "WAITING FOR THE GAME" in waiting and "LIVE" not in waiting and NOT_SENT in waiting
+    assert "LIVE" in started and "WAITING" not in started and NOT_SENT not in started
 
 
 def test_match_sends_the_typed_clock_and_keeps_it_until_it_worked():
