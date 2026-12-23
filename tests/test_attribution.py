@@ -1,17 +1,20 @@
 """Exact split of a swing's logit change into causes (brief tests 2 and 3)."""
 
 import math
+from pathlib import Path
 
 import pytest
 from scipy.special import logit
 
-from deadlock_winprob.attribution import CAUSES, cause_points, causes, split_logit
-from deadlock_winprob.model import swap_features
+from deadlock_winprob.attribution import CAUSES, cause_points, causes, input_weights, split_logit
+from deadlock_winprob.model import load, swap_features
 from model_fixtures import even_state
 from swing_fixtures import fitted_model, with_change
 
 MODEL = fitted_model()
 OBJECTIVES = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons", "mid_boss_claims", "mid_boss_kills")
+
+SHIPPED = load(Path("models/model.json"))
 
 
 def raw_logit(features: dict) -> float:
@@ -85,3 +88,34 @@ def test_swapping_teams_mirrors_every_cause():
     assert set(grouped) == set(mirrored)
     for cause, value in grouped.items():
         assert math.isclose(mirrored[cause], -value, abs_tol=1e-12)
+
+
+def weight(name: str, t_s: int) -> float:
+    return input_weights(SHIPPED, t_s)[name]
+
+
+def test_a_walker_before_nine_minutes_weighs_what_it_does_at_nine():
+    assert weight("walkers_diff", 542) > 0
+    assert weight("walkers_diff", 200) == weight("walkers_diff", 360) == weight("walkers_diff", 542)
+
+
+def test_the_weight_of_a_walker_goes_straight_from_nine_to_twelve_minutes():
+    at_9, at_12 = weight("walkers_diff", 542), weight("walkers_diff", 722)
+
+    for t_s in (560, 600, 632, 700):
+        assert math.isclose(weight("walkers_diff", t_s), at_9 + (at_12 - at_9) * (t_s - 542) / 180, rel_tol=1e-9)
+    assert math.isclose(weight("walkers_diff", 723), at_12, rel_tol=0.01)
+
+
+def test_a_guardian_after_thirty_minutes_weighs_what_it_does_at_thirty():
+    assert weight("guardians_diff", 3000) == weight("guardians_diff", 2100) == weight("guardians_diff", 1802)
+    assert weight("guardians_diff", 1500) != weight("guardians_diff", 1802)
+
+
+@pytest.mark.parametrize(("name", "before_s", "after_s"), [("walkers", 400, 610), ("guardians", 1700, 2300)])
+def test_the_split_and_the_probability_use_the_same_weights(name, before_s, after_s):
+    before, after = even_state(before_s), with_change(even_state(after_s), **{f"{name}_0": 1})
+    z = [float(logit(SHIPPED.raw_rows([f])[0])) for f in (before, after)]
+
+    assert math.isclose(sum(split_logit(SHIPPED, before, after).values()), z[1] - z[0], abs_tol=1e-9)
+    assert z[1] + float(logit(SHIPPED.raw_rows([swap_features(after)])[0])) == pytest.approx(0, abs=1e-9)
