@@ -67,6 +67,8 @@ function renderMatch() {
     byId("save-team").disabled = !!opening && !!form?.forNext;
     byId("night-shift").disabled = byId("test-card").disabled = byId("sample").disabled = busy;
     byId("night-shift-locked").hidden = !busy;
+    byId("match-clock").hidden = match.state !== "live";
+    byId("delay-help").textContent = match.state === "live" ? "Type a time, press Match when the stream shows it." : "Behind Valve's feed, not the game.";
     byId("viewer").hidden = !match.viewer;
     byId("viewer-off").hidden = match.viewer;
     byId("viewer").href = byId("open-viewer").href = "http://localhost:" + match.viewer_port + "/";
@@ -81,7 +83,9 @@ function otherMatch(id) {
     if (id === null && match?.state === "live" && !field.value) field.value = match.match_id;  // stopped to open it again
     byId("next-picks").hidden = true;
     byId("next-teams").hidden = false;
-    byId("clock").textContent = "";
+    byId("clock").textContent = byId("stream-clock").value = "";
+    say("ahead", "");
+    say("delay-error", "");
 }
 
 function renderAlerts() {
@@ -210,13 +214,22 @@ function renderSettings() {
         settings.mode === "manual" ? "Cards wait for a click on the panel" : "Cards go out by themselves",
         settings.display === "odds" ? "the overlay has the odds line and no cards" : "", settings.overlay_rejuv ? "with the Rejuv buff on overlay" : "",
     ].filter(Boolean).join(", ") + ".";
+    if (settings.delay_s > 0) say("ahead", "");
     renderTeams();
     renderAlerts();
 }
 
+function clockMatched(message) {
+    say("delay-error", message.error);
+    if (message.error) return;
+    byId("stream-clock").value = "";
+    say("ahead", message.ahead_s ? "The stream is " + message.ahead_s + " s ahead of the feed: cards come late." : "");
+}
+
+byId("match-now").onclick = () => send({cmd: "match_clock", value: byId("stream-clock").value.trim()});
 byId("delay").onchange = (event) => {
     const text = event.target.value.trim(), value = Number(text), valid = text !== "" && value >= 0 && value <= 600;
-    byId("delay-error").hidden = valid;
+    say("delay-error", valid ? "" : "Type a number from 0 to 600.");
     if (valid) send({cmd: "delay", value});
 };
 byId("copy").href = LINK + "?layer-name=Win%20probability&layer-width=1920&layer-height=1080";
@@ -294,6 +307,7 @@ function heard(m) {
     else if (m.type === "setup") showSetup(m.lines);
     else if (m.type === "updated") updated = true;
     else if (m.type === "public") showPublic(m);
+    else if (m.type === "clock_matched") clockMatched(m);
     else if (m.type === "refused") say("refused", m.text);
     else if (m.type === "ask" && confirm(m.text)) send({...last, confirmed: [...last.confirmed, m.ask]});
 }

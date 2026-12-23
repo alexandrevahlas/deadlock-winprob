@@ -497,6 +497,8 @@ class Start:
             task = asyncio.create_task(self.send_public(client))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
+        elif message.get("cmd") == "match_clock":
+            broadcast({client}, encode(self.server.match_clock(message.get("value"))))
         elif message.get("cmd") in PANEL_COMMANDS:
             self.server.command(message)
 

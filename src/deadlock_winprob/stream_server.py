@@ -16,6 +16,7 @@ import errno
 import json
 import math
 import os
+import re
 import threading
 import time
 import traceback
@@ -94,6 +95,9 @@ def parse_clock(text: str) -> float:
     """A game clock as typed: "12:34" or seconds."""
     minutes, _, seconds = str(text).strip().rpartition(":")
     return (int(minutes) * 60 if minutes else 0) + float(seconds)
+
+
+GAME_CLOCK = re.compile(r"([0-9]{1,3}):([0-5][0-9])")
 
 
 def reason(error: Exception) -> str:
@@ -388,6 +392,37 @@ class StreamServer:
             result = sync_offset(stream_s, self.last_tick["t_s"])
             broadcast(self.panels, encode({"type": "sync", **result}))
             self.save_note("sync", describe_offset(result["offset_s"]), **result)
+
+    def match_clock(self, typed: Any) -> dict[str, Any]:
+        """The stream shows this game time now: set the delay with which that second leaves now. The answer is
+        for the page that asked: why nothing changed, or how far the stream is ahead of the feed."""
+        now = time.monotonic()
+        try:
+            behind_s = self.stream_behind_s(typed, now)
+        except ValueError as error:
+            return {"type": "clock_matched", "error": str(error), "ahead_s": 0}
+        self.command({"cmd": "delay", "value": max(0, round(behind_s))})
+        return {"type": "clock_matched", "error": "", "ahead_s": max(0, round(-behind_s))}
+
+    def stream_behind_s(self, typed: Any, now: float) -> float:
+        """How far the stream that shows this game time is behind the feed. ValueError says why nobody can tell."""
+        found = GAME_CLOCK.fullmatch(typed) if isinstance(typed, str) else None
+        if not found:
+            raise ValueError("Type the game clock, like 12:34.")
+        t_s = int(found[1]) * 60 + int(found[2])
+        feed = self.feed_state(now)
+        if self.testing or self.last_tick is None or feed["state"] == "ended":
+            raise ValueError("No match is live.")
+        if feed["state"] == "late" and feed["behind_s"]:
+            raise ValueError("The feed is late. Try again once it is back.")
+        if self.clock.paused and t_s > self.last_tick["t_s"]:
+            raise ValueError("The game is paused. Try again once it goes on.")
+        came_at = self.clock.second_at(t_s)
+        if came_at is None:
+            raise ValueError("The feed does not have that second. Type a later time.")
+        if abs(now - came_at) > MAX_DELAY_S:
+            raise ValueError(f"That is over {MAX_DELAY_S} s away. Check the time.")
+        return now - came_at
 
     def save_note(self, kind: str, text: str, **extra: float) -> None:
         """Append a note with game time, wall time, the current % and the last card; written at once. The
