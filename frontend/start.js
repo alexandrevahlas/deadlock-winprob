@@ -216,10 +216,10 @@ byId("remove-team").onclick = () => {
 
 function renderSettings() {
     if (document.activeElement !== byId("delay")) byId("delay").value = settings.delay_s;
-    byId("cards-row").hidden = settings.mode !== "manual" && settings.display !== "odds" && !settings.overlay_rejuv;  // as usual
+    byId("cards-row").hidden = settings.mode !== "manual" && settings.display === "cards" && !settings.overlay_rejuv;  // as usual
     byId("cards").textContent = [
         settings.mode === "manual" ? "Cards wait for a click on the panel" : "Cards go out by themselves",
-        settings.display === "odds" ? "the overlay has the odds line and no cards" : "", settings.overlay_rejuv ? "with the Rejuv buff on overlay" : "",
+        {odds: "the overlay has the odds line and no cards", dial: "the overlay has the small dial and no cards"}[settings.display], settings.overlay_rejuv ? "with the Rejuv buff on overlay" : "",
     ].filter(Boolean).join(", ") + ".";
     if (settings.delay_s > 0) say("ahead", "");
     renderTeams();

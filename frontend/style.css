@@ -111,9 +111,9 @@ body.overlay {
 .card .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 7px; }
 .card .teams .team { display: flex; align-items: center; gap: 9px; height: 40px; }
 .card .teams .t1 { flex-direction: row-reverse; text-align: right; }
-.card .logo { position: relative; flex: none; width: 36px; height: 36px; overflow: hidden; }
-.card .logo img { position: absolute; }
-.card .logo img:not(.ready) { visibility: hidden; }
+.overlay .logo { position: relative; flex: none; overflow: hidden; }
+.overlay .logo img { position: absolute; }
+.overlay .logo img:not(.ready) { visibility: hidden; }
 .card .name { flex: 1; min-width: 0; max-height: 41px; overflow: hidden; color: var(--team); font-size: 18px; font-weight: 700; line-height: 20px; text-transform: uppercase; }
 .card .name.narrow { font-family: var(--display); font-size: 20px; overflow-wrap: anywhere; }
 
@@ -124,10 +124,49 @@ body.overlay {
 
 @keyframes arrive { from { transform: translateX(var(--away)); } }
 
-/* The odds line and the Rejuvenator countdown: one small line each, on the card's plate. */
+/* The live odds, in place of the cards. */
+
+.live-odds { position: absolute; display: none; color: var(--white); font-family: var(--text); background: radial-gradient(120% 90% at 50% 0, var(--teal), var(--night) 75%); box-shadow: 0 8px 22px rgb(0 0 0 / 0.5); }
+.live-odds, .live-odds *, .live-odds *::before, .live-odds *::after { box-sizing: border-box; }
+.live-odds .team { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.live-odds .team.t1 { flex-direction: row-reverse; text-align: right; }
+.live-odds .name { flex: 1; min-width: 0; overflow: hidden; color: var(--team); font: 700 17px/1 var(--display); text-transform: uppercase; white-space: nowrap; }
+.live-odds .name.two { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.live-odds .pct { font: 700 27px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live-odds .sign { position: relative; top: 0.06em; margin-left: 0.04em; font-size: 0.5em; vertical-align: top; }
+.live-odds .title { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); clip-path: polygon(var(--point) 0, calc(100% - var(--point)) 0, 100% 50%, calc(100% - var(--point)) 100%, var(--point) 100%, 0 50%); background: var(--foil); color: #14110a; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+
+/* One line, in the free band between the prize pool of the Night Shift stream and the kills. */
+.live-odds.line { left: 16px; top: 176px; width: 324px; height: 37px; padding: 0 7px 4px; border: 1px solid var(--gold); align-items: center; gap: 6px; }
+.live-odds.line.shown { display: flex; }
+.live-odds.line .team { flex: 1; }
+.live-odds.line .name { max-height: 31px; }
+.live-odds.line .name.two { font-size: 13px; }
+.live-odds.line .pct { flex: none; width: 37px; padding-top: 4px; }
+.live-odds.line .pct.t0 { margin-right: 5px; text-align: right; }
+.live-odds.line .bar { position: absolute; inset: auto 0 0; height: 4px; background: linear-gradient(90deg, #e0a02c calc(var(--share) - 1.5px), var(--white) 0 calc(var(--share) + 1.5px), #4f82e2 0); }
+.live-odds.line .title { --point: 4px; top: -9px; height: 13px; padding: 0 7px; font-size: 9.5px; line-height: 13px; }
+
+/* A small dial above the minimap. */
+.live-odds.small-dial { width: 236px; height: 86px; padding: 15px 13px 0; }
+.live-odds.small-dial.shown { display: block; }
+.live-odds.small-dial .frame { --step: 6px; --corner: 8px; inset: 4px; }
+.live-odds.small-dial .title { --point: 7px; top: -10px; height: 21px; padding: 0 12px; font-size: 12px; line-height: 21px; }
+.live-odds.small-dial .top { display: flex; justify-content: space-between; align-items: flex-end; height: 38px; }
+.live-odds.small-dial .dial { zoom: 0.31; }
+.live-odds.small-dial .pct { width: 58px; font-size: 33px; }
+.live-odds.small-dial .pct.leads { font-size: 40px; }
+.live-odds.small-dial .pct.t1 { text-align: right; }
+.live-odds.small-dial .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 3px; }
+.live-odds.small-dial .team { gap: 5px; height: 21px; }
+.live-odds.small-dial .name { max-height: 23px; font-size: 16px; }
+.live-odds.small-dial .name.two { font-size: 11px; }
+
+/* The Rejuvenator countdown: a small line on the card's plate. */
 
 .strip {
     position: absolute;
+    right: 24px;
     bottom: 24px;
     display: none;
     align-items: baseline;
@@ -142,14 +181,11 @@ body.overlay {
 }
 
 .strip.shown { display: flex; }
-.strip.left { left: 24px; }
-.strip.right { right: 24px; }
 .strip .name { font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 .strip .t0 { color: var(--team0); }
 .strip .t1 { color: var(--team1); }
 .strip .label { color: var(--rim); font-size: 11px; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; }
 .strip .figure { font-family: var(--display); font-size: 22px; font-weight: 700; line-height: 1; }
-.strip .dot { color: var(--rim); }
 
 /* Caster panel: the look of the stream card on a page to work from. The two lists scroll on their own,
    so nothing pushes the win probability or the send button off the screen. */

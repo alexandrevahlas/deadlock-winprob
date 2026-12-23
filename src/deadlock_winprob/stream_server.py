@@ -35,6 +35,7 @@ from deadlock_winprob.card_log import CardLog
 from deadlock_winprob.delivery import (
     DISPLAYS,
     MAX_DELAY_S,
+    NO_CARDS,
     DelayBuffer,
     Gate,
     StreamSettings,
@@ -148,7 +149,7 @@ class StreamServer:
         self.clock = FeedClock()
         self.on_panels = Shown(self.clock)
         self.on_overlays = Shown(self.clock)
-        self.told_late = False  # what the overlays know: hide the odds line and the Rejuv countdown
+        self.told_late = False  # what the overlays know: hide the live odds and the Rejuv countdown
         self.last_status: dict[str, Any] | None = None
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
@@ -486,7 +487,7 @@ class StreamServer:
         return {"type": "late", "late": self.told_late}
 
     def follow_cards(self, now: float) -> None:
-        self.card_log.update(now, self.overlays, self.settings.display == "odds", self.last_tick["t_s"] if self.last_tick else None)
+        self.card_log.update(now, self.overlays, NO_CARDS.get(self.settings.display), self.last_tick["t_s"] if self.last_tick else None)
 
     async def release_loop(self) -> None:
         while True:

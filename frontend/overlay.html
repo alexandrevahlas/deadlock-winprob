@@ -8,8 +8,8 @@
 </head>
 <body class="overlay">
 <div class="card" id="card"></div>
-<div class="strip left" id="odds"></div>
-<div class="strip right" id="rejuv"></div>
+<div class="live-odds" id="odds"></div>
+<div class="strip" id="rejuv"></div>
 <script src="dial.js"></script>
 <script>
 // Messages arrive already delayed and gated by the server. The text comes from the server too.
@@ -20,20 +20,30 @@ let settings = {display: "cards", card_s: 8, overlay_rejuv: false, team_names: [
 const COUNT_AFTER_MS = 1000, COUNT_MS = 1400;  // the card has arrived and the old % was read
 const LEAVE_MS = 500;  // as in style.css, and FADE_S in card_log.py
 const CARD_AND_SHADOW_PX = 390;
+const DIAL_FROM_CARD_PX = 90;  // the small dial stands that much further in than a card: over the middle of the minimap
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
 let testCard = null;  // stays until the server hides it
 let late = false;  // the server says when the last % is too old to show
 
-function logo(team) {
+function logo(files, size) {
+    // The first of the files that loads, in a square of that size.
     const holder = element("div", "logo");
-    const img = image(settings.team_logos[team], "", () => {
-        const box = drawingBox(img);
-        place(img, box, 36 / Math.max(box.width, box.height), 18, 18);
-    });
-    img.onerror = () => holder.remove();
-    holder.append(img);
+    holder.style.width = holder.style.height = size + "px";
+    const show = ([file, ...others]) => {
+        if (!file) return holder.remove();
+        const img = image(file, "", () => {
+            const box = drawingBox(img);
+            place(img, box, size / Math.max(box.width, box.height), size / 2, size / 2);
+        });
+        img.onerror = () => {
+            img.remove();
+            show(others);
+        };
+        holder.append(img);
+    };
+    show(files);
     return holder;
 }
 
@@ -43,9 +53,9 @@ function fits(e) {
     return e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1;
 }
 
-function shrink(e) {
+function shrink(e, least = 14) {
     let size = parseFloat(getComputedStyle(e).fontSize);
-    while (!fits(e) && size > 14) e.style.fontSize = (size -= 0.5) + "px";
+    while (!fits(e) && size > least) e.style.fontSize = (size -= 0.5) + "px";
 }
 
 function fitName(e) {
@@ -85,7 +95,7 @@ function percentBox(team, before, after) {
 
 function team(t) {
     const box = element("div", "team t" + t);
-    if (settings.team_logos[t]) box.append(logo(t));
+    if (settings.team_logos[t]) box.append(logo([settings.team_logos[t]], 36));
     box.append(element("div", "name", settings.team_names[t]));
     return box;
 }
@@ -196,15 +206,77 @@ function showTestCard(message) {
     if (testCard) buildCard(testCard);
 }
 
+// The live odds, in place of the cards: one line, or a small dial.
+
+let drawnOdds = "";  // what the odds on the page were built from
+
+function oddsTeam(t, size) {
+    // A team without a logo has the emblem of its side.
+    const box = element("div", "team t" + t), files = [settings.team_logos[t], settings.icons[EMBLEMS[t]]].filter(Boolean);
+    if (files.length) box.append(logo(files, size));
+    box.append(element("div", "name", settings.team_names[t]));
+    return box;
+}
+
+function oddsFigure(t) {
+    const pct = element("div", "pct t" + t);
+    pct.append(element("span", "number"), element("span", "sign", "%"));
+    return pct;
+}
+
+const oddsTitle = (test) => element("div", "title", test ? "TEST" : "Win probability");
+
+function buildLine(test) {
+    odds.className = "live-odds line shown";
+    odds.style.left = odds.style.right = odds.style.bottom = "";
+    odds.replaceChildren(oddsTeam(0, 24), oddsFigure(0), oddsFigure(1), oddsTeam(1, 24), element("div", "bar"), oddsTitle(test));
+}
+
+function buildSmallDial(test) {
+    const top = element("div", "top"), teams = element("div", "teams"), middle = dial({before: 0.5, after: 0.5});
+    middle.classList.add("live", "lined");
+    top.append(oddsFigure(0), middle, oddsFigure(1));
+    teams.append(oddsTeam(0, 19), oddsTeam(1, 19));
+    odds.className = "live-odds small-dial shown";
+    odds.style.left = odds.style.right = "auto";
+    odds.style[settings.card_side] = settings.card_edge_px + DIAL_FROM_CARD_PX + "px";
+    odds.style.bottom = settings.card_bottom_px + "px";
+    odds.replaceChildren(element("div", "frame"), oddsTitle(test), top, teams);
+}
+
+function renderOdds(tick) {
+    // Built once and then only changed: a logo that loads again every second would blink.
+    const {display, team_names, team_logos, icons, card_side, card_edge_px, card_bottom_px} = settings;
+    const from = JSON.stringify([display, team_names, team_logos, icons, card_side, card_edge_px, card_bottom_px, tick.test]);
+    if (from !== drawnOdds) {
+        drawnOdds = from;
+        (display === "dial" ? buildSmallDial : buildLine)(tick.test);
+        for (const name of odds.querySelectorAll(".name")) fitOddsName(name);
+    }
+    odds.querySelectorAll(".pct").forEach((pct, team) => {
+        const percent = percents(tick.p_team0)[team];
+        pct.querySelectorAll(".number")[0].textContent = percent;
+        pct.classList.toggle("leads", percent >= 50);
+    });
+    for (const box of odds.querySelectorAll(".dial")) turn(box, tick.p_team0, tick.p_team0);
+    odds.style.setProperty("--share", 100 * tick.p_team0 + "%");
+}
+
+function fitOddsName(e) {
+    // On one line if it can be read there, else on two smaller ones.
+    shrink(e, 13);
+    if (fits(e)) return;
+    e.classList.add("two");
+    e.style.fontSize = "";
+    shrink(e, 9);
+}
+
 const mark = (message) => (message.test ? [element("span", "label", "TEST")] : []);
 
 function render() {
-    const showOdds = settings.display === "odds" && lastTick !== null && !late;
+    const showOdds = settings.display !== "cards" && lastTick !== null && !late && !testCard;
     odds.classList.toggle("shown", showOdds);
-    if (showOdds) {
-        const [p0, p1] = percents(lastTick.p_team0);
-        odds.replaceChildren(...mark(lastTick), teamName(0), element("span", "figure", p0 + "%"), element("span", "dot", "·"), element("span", "figure", p1 + "%"), teamName(1));
-    }
+    if (showOdds) renderOdds(lastTick);
     if (settings.display !== "cards" && !testCard) {
         card.classList.remove("shown");
         queue.length = 0;  // the panel already says that these are not shown

@@ -19,6 +19,7 @@
     <div class="switch" role="group" aria-label="On stream"><b>On stream</b>
         <label><input type="radio" name="display" value="cards"><span>swing cards</span></label>
         <label><input type="radio" name="display" value="odds"><span>odds line</span></label>
+        <label><input type="radio" name="display" value="dial"><span>small dial</span></label>
     </div>
     <label>Delay <input type="number" id="delay" min="0" step="1"> s</label>
     <label><input type="checkbox" id="overlay-rejuv"> Rejuv buff on overlay</label>
@@ -292,7 +293,7 @@ function addGap(gap) {
 
 // Swings
 
-const NOT_SHOWN = {"no overlay": "no overlay page was open", "odds line": "the overlay had the odds line"};
+const NOT_SHOWN = {"no overlay": "no overlay page was open", "odds line": "the overlay had the odds line", "small dial": "the overlay had the small dial"};
 const HELD = {
     laning: "before the end of lanes", cooldown: "too soon after another card",
     "in Rejuv push": "during the buff", "in Rift": "covered by the rift card",
