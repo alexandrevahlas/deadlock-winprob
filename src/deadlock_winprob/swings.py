@@ -16,9 +16,11 @@ Three recaps are made whatever the change: the end of the laning phase and a Rej
 ends, once the fight going on is over, and a rift once a team secures it (see rift_swing).
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
-airs before the end of lanes, what starts during a Rejuvenator buff is covered by its recap, two
-cards are at least cooldown_s apart, and a fight airs only if its card names an objective or its
-team takes the lead (see takes_lead).
+airs before the end of lanes, what starts during a Rejuvenator buff waits for its recap unless its
+card names a Walker or a Shrine, two cards are at least cooldown_s apart, a fight airs only if its
+card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
+only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
+has no minimum.
 """
 
 import tomllib
@@ -38,6 +40,7 @@ BUILDING_CAUSES = {
     "patrons": "Patron",
 }
 OBJECTIVES = {*BUILDING_CAUSES.values(), "Mid Boss"}  # the causes a fight's card can air with
+DURING_BUFF = {"Walker", "Shrine"}  # the causes a fight's card can air with while a Rejuvenator buff runs
 REJUVENATORS = 3
 
 # Feature changes that make a second part of a fight: kills, deaths, buildings and the Mid Boss.
@@ -186,9 +189,9 @@ class SwingDetector:
                 self.fight["mid_boss_s"] = t_s
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
-        if swings[1] is not None:
+        if swings[1] is not None and self.recap_held(swings[1]) is None:
             buff_s = 0  # the buff's recap goes out in this second and covers whatever else ends in it
-        in_rift = self.rift is not None and self.rift["fight"] is not None
+        in_rift = self.rift_covers_fight(row, buff_s)
         swings += [self.rift_swing(row), self.lanes_swing(row)]
         return [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
 
@@ -211,8 +214,30 @@ class SwingDetector:
             self.last_on_air_s = swing.end_s
         return replace(swing, on_air=held is None, held=held)
 
+    def rift_covers_fight(self, row: dict[str, Any], buff_s: int | None) -> bool:
+        """Whether a rift secured during a fight tells that fight: not when its own card would be held
+        with the change so far, or because it started during a Rejuvenator buff."""
+        if self.rift is None or self.rift["fight"] is None:
+            return False
+        recap = self.rift_recap(self.rift, row)
+        return self.recap_held(recap) is None and (buff_s is None or recap.start_s < buff_s)
+
+    def recap_held(self, swing: Swing) -> str | None:
+        """Why a rift or Rejuvenator recap gets no card whatever else airs, or None. Such a recap
+        covers nothing: a fight that ends with it is judged alone."""
+        if swing.trigger not in ("Rejuv push", "Rift"):
+            return None
+        if abs(points(swing.before, swing.after)) < self.config.threshold_pts:
+            return "small change"
+        if swing.trigger == "Rift" and swing.team is not None and gained(swing.team, swing.before, swing.after) < 0:
+            return "other team gained"
+        return None
+
     def names_objective(self, swing: Swing) -> bool:
         return swing.trigger is not None or self.cause is None or self.cause(swing) in OBJECTIVES
+
+    def airs_during_buff(self, swing: Swing) -> bool:
+        return swing.trigger is None and self.cause is not None and self.cause(swing) in DURING_BUFF
 
     def with_lead(self, swing: Swing) -> Swing:
         lead = not self.names_objective(swing) and takes_lead(swing.before_row, swing.after_row, self.config.lead_pts)
@@ -220,16 +245,19 @@ class SwingDetector:
 
     def held(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> str | None:
         """Why a swing stays off the overlay, or None. laning is the state before its second;
-        buff_s is the first pickup of the Rejuvenator buff under way; in_rift is whether a rift
-        secured during a fight waits for its recap."""
+        buff_s is the first pickup of the Rejuvenator buff under way, 0 in the second its recap
+        airs; in_rift is whether a rift tells the fight going on (see rift_covers_fight)."""
         if swing.trigger == "End of lanes":
             return None
         if laning:
             return "laning"
         if buff_s is not None and swing.start_s >= buff_s and swing.trigger not in ("Mid Boss", "Rejuv push"):
-            return "in Rejuv push"
+            if buff_s == 0 or not self.airs_during_buff(swing):
+                return "in Rejuv push"
         if in_rift and swing.trigger is None:
             return "in Rift"
+        if (reason := self.recap_held(swing)) is not None:
+            return reason
         if self.last_on_air_s is not None and swing.end_s - self.last_on_air_s < self.config.cooldown_s:
             return "cooldown"
         return None

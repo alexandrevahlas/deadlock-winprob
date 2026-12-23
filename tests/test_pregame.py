@@ -385,7 +385,7 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     assert Gate("auto").offer(guardian) == []  # never reaches the overlay
 
 
-# A recap of a stretch where the game barely moved goes on air without the change (strategist review)
+# A recap of a stretch where the game barely moved stays on the panel, which shows it without the change
 
 
 def rejuv_recap(killed_s: int, ratings: Ratings | None) -> dict:
@@ -402,11 +402,11 @@ def rejuv_recap(killed_s: int, ratings: Ratings | None) -> dict:
 
 
 @pytest.mark.parametrize("killed_s", [60, 550])  # the buff ends at 4:07, with the edge still fading, and at 12:17
-def test_a_flat_rejuv_recap_goes_on_air_without_its_change(killed_s):
+def test_a_flat_rejuv_recap_stays_on_the_panel_without_its_change(killed_s):
     recap = rejuv_recap(killed_s, rated())
 
     assert recap["t_s"] == killed_s + 187
-    assert recap["on_air"] is True and recap["held"] is None and recap["flat"] is True
+    assert recap["on_air"] is False and recap["held"] == "small change" and recap["flat"] is True
 
 
 def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_change():
@@ -415,7 +415,7 @@ def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_ch
     recap = rejuv_recap(150, favourite)
 
     assert (percent(recap["before"]), percent(recap["after"])) == (90, 79)
-    assert recap["on_air"] is True and recap["flat"] is True
+    assert recap["held"] == "small change" and recap["flat"] is True
 
 
 def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not():
