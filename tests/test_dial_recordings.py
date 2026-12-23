@@ -17,8 +17,8 @@ from deadlock_winprob.swings import OBJECTIVES, load_config
 pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1")
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
-    157245594: 7, 157278939: 4, 157279687: 1, 157279879: 4, 157312094: 4, 157312444: 2, 157337251: 14, 157348296: 6,
-    157734009: 6, 157778559: 8, 157786858: 0,
+    157245594: 8, 157278939: 5, 157279687: 1, 157279879: 5, 157312094: 4, 157312444: 2, 157337251: 14, 157348296: 6,
+    157734009: 7, 157778559: 9, 157786858: 0,
 }  # fmt: skip
 LEADS = {  # match -> (second, team) of each Takes the Lead card
     157245594: [(19 * 60 + 32, 1)],
