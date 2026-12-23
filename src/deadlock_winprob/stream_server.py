@@ -46,7 +46,6 @@ from deadlock_winprob.delivery import (
 from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, clock_of_same_match, noted
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
-    NOT_BACK,
     TROUBLE,
     GaveUp,
     NotBack,
@@ -55,6 +54,7 @@ from deadlock_winprob.live_events import (
     live_events,
     read_recording,
     spectate,
+    trying_again,
 )
 from deadlock_winprob.live_runner import DEFAULT_MODEL, Players, paced
 from deadlock_winprob.model import Model, load
@@ -581,7 +581,7 @@ def only_the_match(
         if event.name == WARNING:
             publish({"type": "warning", "text": event.data})
         elif event.name == TROUBLE:
-            trouble(event.data and f"{event.data}, trying again {'every 5 minutes' if event.data == NOT_BACK else 'by itself'}")
+            trouble(trying_again(event.data))
         else:
             yield event
 

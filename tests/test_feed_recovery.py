@@ -542,6 +542,58 @@ def test_a_match_without_a_cut_says_the_same_as_before(files, live):
     evening(files, live, play)
 
 
+NOT_SENT = "Valve is not sending this match yet, or it is over"
+NEVER_SENT = "Valve will probably not send this match"
+NOT_THERE = "Demo not available: HTTP status client error (404 Not Found) for url (http://dist1-ord1.steamcontent.com/tv/1/sync)"
+
+
+def test_a_match_opened_before_valve_sends_it_says_so_and_begins_by_itself(files, live, monkeypatch):
+    async def play(desk):
+        live.unavailable = NOT_THERE
+        start, panel, overlay, viewer = [await desk.page(name) for name in ("start", "panel", "overlay", "ws")]
+        await desk.open(start, FIRST)
+        await start.until(told(NOT_SENT))
+        await panel.until(feed_is("waiting", NOT_SENT))
+        await viewer.send("open", match_id=FIRST)
+        await eventually(lambda: viewer.of("messages") and viewer.of("messages")[-1]["messages"] == [{"type": "feed", "state": "waiting", "why": NOT_SENT + TRYING}])
+        assert not panel.of("end") and not (files.recordings / f"{FIRST}.jsonl.gz").exists()
+        assert not any(m.get("late") for m in overlay.of("late"))
+        assert not live.urls and set(live.asked) == {f"http://dist1-ord1.steamcontent.com/tv/{FIRST}_1/sync"}
+        monkeypatch.setattr(live_module, "NEVER_SENT_AFTER_S", 0)
+        await start.until(told(NEVER_SENT))
+        await panel.until(feed_is("waiting", NEVER_SENT))
+        live.next += [GAME, GAME]
+        live.unavailable = ""
+        for page in (panel, overlay):
+            await page.until(tick_at(199))
+        assert start.of("match")[-1]["why"] == "" and start.of("match")[-1]["state"] == "live"
+        await eventually(lambda: desk.program.viewer.session.on_page.last is not None)
+        assert "why" not in desk.program.viewer.session.feed
+
+    assert evening(files, live, play).spectated == 1
+
+
+def test_a_match_that_valve_never_sends_is_lost_and_can_be_tried_again(files, live, monkeypatch):
+    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1)
+    monkeypatch.setattr(live_module, "NEVER_SENT_AFTER_S", 0.5)
+
+    async def play(desk):
+        live.unavailable = NOT_THERE
+        start, panel, viewer = [await desk.page(name) for name in ("start", "panel", "ws")]
+        await desk.open(start, FIRST)
+        await viewer.send("open", match_id=FIRST)
+        lost = await start.until(match_is("lost"))
+        assert (lost["why"], lost["error"]) == ("", NEVER_SENT + ".")
+        assert (await panel.until(lambda m: m["type"] == "end"))["error"] == NEVER_SENT + "."
+        await eventually(lambda: any(m == {"type": "end", "error": NEVER_SENT + "."} for sent in viewer.of("messages") for m in sent["messages"]))
+        live.unavailable = ""
+        live.next.append(GAME)
+        await start.send("again")
+        await panel.until(tick_at(199), after=await panel.switched())
+
+    assert evening(files, live, play).spectated == 1
+
+
 def test_the_viewer_comes_back_too_and_shows_the_hole(files, live):
     async def play(desk):
         viewer = await desk.page("ws")

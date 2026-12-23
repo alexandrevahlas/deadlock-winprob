@@ -20,6 +20,7 @@ from http.client import IncompleteRead, RemoteDisconnected
 
 import pytest
 
+from deadlock_winprob import live_events as live_module
 from deadlock_winprob.live_events import TROUBLE, GaveUp, live_events
 from deadlock_winprob.watch import WatchError
 
@@ -35,6 +36,8 @@ NO_VALVE = "No connection to Valve"
 NO_SERVER = "The live server is not answering"
 NO_DOCKER = "Docker is not running"
 NO_MATCH = "Valve no longer has this match, it may be over"
+NOT_SENT = "Valve is not sending this match yet, or it is over"
+NEVER_SENT = "Valve will probably not send this match"
 NOT_BACK = "The feed did not come back"
 
 
@@ -63,6 +66,7 @@ class Evening:
         self.connections = connections
         self.now, self.waits, self.urls, self.events, self.restarts = 1000.0, [], [], [], []
         self.stopped_at_wait = None
+        self.sent_from = 1e9 if connections == ([],) else 0  # when Valve begins to send the match
 
     def monotonic(self) -> float:
         return self.now
@@ -110,6 +114,7 @@ def evening(monkeypatch):
         out = Evening(*connections)
         monkeypatch.setattr(time, "monotonic", out.monotonic)
         monkeypatch.setattr(urllib.request, "urlopen", out.urlopen)
+        monkeypatch.setattr(live_module, "not_sent", lambda url: out.now < out.sent_from)
         return out
 
     return start
@@ -203,16 +208,82 @@ def test_a_live_server_that_waits_for_ever_is_given_up_on_too(evening):
     assert 15 * MINUTE <= match.now - 1000 <= 16 * MINUTE
 
 
-@pytest.mark.parametrize("connection", [
-    lambda: answer_500(VALVE_GONE), [CONNECTED], [CONNECTED, tick(0)],
-], ids=["refused", "nothing but hello", "tick 0"])  # fmt: skip
-def test_a_match_that_never_sent_anything_keeps_its_3_tries(evening, connection):
-    match = evening(connection)
+# A match that has not sent anything yet: opened before Valve sends it, or that it never sends
 
-    with pytest.raises(GaveUp, match="gave up after 3 attempts"):
+
+def test_a_match_that_valve_never_sends_is_asked_of_valve_alone_for_15_minutes(evening):
+    match = evening([])
+
+    with pytest.raises(GaveUp) as gave_up:
         match.follow()
 
-    assert match.waits == [MINUTE] * 2
+    assert match.urls == [] and match.waits == [5] * 60 + [30] * 20  # the live server asks Valve 61 times for each try
+    assert match.told() == [NOT_SENT, NEVER_SENT]
+    assert str(gave_up.value) == f"{NEVER_SENT}."  # nothing was there to come back
+
+
+def test_after_3_minutes_it_says_that_the_match_will_probably_not_be_sent(evening):
+    match = evening([])
+    match.stopped_at_wait = 3 * MINUTE // 5
+    match.follow()
+    assert match.told() == [NOT_SENT]
+
+    later = evening([])
+    later.stopped_at_wait = 3 * MINUTE // 5 + 1
+    later.follow()
+    assert later.told() == [NOT_SENT, NEVER_SENT]
+
+
+def test_watch_gives_up_on_it_too(evening):
+    match = evening([])
+
+    with pytest.raises(GaveUp, match=NEVER_SENT):
+        match.follow(forever=True)
+
+    assert match.now == 1000 + 15 * MINUTE
+
+
+@pytest.mark.parametrize(("sent_after", "begins_after", "told"), [(0, 0, []), (63, 65, [NOT_SENT, ""]), (14 * MINUTE, 14 * MINUTE, [NOT_SENT, NEVER_SENT, ""])])
+def test_a_match_that_valve_sends_late_begins_by_itself(evening, sent_after, begins_after, told):
+    match = evening([CONNECTED, tick(1), END])
+    match.sent_from = 1000 + sent_after
+
+    assert match.follow() == ["message", "tick_end", "end"]
+    assert match.told() == told
+    assert (match.now, match.urls) == (1000 + begins_after, [URL])
+
+
+def test_a_match_that_was_sent_late_and_is_lost_again_has_its_own_15_minutes(evening):
+    match = evening([CONNECTED, tick(1)], lambda: answer_500(VALVE_GONE))
+    match.sent_from = 1000 + 14 * MINUTE
+
+    with pytest.raises(GaveUp, match=f"^{NOT_BACK}. {NO_MATCH}.$"):
+        match.follow()
+
+    assert match.now == 1000 + 29 * MINUTE
+    assert match.told() == [NOT_SENT, NEVER_SENT, "", NO_SERVER, NO_MATCH]
+
+
+@pytest.mark.parametrize("forever", [False, True], ids=["start", "watch"])
+@pytest.mark.parametrize(("connection", "why"), [
+    (lambda: answer_500(VALVE_SILENT), NO_VALVE), ([CONNECTED], NO_SERVER), ([CONNECTED, tick(0)], NO_SERVER),
+], ids=["no connection", "nothing but hello", "tick 0"])  # fmt: skip
+def test_a_match_that_cannot_start_for_another_reason_says_it_and_has_the_same_15_minutes(evening, connection, why, forever):
+    match = evening(connection)
+
+    with pytest.raises(GaveUp) as gave_up:
+        match.follow(forever=forever)
+
+    assert (match.now, match.told(), str(gave_up.value)) == (1000 + 15 * MINUTE, [why], f"{why}.")
+
+
+def test_a_live_server_that_waits_for_the_first_second_for_ever_is_given_up_on(evening):
+    match = evening([CONNECTED, *[15, KEEP_ALIVE] * 400])
+
+    with pytest.raises(GaveUp, match=NO_VALVE):
+        match.follow(forever=True)
+
+    assert 15 * MINUTE <= match.now - 1000 <= 16 * MINUTE
 
 
 def raise_(problem):
@@ -319,13 +390,6 @@ def test_watch_asks_again_a_live_server_that_waits_for_ever(evening):
 
     assert match.follow(forever=True)[-2:] == ["tick_end", "end"]
     assert match.now <= 1000 + 30 * MINUTE
-
-
-def test_watch_gives_up_too_on_a_match_that_never_sent_anything(evening):
-    match = evening([CONNECTED, tick(0)])
-
-    with pytest.raises(GaveUp, match="gave up after 3 attempts"):
-        match.follow(forever=True)
 
 
 def test_a_live_server_that_answers_is_never_restarted(evening):

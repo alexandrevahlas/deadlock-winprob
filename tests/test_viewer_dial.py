@@ -38,6 +38,7 @@ def scene(*messages: dict, steps: list[dict] | None = None, size: tuple[int, int
     return {"page": "index.html", "folder": "viewer", "look": LOOK, "size": size, "settings": HOME, "messages": messages, "steps": steps or [{"at": 1}], **changes}
 
 
+NOT_SENT = "Valve is not sending this match yet, or it is over, trying again by itself"
 GAME = [tick(t, 0.5) for t in range(600, NOW_S)] + [tick(NOW_S, 0.562)]
 SWINGS = [
     {**message(0.50, 0.50, trigger="End of lanes", team=0), "id": "lanes"},
@@ -53,6 +54,8 @@ SCENES = {
     "live": scene(session(*GAME, *SWINGS)),
     "sides": scene(session(*GAME, *SWINGS, teams=("", ""))),
     "delayed": scene(session(delay_s=120), steps=[{"at": 1}, {"at": 2, "messages": [more(tick(700, 0.3))]}, {"at": 3, "messages": [more(tick(701, 0.7))]}]),
+    "not sent yet": scene(session(), steps=[{"at": 1}, {"at": 2, "messages": [more(feed("waiting", why=NOT_SENT))]}, {"at": 3, "messages": [more(feed("live"), tick(700, 0.3))]}]),
+    "not sent yet, delayed": scene({**session(delay_s=120), "feed": feed("waiting", why=NOT_SENT)}, steps=[{"at": 1}, {"at": 2, "messages": [more(feed("waiting"))]}]),
     "won": scene(session(*GAME, {"type": "end", "winner": 1})),
     "old": scene(session(*GAME, OLD_REJUV, OLD_CARD)),
     "phone": scene(session(*GAME, *SWINGS), size=(390, 844)),
@@ -94,6 +97,19 @@ def test_nothing_of_the_game_shows_before_the_spoiler_delay_lets_it_through():
     assert "35:25" not in before["page"]
     assert (first["dial"]["share"], first["clock"]["text"]) == (pytest.approx(0.3, abs=1e-3), "11:40")
     assert (second["dial"]["share"], second["clock"]["text"]) == (pytest.approx(0.7, abs=1e-3), "11:41")
+
+
+def test_the_page_says_that_valve_is_not_sending_the_match_yet():
+    connecting, waiting, started = played()["not sent yet"]
+    assert connecting["problem"]["text"].startswith("Waiting for the broadcast")
+    assert waiting["problem"]["text"] == NOT_SENT
+    assert started["problem"] is None and started["clock"]["text"] == "11:40"
+
+
+def test_it_says_so_with_a_spoiler_delay_too_until_the_match_starts():
+    waiting, started = played()["not sent yet, delayed"]
+    assert waiting["problem"]["text"] == NOT_SENT
+    assert "spoiler delay is 120 seconds" in started["problem"]["text"]
 
 
 def test_a_match_that_ended_says_who_won_on_the_frame():

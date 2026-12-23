@@ -5,8 +5,9 @@ import json
 import queue
 import socket
 import threading
+import urllib.error
 import urllib.request
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 
 from deadlock_winprob.live_events import DEFAULT_SERVER
 
@@ -16,6 +17,7 @@ HEADERS = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encod
 class LiveServer:
     def __init__(self) -> None:
         self.urls: list[str] = []  # one for each request it got
+        self.asked: list[str] = []  # what Valve was asked directly
         self.next: list[list] = []  # what the next connections send first
         self.unavailable = ""  # the reason, while Valve does not give it the match
         self.answers = True  # False: it takes the request and says nothing, as while it waits for Valve
@@ -82,6 +84,12 @@ class LiveServer:
         real = urllib.request.urlopen
 
         def urlopen(url, *args, **more):
+            if isinstance(url, urllib.request.Request):  # Valve is asked if it has the match
+                assert url.get_method() == "HEAD" and url.full_url.startswith("http://dist1-ord1.steamcontent.com/tv/"), url.full_url
+                self.asked.append(url.full_url)
+                if "404 Not Found" in self.unavailable:
+                    raise urllib.error.HTTPError(url.full_url, 404, "Not Found", {}, None)
+                return nullcontext()
             assert isinstance(url, str) and url.startswith(DEFAULT_SERVER), f"a request to {url}"
             return real(url.replace(DEFAULT_SERVER, f"http://127.0.0.1:{self.port}", 1), *args, **more)
 

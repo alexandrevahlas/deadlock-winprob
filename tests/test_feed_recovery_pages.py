@@ -17,6 +17,7 @@ REASONS = (
     "Valve no longer has this match, it may be over",
 )
 WHY = [f"{reason}, trying again by itself" for reason in REASONS]
+NOT_SENT = "Valve is not sending this match yet, or it is over, trying again by itself"
 UNSURE = "The % waits until the dead heroes respawn"
 LOST = {**MATCH, "why": "", "state": "lost", "error": "The feed did not come back. No connection to Valve."}
 
@@ -35,6 +36,7 @@ SCENES = {
         *[{"at": 2 + i, "messages": [late(34, why)]} for i, why in enumerate(WHY)],
         {"at": 7, "messages": [status()]},
     ]),
+    "not sent yet": scene(steps=[{"at": 1, "messages": [status({"state": "waiting", "why": NOT_SENT})]}, {"at": 2, "messages": [status({"state": "waiting"})]}]),
     "unsure": scene(*GAME, status({"state": "late", "silent_s": 0, "behind_s": 0, "on_stream": True, "why": UNSURE})),
     "hole": scene(*GAME, status(), steps=[
         {"at": 1, "messages": [gap(NOW_S, NOW_S), gap(NOW_S, NOW_S + 1), tick(NOW_S + 1, 0.5)]},
@@ -67,6 +69,10 @@ def test_the_panel_says_why_the_feed_is_lost_and_that_it_tries_by_itself():
     for seen, why in zip(lost, WHY, strict=True):
         assert why in seen["text"] and "34 s" in seen["text"]
     assert back is None
+
+
+def test_the_panel_says_that_valve_is_not_sending_the_match_yet():
+    assert [seen["feed"]["text"] for seen in played()["not sent yet"]][-2:] == [NOT_SENT, "Waiting for the game"]
 
 
 def test_the_panel_says_what_the_percentage_waits_for():

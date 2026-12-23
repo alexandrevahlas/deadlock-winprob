@@ -119,7 +119,7 @@ class Shown:
             self.last = self.coming.popleft()
         was_late, self.late = self.late, False
         if self.last is None:
-            return {"state": "waiting"}
+            return {"state": "waiting", **({"why": self.clock.lost} if self.clock.lost else {})}
         if self.last.ended:
             return {"state": "ended"}
         if self.last.paused:
