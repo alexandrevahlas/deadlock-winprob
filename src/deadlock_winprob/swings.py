@@ -145,6 +145,12 @@ def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], 
     return gained(team, before["p_shown"], after["p_shown"]) < threshold_pts / 2
 
 
+def outlasts(push: dict[str, Any], gap: dict[str, Any]) -> bool:
+    """Whether a Rejuvenator buff seen from its start still runs after the seconds a gap missed: its
+    recap needs only the odds before and after it."""
+    return "gap_to_s" in gap and push["ends_s"] is not None and gap["gap_to_s"] < push["ends_s"]
+
+
 def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
     """A fight measured from the row `base`. all_rows runs from its start, whatever cards moved its base."""
     return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "walker": None}
@@ -171,7 +177,9 @@ class SwingDetector:
     def feed(self, row: dict[str, Any]) -> list[Swing]:
         if "t_s" not in row:
             out = self.unfinished() if row.get("winner") is not None else []
+            pushes = self.pushes
             self.start_again()  # a gap or the end
+            self.pushes = {key: push for key, push in pushes.items() if outlasts(push, row)}
             return out
         t_s = row["t_s"]
         if self.first_row is not None and row.get("night_shift") != self.first_row.get("night_shift"):
@@ -435,12 +443,12 @@ class SwingDetector:
                 if not self.first_pickup(key):
                     self.pushes_done.add(key)  # its start was not seen: no recap
                     continue
-                self.pushes[key] = {"base": self.previous_or(row), "rows": [], "team": None}
+                self.pushes[key] = {"base": self.previous_or(row), "rows": [], "team": None, "ends_s": None}
             if key not in self.pushes:
                 continue
             push = self.pushes[key]
             push["rows"].append(row)
-            push["team"] = boss["claimed_by"]
+            push["team"], push["ends_s"] = boss["claimed_by"], boss["window_end_s"]
             ended = boss["window_end_s"] is not None and t_s >= boss["window_end_s"]
             if ended and not self.waits(push) and out is None and boss["claimed_by"] is not None:
                 self.pushes_done.add(key)

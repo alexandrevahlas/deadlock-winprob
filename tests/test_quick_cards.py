@@ -150,3 +150,35 @@ def test_no_walker_card_before_the_end_of_lanes():
     swings = cards(p, replace(CONFIG, lanes_end_cap_s=840), events=BUSY, changes={220: {"walkers_0": 1}})
 
     assert [s.held for s in swings] == ["laning"]
+
+
+# A hole in the feed
+
+
+def with_gap(feed, from_s, to_s):
+    before = [r for r in feed if r["t_s"] <= from_s]
+    return [*before, {"gap_from_s": from_s, "gap_to_s": to_s}, *[r for r in feed if r["t_s"] >= to_s]]
+
+
+def test_a_buff_that_still_runs_after_a_hole_keeps_its_recap():
+    feed = rows(steps((0, 0.40), (240, 0.60)), mid_bosses=buff(200, 380))
+
+    assert changes(detect_swings(with_gap(feed, 219, 222), CONFIG, cause)) == [(380, 0.40, 0.60, "Rejuv push", None)]
+
+
+def test_a_buff_that_ran_out_in_a_hole_has_no_recap():
+    feed = rows(steps((0, 0.40), (240, 0.60)), mid_bosses=buff(200, 380))
+
+    assert detect_swings(with_gap(feed, 360, 390), CONFIG, cause) == []
+
+
+def test_a_buff_whose_start_fell_in_a_hole_has_no_recap():
+    feed = rows(steps((0, 0.40), (240, 0.60)), mid_bosses=buff(200, 380))
+
+    assert detect_swings(with_gap(feed, 198, 203), CONFIG, cause) == []
+
+
+def test_a_walker_that_fell_before_a_hole_makes_no_card():
+    feed = rows(steps((0, 0.40), (222, 0.60)), events=BUSY, changes={220: {"walkers_0": 1}})
+
+    assert [s for s in detect_swings(with_gap(feed, 225, 228), CONFIG, cause) if s.on_air] == []
