@@ -1,13 +1,16 @@
 diff --git a/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs b/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
-index 1ab6bc5..484a62e 100644
+index 1ab6bc5..8829e07 100644
 --- a/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
 +++ b/crates/haste/crates/haste_broadcast/src/broadcasthttp.rs
-@@ -41,14 +41,14 @@ use crate::httpclient::HttpClient;
+@@ -41,14 +41,17 @@ use crate::httpclient::HttpClient;
  // -> STREAM_BEFORE_DELTAFRAMES
  // -> STREAM_DELTAFRAMES
  
 -const MAX_DELTAFRAME_RETRIES: u32 = 5;
-+const MAX_DELTAFRAME_RETRIES: u32 = 20;
++// The next fragment is asked for a little before it is due, then every `DELTAFRAME_RETRY_DELAY` until
++// it is there: 60 s in all.
++const MAX_DELTAFRAME_RETRIES: u32 = 120;
++const DELTAFRAME_RETRY_DELAY: Duration = Duration::from_millis(500);
  
  // Valve's relay intermittently answers with 5xx or drops the connection mid-match. The fragment
  // being fetched is still valid afterwards, so retrying the same url resumes the stream exactly
@@ -20,7 +23,40 @@ index 1ab6bc5..484a62e 100644
  
  // from wiresharking deadlock:
  //   GET /tv/18895867/sync HTTP/1.1\r\n
-@@ -466,11 +466,8 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
+@@ -388,7 +391,8 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
+                     self.stream_state = StreamState::Deltaframes {
+                         num_retries: 0,
+                         fetch_after: self.next_fetch(start),
+-                        catchup,
++                        // it was there at the first try: the next one may be there too.
++                        catchup: num_retries == 0,
+                     };
+                     log::debug!("entering state: {:?}", self.stream_state);
+ 
+@@ -402,7 +406,9 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
+                     }
+ 
+                     num_retries = num_retries.saturating_add(1);
+-                    fetch_after = self.next_fetch(start);
++                    fetch_after = Instant::now()
++                        .checked_add(DELTAFRAME_RETRY_DELAY)
++                        .unwrap_or(start);
+                     catchup = false;
+                     self.stream_state = StreamState::Deltaframes {
+                         num_retries,
+@@ -420,7 +426,10 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
+     fn next_fetch(&self, start: Instant) -> Instant {
+         // NOTE: the interval is at most i32::MAX seconds, which no clock overflows on; should it
+         // anyway, fetch right away.
+-        start.checked_add(self.keyframe_interval).unwrap_or(start)
++        let interval = self
++            .keyframe_interval
++            .saturating_sub(DELTAFRAME_RETRY_DELAY);
++        start.checked_add(interval).unwrap_or(start)
+     }
+ 
+     // TODO: can a consumer pass buffer to http client to read body into to avoid allocations / or
+@@ -466,11 +475,8 @@ impl<'client, C: HttpClient + 'client> BroadcastHttp<'client, C> {
  
              Err(err) => {
                  self.stream_state = StreamState::Stop;
