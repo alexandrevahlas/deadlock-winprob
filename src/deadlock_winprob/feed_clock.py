@@ -42,6 +42,10 @@ class FeedClock:
         self.paused = False
         self.unsure = False
         self.lost = ""  # while the feed is lost: why, as the panel says it
+        self.came: dict[int, float] = {}  # second of the game -> its tick, in seconds
+        self.last_came: tuple[int, float] | None = None  # the latest of them, also one that a pause made longer
+        self.lags: deque[float] = deque(maxlen=60)  # of the last seconds: where the delay counts from, minus the tick
+        self.was_paused = False  # since the last second
 
     def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> bool:
         """Some data came. True when it says that a pause starts or ends."""
@@ -54,6 +58,7 @@ class FeedClock:
         changed = paused is not None and paused != self.paused
         if paused is not None:
             self.paused = paused
+            self.was_paused = self.was_paused or paused
         return changed
 
     def counts_from(self, now: float) -> float:
@@ -67,8 +72,27 @@ class FeedClock:
             return Moment(now, now, now, ended=True)
         if message.get("type") == "tick":
             self.unsure = message.get("unsure", False)
+            self.second_came(message.get("t_s", 0), self.counts_from(now))
         expected_at = now if self.tick_s is None else self.best + self.tick_s
         return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end", self.unsure)
+
+    def second_came(self, t_s: int, counts_from: float) -> None:
+        tick_s = counts_from if self.tick_s is None else self.tick_s
+        self.last_came = (t_s, tick_s)
+        self.lags.append(counts_from - tick_s)
+        if not self.was_paused:
+            self.came[t_s] = tick_s
+        self.was_paused = self.paused
+
+    def second_at(self, t_s: int) -> float | None:
+        """When this second of the game comes at the earliest, also one that has not come yet. The feed is uneven:
+        a delay counted from the quickest of the last seconds shows no % before its picture, and is the same for
+        any second. None if the feed missed it, or if a pause made it longer: the stream shows it for the whole pause."""
+        if self.last_came and t_s > self.last_came[0]:
+            tick_s = self.last_came[1] + t_s - self.last_came[0]
+        else:
+            tick_s = self.came.get(t_s)
+        return None if tick_s is None else tick_s + min(self.lags)
 
 
 def clock_of_same_match(old: FeedClock) -> FeedClock:

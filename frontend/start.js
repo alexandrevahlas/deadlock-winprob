@@ -7,6 +7,7 @@ const LINK = "http://localhost:" + location.port + "/overlay.html";
 let socket = null, last = null;
 let settings = null, match = null, status = null, teams = {};
 let next = null;  // the teams picked for the next match, null as long as they stay
+let updated = false, reload = false;  // after an update this page loads its new files, once the program is back
 let form = null;  // the open team form: {pick, side, from, saving}
 
 function send(message) {
@@ -66,6 +67,8 @@ function renderMatch() {
     byId("save-team").disabled = !!opening && !!form?.forNext;
     byId("night-shift").disabled = byId("test-card").disabled = byId("sample").disabled = busy;
     byId("night-shift-locked").hidden = !busy;
+    byId("match-clock").hidden = match.state !== "live";
+    byId("delay-help").textContent = match.state === "live" ? "Type a time, press Match when the stream shows it." : "Behind Valve's feed, not the game.";
     byId("viewer").hidden = !match.viewer;
     byId("viewer-off").hidden = match.viewer;
     byId("viewer").href = byId("open-viewer").href = "http://localhost:" + match.viewer_port + "/";
@@ -80,7 +83,9 @@ function otherMatch(id) {
     if (id === null && match?.state === "live" && !field.value) field.value = match.match_id;  // stopped to open it again
     byId("next-picks").hidden = true;
     byId("next-teams").hidden = false;
-    byId("clock").textContent = "";
+    byId("clock").textContent = byId("stream-clock").value = "";
+    say("ahead", "");
+    say("delay-error", "");
 }
 
 function renderAlerts() {
@@ -209,13 +214,22 @@ function renderSettings() {
         settings.mode === "manual" ? "Cards wait for a click on the panel" : "Cards go out by themselves",
         settings.display === "odds" ? "the overlay has the odds line and no cards" : "", settings.overlay_rejuv ? "with the Rejuv buff on overlay" : "",
     ].filter(Boolean).join(", ") + ".";
+    if (settings.delay_s > 0) say("ahead", "");
     renderTeams();
     renderAlerts();
 }
 
+function clockMatched(message) {
+    say("delay-error", message.error);
+    if (message.error) return;
+    byId("stream-clock").value = "";
+    say("ahead", message.ahead_s ? "The stream is " + message.ahead_s + " s ahead of the feed: cards come late." : "");
+}
+
+byId("match-now").onclick = () => send({cmd: "match_clock", value: byId("stream-clock").value.trim()});
 byId("delay").onchange = (event) => {
     const text = event.target.value.trim(), value = Number(text), valid = text !== "" && value >= 0 && value <= 600;
-    byId("delay-error").hidden = valid;
+    say("delay-error", valid ? "" : "Type a number from 0 to 600.");
     if (valid) send({cmd: "delay", value});
 };
 byId("copy").href = LINK + "?layer-name=Win%20probability&layer-width=1920&layer-height=1080";
@@ -248,6 +262,19 @@ function showPublic(message) {
     }));
 }
 
+// What is missing before a live match
+
+function showSetup(lines) {
+    byId("setup").replaceChildren(...lines.map((line) => {
+        const row = element("div", "notice"), button = element(line.link ? "a" : "button", line.link ? "button main" : "main", line.button);
+        button.id = "setup-" + line.id;
+        if (line.link) Object.assign(button, {href: line.link, target: "_blank"});
+        else button.onclick = () => send({cmd: "setup", value: line.id});
+        row.append(element("p", "", line.text), ...(line.button ? [button] : []));
+        return row;
+    }));
+}
+
 // No form: Enter in a field must not open a match, only the button does.
 byId("open").onclick = openMatch;
 byId("again").onclick = () => send({cmd: "again", confirmed: []});
@@ -277,7 +304,10 @@ function heard(m) {
         byId("sides").querySelector("b").textContent = first;
         byId("sides").querySelector("span").textContent = rest.length ? " " + rest.join(" ") : "";
     }
+    else if (m.type === "setup") showSetup(m.lines);
+    else if (m.type === "updated") updated = true;
     else if (m.type === "public") showPublic(m);
+    else if (m.type === "clock_matched") clockMatched(m);
     else if (m.type === "refused") say("refused", m.text);
     else if (m.type === "ask" && confirm(m.text)) send({...last, confirmed: [...last.confirmed, m.ask]});
 }
@@ -285,10 +315,12 @@ function heard(m) {
 function connect() {
     socket = new WebSocket("ws://" + location.host + "/start");
     socket.onmessage = (event) => {
+        if (reload) return location.reload();
         byId("offline").hidden = true;
         heard(JSON.parse(event.data));
     };
     socket.onclose = () => {
+        reload = updated;
         byId("offline").hidden = false;
         setTimeout(connect, 1000);
     };
