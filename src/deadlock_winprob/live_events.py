@@ -29,8 +29,8 @@ SUBSCRIBED_ENTITIES = (
     "destroyable_building",
     "boss_tier3",
 )
-# After a lost feed: a try every 5 s, every 30 s once it is silent for 5 minutes. After 15 minutes it is given
-# up on, or tried every 5 minutes.
+# Before a match has sent anything and after a lost feed: a try every 5 s, every 30 s once it is silent for
+# 5 minutes. After 15 minutes it is given up on, or tried every 5 minutes.
 RECONNECT_WAIT_S = 5
 SLOW_RECONNECT_WAIT_S, SLOW_AFTER_S = 30, 300
 RARE_RECONNECT_WAIT_S, GIVE_UP_AFTER_S = 300, 900
@@ -42,10 +42,10 @@ NO_SERVER = "The live server is not answering"
 NO_VALVE = "No connection to Valve"
 NO_DOCKER = "Docker is not running"
 NO_MATCH = "Valve no longer has this match, it may be over"
+NOT_SENT = "Valve is not sending this match yet, or it is over"  # it gives the same answer for both
+NEVER_SENT = "Valve will probably not send this match"
+NEVER_SENT_AFTER_S = 180  # some matches are live for half an hour and never sent
 NOT_BACK = "The feed did not come back"
-# A broadcast that has not produced a tick after this many attempts is given up on.
-MAX_START_ATTEMPTS = 3
-START_RETRY_WAIT_S = 60.0
 
 
 class GaveUp(RuntimeError):
@@ -53,10 +53,10 @@ class GaveUp(RuntimeError):
 
 
 class NotBack(GaveUp):
-    """A match that had started was lost for too long. Its text is a whole sentence."""
+    """A match was lost for too long, or never sent anything. Its text is whole sentences."""
 
-    def __init__(self, why: str) -> None:
-        super().__init__(f"{NOT_BACK}. {why}.")
+    def __init__(self, why: str, started: bool = True) -> None:
+        super().__init__(f"{NOT_BACK}. {why}." if started else f"{why}.")
 
 
 class Lost(Exception):
@@ -110,6 +110,19 @@ def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> st
     does not spectate again, so reconnects cost nothing."""
     query = urllib.parse.urlencode({"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
     return f"{server}/v1/live/demo/events?{query}"
+
+
+def not_sent(url: str) -> bool:
+    """Whether Valve says at once that it has nothing of this match. The live server asks it twice a second for
+    half a minute before it says so. Any other problem is for the live server to find."""
+    broadcast_url = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("broadcast_url", [""])[0]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S):
+            return False
+    except urllib.error.HTTPError as error:
+        return error.code == 404
+    except (OSError, HTTPException, ValueError):
+        return False
 
 
 def tick_of(event: RawEvent) -> int:
@@ -166,29 +179,31 @@ def live_events(
     """Events from the server until `end`. Anything else is a lost feed: the same address is asked again, and
     the server then sends a full snapshot, so the state tracker reports the missing ticks as a gap.
 
-    It gives up GIVE_UP_AFTER_S after the last new tick, or never with forever. stop ends the wait between two
-    tries. restart starts the server again when it refuses the connection. TROUBLE events say why the feed is
-    lost, and that it is back."""
-    newest, new_at = 0, 0.0  # the latest tick and when it came. Each connection starts with a tick 0
+    It gives up GIVE_UP_AFTER_S after the last new tick, or never with forever. A match that never sent one is
+    given up on after the same time, also with forever. stop ends the wait between two tries. restart starts
+    the server again when it refuses the connection. TROUBLE events say why the feed is lost, and that it is
+    back."""
+    newest, new_at = 0, time.monotonic()  # the latest tick and when it came. Each connection starts with a tick 0
     told = ""  # the reason in the last TROUBLE event
     restarted_at, no_docker = -math.inf, False
-    attempts, opened_at = 0, 0.0
+    opened_at = 0.0
 
     def silent_s() -> float:
-        return time.monotonic() - new_at if newest else 0.0
+        return time.monotonic() - new_at
 
     def still_open() -> None:
         if silent_s() < GIVE_UP_AFTER_S or time.monotonic() - opened_at < RECONNECT_WAIT_S:
             return  # a connection that was just made can still bring the match back
         if not forever:
-            raise NotBack(told or NO_VALVE)
+            raise NotBack(told or NO_VALVE, newest > 0)
         if time.monotonic() - opened_at >= RARE_RECONNECT_WAIT_S:
             raise Lost(NO_VALVE, "no new tick")
 
     while stop is None or not stop.is_set():
-        attempts += 1
         opened_at = time.monotonic()
         try:
+            if not newest and not_sent(url):
+                raise Lost(NO_MATCH, "not sent")
             for event in one_connection(url, still_open):
                 if tick_of(event) > newest:
                     newest, new_at = tick_of(event), time.monotonic()
@@ -199,7 +214,9 @@ def live_events(
                 if event.name == "end":
                     return
         except Lost as lost:
-            why, problem = lost.why, str(lost)
+            why = lost.why
+            if why == NO_MATCH and not newest:
+                why = NEVER_SENT if silent_s() >= NEVER_SENT_AFTER_S else NOT_SENT
             if lost.refused and time.monotonic() - restarted_at >= RESTART_EVERY_S:
                 restarted_at = time.monotonic()
                 try:
@@ -210,20 +227,24 @@ def live_events(
             no_docker = no_docker and lost.refused
             if no_docker:
                 why = NO_DOCKER
-        if not newest and attempts >= MAX_START_ATTEMPTS:
-            raise GaveUp(f"gave up after {attempts} attempts. {why} ({problem})")
-        if forever and silent_s() >= GIVE_UP_AFTER_S:
+        given_up = silent_s() >= GIVE_UP_AFTER_S
+        if given_up and forever and newest:
             why = NOT_BACK
         if why != told:
             told = why
             yield RawEvent(TROUBLE, why, time.time())
-        if silent_s() >= GIVE_UP_AFTER_S and not forever:
-            raise NotBack(told)
-        (time.sleep if stop is None else stop.wait)(wait_s(silent_s()) if newest else START_RETRY_WAIT_S)
+        if given_up and not (forever and newest):
+            raise NotBack(told, newest > 0)
+        (time.sleep if stop is None else stop.wait)(wait_s(silent_s()))
+
+
+def trying_again(why: str) -> str:
+    """The reason of a TROUBLE event, as the pages say it."""
+    return why and f"{why}, trying again {'every 5 minutes' if why == NOT_BACK else 'by itself'}"
 
 
 def wait_s(silent_s: float) -> float:
-    """How long until the next try, for a match that sent its last new tick silent_s ago."""
+    """How long until the next try, for a match that sent its last new tick silent_s ago, or was opened then."""
     if silent_s >= GIVE_UP_AFTER_S:
         return RARE_RECONNECT_WAIT_S
     return SLOW_RECONNECT_WAIT_S if silent_s >= SLOW_AFTER_S else RECONNECT_WAIT_S

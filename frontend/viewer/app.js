@@ -130,8 +130,9 @@ function lateText({ header, end, feed }) {
   return feed.behind_s ? `Catching up, ${feed.behind_s} s behind` : feed.why;
 }
 
-function waitingText({ state, stopping }) {
+function waitingText({ state, stopping }, why) {
   if (stopping) return null;
+  if (why) return why;
   if (delay > 0 && ["connecting", "live"].includes(state)) return delayedText(delay);
   return state === "live" ? "Waiting for the broadcast. A match that was just spectated can take a few minutes to start." : null;
 }
@@ -146,7 +147,7 @@ function drawMatch() {
   $("state").hidden = !!last || !$("state").textContent; // then it is on the frame of the dial
   $("facts").textContent = matchText({ ...header, fed: match.fed });
   $("stop").hidden = !!end || header.stopping || ["saved", "error", "confirm"].includes(header.state);
-  const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header));
+  const problem = header.error ?? end?.error ?? (last || end ? null : waitingText(header, match.feed?.why));
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem ?? "";
   $("confirm").hidden = header.state !== "confirm";

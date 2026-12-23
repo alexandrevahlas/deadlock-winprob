@@ -13,7 +13,7 @@ from typing import Any
 
 from deadlock_winprob.delivery import DelayBuffer, pipeline
 from deadlock_winprob.feed_clock import FeedClock, Shown
-from deadlock_winprob.live_events import GaveUp, NotBack, RawEvent
+from deadlock_winprob.live_events import TROUBLE, GaveUp, NotBack, RawEvent, trying_again
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import PRIVATE_LOBBY, NightShiftRatings
 from deadlock_winprob.swings import SwingConfig
@@ -60,6 +60,9 @@ def followed(events: Iterable[RawEvent], roster: Roster, stop: threading.Event, 
     for event in events:
         if stop.is_set():
             return
+        if event.name == TROUBLE:
+            publish({"type": "trouble", "text": trying_again(event.data)})
+            continue
         if mode is None and (mode := mode_in(event)) is not None:
             publish({"type": "mode", "mode": mode})
         if roster.feed(event):
@@ -167,6 +170,9 @@ class Session:
     def publish(self, message: dict[str, Any], now: float) -> None:
         if self.stop.is_set():
             return
+        if message["type"] == "trouble":
+            self.clock.lost = message["text"]
+            return
         moment = self.clock.moment(now, message)
         if message["type"] in ("tick", "end"):
             self.started = True
@@ -185,7 +191,7 @@ class Session:
         out = self.delay.release(now)
         self.shown.extend(out)
         state = self.on_page.state(now, self.delay.delay_s)
-        if state["state"] in ("waiting", "ended") or state == self.feed:
+        if state["state"] == "ended" or state == self.feed or (state == {"state": "waiting"} and "why" not in self.feed):
             return out
         self.feed = state
         return [*out, {"type": "feed", **state}]

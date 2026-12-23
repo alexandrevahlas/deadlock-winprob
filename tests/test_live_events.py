@@ -6,20 +6,20 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from itertools import count
 from pathlib import Path
 
 import pytest
 
 from deadlock_winprob.live_events import (
-    MAX_START_ATTEMPTS,
     SUBSCRIBED_ENTITIES,
     TROUBLE,
     GaveUp,
     RawEvent,
     broadcast_events_url,
     live_events,
+    not_sent,
     parse_sse,
     read_recording,
     spectate,
@@ -66,7 +66,7 @@ def test_a_recording_round_trips_every_raw_event_unchanged(tmp_path: Path):
     assert list(read_recording(path)) == events
 
 
-# The live client retries, but not without end before the match has started streaming.
+# The live client retries (test_live_events_retry.py has the rest).
 
 
 class FakeServer:
@@ -88,40 +88,39 @@ def not_available() -> urllib.error.HTTPError:
     return urllib.error.HTTPError("http://localhost:3000", 500, "Demo not available", {}, None)
 
 
-def test_the_client_stops_after_a_few_attempts_when_the_match_never_streams(monkeypatch: pytest.MonkeyPatch):
-    # Each attempt asks the server to spectate the match, and spectating is rate limited.
-    server = FakeServer([not_available()])
-    monkeypatch.setattr(urllib.request, "urlopen", server)
-    monkeypatch.setattr(time, "sleep", lambda s: None)
-
-    with pytest.raises(GaveUp, match="Demo not available"):
-        list(live_events("http://localhost:3000/x"))
-
-    assert server.calls == MAX_START_ATTEMPTS
-
-
 def test_the_client_reconnects_after_a_drop_once_the_match_streams(monkeypatch: pytest.MonkeyPatch):
     first = [b"event: tick_end\n", b'data: {"tick":1}\n', b"\n"]
     last = [b"event: tick_end\n", b'data: {"tick":2}\n', b"\n", b"event: end\n", b"data: end\n", b"\n"]
-    server = FakeServer([first, *[not_available()] * MAX_START_ATTEMPTS, last])
+    server = FakeServer([first, *[not_available()] * 3, last])
     monkeypatch.setattr(urllib.request, "urlopen", server)
     monkeypatch.setattr(time, "sleep", lambda s: None)
 
     events = list(live_events("http://localhost:3000/x"))
 
     assert [e.name for e in events if e.name != TROUBLE] == ["tick_end", "tick_end", "end"]
-    assert server.calls == MAX_START_ATTEMPTS + 2
+    assert server.calls == 5
 
 
-def test_a_server_that_keeps_closing_the_stream_is_given_up_on(monkeypatch: pytest.MonkeyPatch):
-    server = FakeServer([[b": keep-alive\n"]])
-    monkeypatch.setattr(urllib.request, "urlopen", server)
-    monkeypatch.setattr(time, "sleep", lambda s: None)
+# Valve is asked directly whether it has a match that has not started
 
-    with pytest.raises(GaveUp):
-        list(live_events("http://localhost:3000/x"))
 
-    assert server.calls == MAX_START_ATTEMPTS
+@pytest.mark.parametrize(("answer", "says_no"), [
+    (nullcontext(), False), (urllib.error.HTTPError("", 404, "Broadcast has not started yet", {}, None), True),
+    (urllib.error.HTTPError("", 503, "", {}, None), False), (TimeoutError(), False), (urllib.error.URLError("no network"), False),
+], ids=["there", "404", "503", "too long", "no network"])  # fmt: skip
+def test_only_a_404_of_valve_says_that_the_match_is_not_sent(monkeypatch: pytest.MonkeyPatch, answer, says_no):
+    asked = []
+
+    def urlopen(request, timeout):
+        asked.append((request.get_method(), request.full_url))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+
+    assert not_sent(broadcast_events_url("http://dist1-ord1.steamcontent.com/tv/159433948_861408495")) is says_no
+    assert asked == [("HEAD", "http://dist1-ord1.steamcontent.com/tv/159433948_861408495/sync")]
 
 
 # A real server that is cut, chunked as the live-events server sends its stream.

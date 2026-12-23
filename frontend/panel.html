@@ -209,7 +209,7 @@ function renderFeed({state, silent_s, behind_s, on_stream, why}, error) {
     const behind = silent_s ? "No new data for " + silent_s + " s" : behind_s ? "Catching up, " + behind_s + " s behind" : "";
     const silent = "no new data for " + silent_s + " s";
     feed.textContent = {
-        waiting: "Waiting for the game",
+        waiting: why || "Waiting for the game",
         late: [behind && behind + (on_stream ? "" : ", the stream does not show it"), why].filter(Boolean).join(". "),
         paused: "Game paused" + (silent_s ? ", " + silent : ""),
         ended: error || "Game over",

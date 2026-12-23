@@ -29,6 +29,19 @@ def test_messages_wait_for_the_spoiler_delay_the_end_included(tmp_path):
     assert session.release(now=141) == [{"type": "end", "winner": 0}]
 
 
+def test_why_a_match_has_not_started_is_not_delayed_nor_saved_and_goes_once_it_starts(tmp_path):
+    session = Session(HEADER, tmp_path, delay_s=30)
+    session.publish({"type": "trouble", "text": "Not there"}, now=100)
+    assert session.release(now=100) == [{"type": "feed", "state": "waiting", "why": "Not there"}]
+    assert session.release(now=101) == []
+    session.publish({"type": "trouble", "text": ""}, now=110)
+    session.publish(tick(1), now=110)
+    assert session.release(now=111) == [{"type": "feed", "state": "waiting"}]
+    assert session.release(now=112) == []
+    assert session.release(now=141)[0] == tick(1)
+    assert "trouble" not in (tmp_path / "5.jsonl").read_text()
+
+
 def test_a_saved_match_opens_again_with_every_message(tmp_path):
     session = Session(HEADER, tmp_path, delay_s=600)
     session.publish(tick(1), now=0)
