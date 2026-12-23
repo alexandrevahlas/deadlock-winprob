@@ -61,6 +61,7 @@ STATES = {
     "cooldown": {"state": "held", "why": "cooldown"},
     "covered": {"state": "held", "why": "in Rejuv push"},
     "rift": {"state": "held", "why": "in Rift"},
+    "small": {"state": "held", "why": "small change"},
     "over": {"state": "not sent"},
     "fight": {"state": "held", "why": "no objective"},
 }
@@ -305,7 +306,8 @@ def test_nothing_is_wider_than_the_page_and_no_text_is_under_12_px(name):
         ("walker", "Fresh for 50 s"), ("old", "Waiting, 7 min old"), ("second", "Waiting, 25 s old"), ("queued", "Goes out in 15 s"),
         ("on_air", "On air"), ("aired", "Aired at 35:25"), ("closed", "Not shown: no overlay page was open"),
         ("odds", "Not shown: the overlay had the odds line"), ("dropped", "Dropped"), ("laning", "Held: before the end of lanes"),
-        ("cooldown", "Held: too soon after another card"), ("covered", "Held: covered by the Rejuvenator recap"), ("rift", "Held: covered by the rift card"),
+        ("cooldown", "Held: too soon after another card"), ("covered", "Held: during the buff"), ("rift", "Held: covered by the rift card"),
+        ("small", "Held: small change"),
         ("fight", "Panel only: no objective for Leviathan"), ("over", "Not sent: the game is over"),
     ],
 )  # fmt: skip

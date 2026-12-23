@@ -16,8 +16,8 @@ from deadlock_winprob.swings import OBJECTIVES, detect_swings, load_config
 pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1")
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
-    157245594: 3, 157278939: 4, 157279687: 1, 157279879: 2, 157312094: 3, 157312444: 1, 157337251: 8, 157348296: 5,
-    157734009: 3, 157778559: 8, 157786858: 0,
+    157245594: 2, 157278939: 3, 157279687: 0, 157279879: 1, 157312094: 2, 157312444: 1, 157337251: 6, 157348296: 4,
+    157734009: 3, 157778559: 7, 157786858: 0,
 }  # fmt: skip
 
 

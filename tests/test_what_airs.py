@@ -31,6 +31,22 @@ def seen(swings: list[Swing]) -> list[tuple]:
     return [(s.end_s, s.on_air, s.held, s.lead) for s in swings]
 
 
+def buff(from_s: int, to_s: int):
+    """A Rejuvenator buff of Team0: its recap starts at from_s and is due at to_s."""
+    boss = {"killed_s": from_s - 5, "killed_by": 0, "claimed_by": 0, "revives_used": 0, "window_end_s": to_s}
+    return lambda t: [{**boss, "pickups": [3, 0] if t >= from_s else [0, 0]}] if t >= from_s - 5 else []
+
+
+def rift(secured_s: int, team: int | None):
+    """A rift the team takes at secured_s: with no fight around it, its card is due 20 s later."""
+    seen_from = {"appeared_s": 150, "secured_s": None, "secured_by": None, "souls": [0, 0]}
+    return lambda t: [] if t < 150 else [{**seen_from, "secured_s": secured_s, "secured_by": team} if t >= secured_s else seen_from]
+
+
+def told(swings: list[Swing]) -> list[tuple]:
+    return [(s.end_s, s.trigger, s.held) for s in swings]
+
+
 # A fight's card needs an objective
 
 
@@ -66,11 +82,8 @@ def test_a_fight_that_took_an_objective_airs(feature, team):
     assert seen(swings) == [(220, True, None, False)]
 
 
-def test_a_recap_airs_whatever_it_names():
-    boss = {"killed_s": 195, "killed_by": 0, "pickups": [3, 0], "claimed_by": 0, "revives_used": 0, "window_end_s": 260}
-    bosses = lambda t: [{**boss, "pickups": [3, 0] if t >= 200 else [0, 0]}] if t >= 195 else []
-
-    swings = detect_swings(rows(steps((0, 0.50)), mid_bosses=bosses), CONFIG, cause)
+def test_a_recap_that_moved_enough_airs_whatever_it_names():
+    swings = detect_swings(rows(steps((0, 0.50), (230, 0.62)), mid_bosses=buff(200, 260)), CONFIG, cause)
 
     assert [(s.trigger, s.on_air) for s in swings] == [("Rejuv push", True)]
 
@@ -114,6 +127,66 @@ def test_the_live_program_decides_what_airs_with_the_model_that_splits_the_card(
 
     assert swing["on_air"] and used
     assert all(model == night_shift_model(MODEL) != MODEL for model in used)
+
+
+# A rift or a Rejuvenator recap needs threshold_pts, like a fight
+
+
+def test_a_rift_that_moved_one_point_does_not_silence_the_mid_boss_after_it():
+    p = steps((0, 0.60), (200, 0.61), (265, 0.92))
+    changes = {250: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+
+    swings = detect_swings(rows(p, changes=changes, rifts=rift(200, 0)), CONFIG, cause)
+
+    assert told(swings) == [(220, "Rift", "small change"), (270, "Mid Boss", None)]
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize(("change", "held"), [(0.09, "small change"), (0.10, None)])
+def test_a_buff_recap_needs_ten_points_for_either_team(change, held, sign):
+    p = steps((0, 0.50), (230, 0.50 + sign * change))
+
+    assert told(detect_swings(rows(p, mid_bosses=buff(200, 260)), CONFIG, cause)) == [(260, "Rejuv push", held)]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize(("change", "held"), [(0.09, "small change"), (0.10, None)])
+def test_a_rift_card_needs_ten_points(change, held, team):
+    p = steps((0, 0.50), (200, 0.50 + change if team == 0 else 0.50 - change))
+
+    assert told(detect_swings(rows(p, rifts=rift(200, team)), CONFIG, cause)) == [(220, "Rift", held)]
+
+
+def test_a_small_buff_recap_does_not_hold_the_fight_that_ends_with_it():
+    p = steps((0, 0.40), (200, 0.52), (205, 0.55))  # the Walker falls before the first pickup at 205
+
+    swings = detect_swings(rows(p, events=(215,), changes={200: {"walkers_0": 1}}, mid_bosses=buff(205, 225)), CONFIG, cause)
+
+    assert told(swings) == [(235, None, None), (235, "Rejuv push", "small change")]
+
+
+def test_a_small_rift_does_not_hold_the_fight_that_ends_with_it():
+    p = steps((0, 0.50), (200, 0.62), (260, 0.51))  # the Mid Boss card at 220 takes the first half of the fight
+    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 270: {"walkers_1": 1}}
+
+    swings = detect_swings(rows(p, events=(215, 230, 245, 260), changes=changes, rifts=rift(265, 1)), CONFIG, cause)
+
+    assert told(swings) == [(220, "Mid Boss", None), (290, None, None), (290, "Rift", "small change")]
+
+
+def test_a_small_recap_inside_the_cooldown_does_not_lengthen_it():
+    p = steps((0, 0.40), (200, 0.52), (250, 0.53), (265, 0.65))
+    changes = {200: {"walkers_0": 1}, 265: {"walkers_0": 1}}
+
+    swings = detect_swings(rows(p, changes=changes, rifts=rift(240, 0)), CONFIG, cause)
+
+    assert told(swings) == [(220, None, None), (260, "Rift", "small change"), (285, None, None)]
+
+
+def test_end_of_lanes_airs_at_zero_points():
+    swings = detect_swings(rows(steps((0, 0.50)), start=700, stop=900), replace(CONFIG, lanes_end_cap_s=840), cause)
+
+    assert told(swings) == [(840, "End of lanes", None)]
 
 
 # Takes the Lead

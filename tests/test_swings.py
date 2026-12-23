@@ -356,7 +356,9 @@ def test_the_mid_boss_card_airs_although_its_buff_began_with_the_first_pickup():
     changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
     info = mid_boss_info(200, {202: [1, 0], 209: [3, 0]}, {200: 0}, window_end_s=384)
 
-    swings = detect_swings(rows(steps((0, 0.50), (200, 0.62)), changes=changes, mid_bosses=info), CONFIG)
+    p = steps((0, 0.50), (200, 0.62), (300, 0.75))  # the buff moves enough for its recap to air
+
+    swings = detect_swings(rows(p, changes=changes, mid_bosses=info), CONFIG)
 
     assert [(s.end_s, s.trigger, s.on_air) for s in swings] == [(209, "Mid Boss", True), (384, "Rejuv push", True)]
 
@@ -365,7 +367,9 @@ def test_a_recap_within_the_cooldown_is_held():
     changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
     info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=240)  # both revives used at once
 
-    swings = detect_swings(rows(steps((0, 0.50), (200, 0.62)), changes=changes, mid_bosses=info), CONFIG)
+    p = steps((0, 0.50), (200, 0.62), (230, 0.75))  # the buff moves enough for its recap to air but for the cooldown
+
+    swings = detect_swings(rows(p, changes=changes, mid_bosses=info), CONFIG)
 
     assert [(s.end_s, s.trigger, s.held) for s in swings] == [(204, "Mid Boss", None), (240, "Rejuv push", "cooldown")]
 
@@ -479,11 +483,11 @@ def rift_cards(swings):
 
 
 def test_a_rift_secured_without_a_fight_is_recapped_quiet_seconds_later():
-    p = steps((0, 0.50), (250, 0.46))
+    p = steps((0, 0.50), (250, 0.40))  # enough for a card
 
     swings = detect_swings(rows(p, rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
-    assert rift_cards(swings) == [(250, 270, 1, 0.50, 0.46, True)]
+    assert rift_cards(swings) == [(250, 270, 1, 0.50, 0.40, True)]
 
 
 def test_a_rift_recap_covers_the_fight_around_it_and_holds_that_fight_card():
@@ -510,7 +514,7 @@ def test_a_rift_card_goes_to_the_team_the_runner_credits_with_the_rift():
 
 
 def test_a_fight_that_ends_as_a_quiet_rift_is_secured_keeps_its_own_card():
-    p = steps((0, 0.50), (220, 0.40))
+    p = steps((0, 0.50), (220, 0.40), (255, 0.30))  # the rift moves enough for a card but for the cooldown
 
     swings = detect_swings(rows(p, events=(220, 230), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
@@ -592,7 +596,9 @@ def test_a_rift_recap_the_game_ends_before_stays_on_the_panel():
 def test_a_rift_recap_during_a_rejuvenator_buff_is_held():
     info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
 
-    swings = detect_swings(rows(lambda t: 0.50, mid_bosses=info, rifts=rift_info(200, 250, 0, [2814, 0])), CONFIG)
+    p = steps((0, 0.50), (300, 0.62))  # the buff moves enough for its recap to air
+
+    swings = detect_swings(rows(p, mid_bosses=info, rifts=rift_info(200, 250, 0, [2814, 0])), CONFIG)
 
     assert [(s.trigger, s.end_s, s.held) for s in swings] == [("Rift", 270, "in Rejuv push"), ("Rejuv push", 384, None)]
 
@@ -607,7 +613,7 @@ def test_two_minutes_run_from_a_mid_boss_card_and_never_cut_its_settle_wait():
 
 
 def test_a_fight_that_began_before_the_first_pickup_keeps_its_card_during_the_buff():
-    p = steps((0, 0.50), (210, 0.65))
+    p = steps((0, 0.50), (210, 0.65), (300, 0.80))  # the buff moves enough for its recap to air
     info = mid_boss_info(180, {215: [3, 0]}, {180: 0}, window_end_s=395)
 
     swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)
@@ -616,7 +622,7 @@ def test_a_fight_that_began_before_the_first_pickup_keeps_its_card_during_the_bu
 
 
 def test_a_fight_over_in_the_recaps_second_is_covered_by_it_whenever_it_began():
-    p = steps((0, 0.50), (210, 0.65))
+    p = steps((0, 0.50), (210, 0.60), (220, 0.72))  # a recap that airs: a small one covers nothing (test_what_airs)
     info = mid_boss_info(180, {215: [3, 0]}, {180: 0}, window_end_s=225)  # both revives used at once
 
     swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)

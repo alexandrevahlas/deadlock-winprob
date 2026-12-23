@@ -37,7 +37,7 @@ The program runs with [uv](https://docs.astral.sh/uv/), and `Start.command` asks
 
 ### Cards on stream
 
-A card airs when a fight that took an objective moved the odds by 10 points or more. A fight without one airs only if it changed the favourite and moved the odds by 20. Other cards sum up the lanes, each Rejuvenator buff and each rift. Two cards are at least a minute apart, and nothing airs before the end of lanes. In 8 recorded matches that gave 0.5 to 2.5 cards per 10 minutes.
+A card airs when a fight that took an objective moved the odds by 10 points or more. A fight without one airs only if it changed the favourite and moved the odds by 20. One card always sums up the lanes; a Rejuvenator buff and a rift get theirs if they moved the odds by 10. Two cards are at least a minute apart, and nothing airs before the end of lanes. In 8 recorded matches that gave 0 to 1.9 cards per 10 minutes.
 
 A one-line odds bar can stay on screen instead. It hides by itself while the feed is late, so an old % does not stay on stream.
 
@@ -66,7 +66,7 @@ All numbers come from the reports in `docs/`, with 95% intervals.
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | all 33 causes the match data can confirm match it (10 cards on air, 23 held back); 0.5 to 2.5 cards on air per 10 minutes |
+| Swing cards (8 recorded matches) | all 33 causes the match data can confirm match it (10 cards on air, 23 held back); 0 to 1.9 cards on air per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 What to know before trusting a number:
