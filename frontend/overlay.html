@@ -17,6 +17,9 @@ const card = document.getElementById("card");
 const odds = document.getElementById("odds");
 const rejuv = document.getElementById("rejuv");
 let settings = {display: "cards", card_s: 8, overlay_rejuv: false, team_names: ["", ""], team_logos: ["", ""], icons: {}, card_side: "right", card_edge_px: 12, card_bottom_px: 460};
+const COUNT_AFTER_MS = 1000, COUNT_MS = 1400;  // the card has arrived and the old % was read
+const LEAVE_MS = 500;  // as in style.css, and FADE_S in card_log.py
+const CARD_AND_SHADOW_PX = 390;
 let hideTimer = null;
 let lastTick = null;
 let lastRejuv = null;
@@ -54,15 +57,6 @@ function fitName(e) {
     shrink(e);
 }
 
-function fitRoll(roll) {
-    // As wide as each of its two numbers, digits differ, so that the % sign stands right after both.
-    const [number] = roll.children, after = number.textContent, size = parseFloat(getComputedStyle(roll).fontSize);
-    for (const [name, text] of [["--before-width", roll.dataset.before], ["--width", after]]) {
-        number.textContent = text;
-        roll.style.setProperty(name, number.scrollWidth / size + "em");
-    }
-}
-
 function header(message, c) {
     const box = element("div", "event");
     if (c.header_team !== null && c.cause === "Takes the lead") box.append(element("div", "line team t" + c.header_team, settings.team_names[c.header_team]));
@@ -80,11 +74,9 @@ function credit({team, text, pickups}) {
 }
 
 function percentBox(team, before, after) {
-    // It opens on the old % and rolls once to the new one. The leading team's is the larger.
-    const box = element("div", "t" + team), pct = element("div", "pct"), roll = element("span", "roll");
-    roll.dataset.before = before[team];
-    roll.append(element("span", "", after[team]));
-    pct.append(roll, element("span", "sign", "%"));
+    // The leading team's is the larger.
+    const box = element("div", "t" + team), pct = element("div", "pct");
+    pct.append(element("span", "number"), element("span", "sign", "%"));
     if (before[team] >= 50) pct.classList.add("led");
     if (after[team] >= 50) pct.classList.add("leads");
     box.append(pct);
@@ -108,7 +100,6 @@ function buildCard(message) {
     const c = message.card;
     const before = percents(message.before), after = percents(message.after);
     const still = isStill(message);
-    const gained = message.after >= message.before ? 0 : 1;
     const plate = element("div", "plate");
     plate.append(element("div", "frame"), header(message, c));
     if (c.credit) plate.append(credit(c.credit));
@@ -123,11 +114,6 @@ function buildCard(message) {
     figures.append(percentBox(0, still ? after : before, after), percentBox(1, still ? after : before, after));
     teams.append(team(0), team(1));
     plate.append(figures, teams);
-    if (!still) {
-        const line = element("div", "gain t" + gained);
-        line.append(element("span", "from", "up from " + before[gained] + "%"));
-        plate.append(line);
-    }
     if (c.rows.length) {
         const rows = element("div", "rows");
         rows.append(...c.rows.map(row));
@@ -136,10 +122,32 @@ function buildCard(message) {
     card.style.left = card.style.right = "auto";
     card.style[settings.card_side] = settings.card_edge_px + "px";
     card.style.bottom = settings.card_bottom_px + "px";
+    card.style.setProperty("--away", (settings.card_side === "left" ? -1 : 1) * (settings.card_edge_px + CARD_AND_SHADOW_PX) + "px");
     card.replaceChildren(element("div", "title", message.test ? "TEST" : "Win probability"), plate);
-    for (const roll of card.querySelectorAll(".roll")) fitRoll(roll);
     for (const text of card.querySelectorAll(".line:not(.team), .credit")) shrink(text);
     for (const text of card.querySelectorAll(".line.team, .name")) fitName(text);
+    count(still ? message.after : message.before, message.after, middle, figures);
+}
+
+function count(before, after, middle, figures) {
+    // The dial and both % go from the old odds to the new ones as one movement. Every frame is worked out
+    // from the time and not from the frame before, so a busy computer skips some and still ends on time.
+    const numbers = figures.querySelectorAll(".number");
+    const show = (share) => {
+        const p = before * (1 - share) + after * share;
+        turn(middle, before, p);
+        percents(p).forEach((percent, team) => { numbers[team].textContent = percent; });
+        figures.style.setProperty("--moved-share", share);
+    };
+    let start = null;
+    const frame = (now) => {
+        start ??= now + COUNT_AFTER_MS;
+        const time = Math.min(1, Math.max(0, (now - start) / COUNT_MS));
+        show(time < 0.5 ? 4 * time ** 3 : 1 - 4 * (1 - time) ** 3);  // slow, fast, slow
+        if (time < 1) requestAnimationFrame(frame);
+    };
+    show(0);
+    if (before !== after) requestAnimationFrame(frame);
 }
 
 // Cards that arrive together are shown one after the other, each for card_s seconds.
@@ -161,7 +169,7 @@ function showNext() {
     buildCard(message);
     hideTimer = setTimeout(() => {
         card.classList.remove("shown");
-        hideTimer = setTimeout(showNext, 400);  // let the fade out finish
+        hideTimer = setTimeout(showNext, LEAVE_MS);
     }, settings.card_s * 1000);
 }
 

@@ -24,6 +24,8 @@ MINIMAP_TOP = 635  # the rim of the minimap in the Night Shift broadcast, measur
 SPECTATING_BOTTOM = 112
 FINAL_S = 2.5
 AT = [0.1, 0.7, FINAL_S, 7.9]
+COUNTING = [0.9, 1.2, 1.5, 1.6, 1.7, 1.8, 1.9, 2.1, FINAL_S]
+GLIDING = [0.02, 0.1, 0.2, 0.4, 1.0, 7.9, 8.2, 8.4, 8.6]
 AMBER, SAPPHIRE, WHITE = "amber", "sapphire", "white"
 
 
@@ -49,9 +51,9 @@ def recap(before: float, after: float, pickups: list[int], last: int, **more) ->
     return message(before, after, trigger="Rejuv push", team=last, mid_bosses=[mid_boss(pickups, claimed_by=last)], **more)
 
 
-def scene(*messages: dict, at: list[float] = AT, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, undecodable: bool = False, **changes) -> dict:
+def scene(*messages: dict, at: list[float] = AT, frame_ms: float | None = None, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, undecodable: bool = False, **changes) -> dict:
     scene = {"settings": settings(**changes), "messages": messages, "at": at, "missing": missing, "shot": shot}
-    return {**scene, "files": files or {}, "blank": blank, "undecoded": undecoded, "undecodable": undecodable}
+    return {**scene, "frame_ms": frame_ms, "files": files or {}, "blank": blank, "undecoded": undecoded, "undecodable": undecodable}
 
 
 SCENES = {
@@ -97,6 +99,12 @@ SCENES = {
     "no kills": scene(message(0.322, 0.562, WALKER, kills=(0, 0))),
     "unknown totals": scene(message(0.322, 0.562, WALKER, totals=False)),
     "left": scene(message(0.322, 0.562, WALKER), card_side="left", card_edge_px=40, card_bottom_px=300),
+    "counting": scene(message(0.787, 0.378, lead=True), at=COUNTING),
+    "counting to amber": scene(message(0.055, 0.995, WALKER), at=COUNTING),
+    "slow computer": scene(message(0.787, 0.378, lead=True), at=[*COUNTING, 3.2], frame_ms=350),
+    "frozen computer": scene(message(0.787, 0.378, lead=True), at=[1.6, 5.0], frame_ms=3000),
+    "gliding": scene(message(0.322, 0.562, WALKER), at=GLIDING),
+    "gliding on the left": scene(message(0.322, 0.562, WALKER), at=GLIDING, card_side="left", card_edge_px=40),
     "two at once": scene(message(0.322, 0.562, WALKER), {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"}, at=[3, 7.9, 8.2, 11.5, 17.5]),
     "odds line": scene(message(0.322, 0.562, WALKER), display="odds"),
 }
@@ -119,7 +127,7 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters")]
+CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "gliding", "gliding on the left")]
 
 
 def hue(color) -> str:
@@ -178,7 +186,7 @@ def test_both_percents_are_white_and_final_from_2_5_seconds_to_the_end(name, exp
 
 @pytest.mark.parametrize("name", [name for name, played_scene in SCENES.items() if played_scene["shot"]])
 def test_the_picture_at_2_5_seconds_is_the_one_that_stays(name):
-    assert view(name, FINAL_S)["png"] == view(name, 7.9)["png"] != view(name, 0.7)["png"]
+    assert view(name, FINAL_S)["png"] == view(name, 7.9)["png"] != view(name, 0.1)["png"]
 
 
 def band_at(name: str, share: float, at: float = FINAL_S):
@@ -217,24 +225,40 @@ def test_the_band_is_round_and_the_plate_shows_outside_it(name):
 
 
 @pytest.mark.parametrize("name", ["end of lanes", "flat recap", "same printed percent"])
-def test_no_lighter_part_and_no_up_from_without_a_change_to_tell(name):
+def test_no_lighter_part_without_a_change_to_tell(name):
     after = {"end of lanes": 0.802, "flat recap": 0.55, "same printed percent": 0.604}[name]
     tones = [sum(band_at(name, s)[:3]) for s in (0.1, 0.3, after - 0.04)]
 
-    assert view(name)["from"] == [None, None]
     assert max(tones) - min(tones) < 0.2
 
 
-@pytest.mark.parametrize(
-    ("name", "team", "text"),
-    [("lead", 1, "up from 21%"), ("lead amber", 0, "up from 21%"), ("94 to 99", 0, "up from 94%"), ("94 to 99 sapphire", 1, "up from 94%"), ("recap, the other team gained", 0, "up from 53%")],
-)
-def test_up_from_stands_under_the_team_that_gained_in_its_colour(name, team, text):
-    seen = view(name)
-    ours, theirs = seen["from"][team], seen["from"][1 - team]
+def shares(name: str) -> list[float]:
+    return [seen["share"] for seen in played()[name]]
 
-    assert (ours["text"], hue(ours["color"]), theirs) == (text, [AMBER, SAPPHIRE][team], None)
-    assert ours["box"]["top"] >= seen["names"][team]["box"]["bottom"] - 1
+
+@pytest.mark.parametrize(("name", "before", "after"), [("counting", 0.787, 0.378), ("counting to amber", 0.055, 0.995), ("slow computer", 0.787, 0.378)])
+def test_both_percents_count_with_the_dial_from_the_old_odds_to_the_new(name, before, after):
+    direction = 1 if after > before else -1
+    dial = [direction * share for share in shares(name)]
+
+    assert shares(name)[0] == pytest.approx(before) and shares(name)[-1] == pytest.approx(after)
+    assert dial == sorted(dial) and len(set(dial)) >= 4  # one way, through values in between
+    for seen in played()[name]:
+        ours, theirs = (int(p["text"].rstrip("%")) for p in seen["pct"])
+        assert ours + theirs == 100 and abs(ours - 100 * seen["share"]) <= 1, seen["pct"]
+
+
+def test_the_larger_percent_changes_sides_while_it_counts():
+    sizes = [[p["box"]["bottom"] - p["box"]["top"] for p in seen["pct"]] for seen in played()["counting"]]
+    ours, theirs = zip(*sizes, strict=True)
+
+    assert (sizes[0], sizes[-1]) == ([pytest.approx(90, abs=0.1), pytest.approx(66, abs=0.1)], [pytest.approx(66, abs=0.1), pytest.approx(90, abs=0.1)])
+    assert list(ours) == sorted(ours, reverse=True) and list(theirs) == sorted(theirs)
+
+
+def test_a_computer_that_draws_a_frame_every_3_seconds_still_ends_on_the_new_percent():
+    assert [p["text"] for p in played()["frozen computer"][-1]["pct"]] == ["38%", "62%"]
+    assert shares("frozen computer")[-1] == pytest.approx(0.378)
 
 
 @pytest.mark.parametrize("name", CARDS)
@@ -243,7 +267,7 @@ def test_no_card_shows_a_bare_change_or_the_words_team_fight(name):
 
     assert "Team Fight" not in words and "Soul Lead" not in words
     assert not re.search(r"(^| )[+-]\d+( |$|%)", words), words
-    assert "→" not in words
+    assert "→" not in words and "up from" not in words
 
 
 # Who had the buff
@@ -274,11 +298,10 @@ def test_the_sign_stands_right_after_a_number_that_lost_a_digit():
 
 
 @pytest.mark.parametrize("name", CARDS)
-def test_no_digit_is_cut_and_the_sign_follows_it(name):
-    for seen in played()[name][2:]:
-        for digits, box in zip(seen["digits"], seen["digit_boxes"], strict=True):
-            ink = digits["ink"]
-            assert box["left"] - 0.5 <= ink["left"] and ink["right"] <= box["right"] + 0.5 and box["right"] - ink["right"] < 3, digits["text"]
+def test_the_sign_follows_the_digits_from_the_first_frame(name):
+    for seen in played()[name]:
+        for digits, sign in zip(seen["digits"], seen["signs"], strict=True):
+            assert digits["text"] and 0 <= sign["ink"]["left"] - digits["ink"]["right"] < 5, digits["text"]
 
 
 # The centre
@@ -419,9 +442,14 @@ def test_each_teams_name_is_whole_inside_its_own_box(name):
 
 @pytest.mark.parametrize("name", CARDS)
 def test_nothing_jumps_while_the_card_is_on(name):
-    places = [[seen["card"], seen["band"], seen["centre"], [r[1]["box"]["top"] for r in seen["rows"]], [n["box"] for n in seen["names"]]] for seen in played()[name][1:]]
+    def places(seen: dict) -> list[float]:
+        """Where everything is on the card, which itself only moves sideways."""
+        boxes = [seen["band"], seen["centre"], *(cell["box"] for r in seen["rows"] for cell in r), *(n["box"] for n in seen["names"])]
+        across = [box[side] - seen["card"]["left"] for box in boxes for side in ("left", "right")]
+        return [seen["card"]["top"], seen["card"]["bottom"], *across, *(box[side] for box in boxes for side in ("top", "bottom"))]
 
-    assert places[0] == places[1] == places[2]
+    first, *others = [places(seen) for seen in played()[name]]
+    assert all(other == pytest.approx(first, abs=0.1) for other in others)
 
 
 @pytest.mark.parametrize("name", [n for n in CARDS if n != "left"])
@@ -439,6 +467,18 @@ def test_the_card_can_go_to_the_left_at_another_height():
 
 
 # On and off
+
+
+@pytest.mark.parametrize(("name", "side"), [("gliding", 1), ("gliding on the left", -1)])
+def test_the_card_glides_in_from_its_edge_of_the_screen_and_leaves_the_same_way(name, side):
+    lefts = [side * seen["card"]["left"] for seen in played()[name]]
+    coming, (there, stays), leaving = lefts[:4], lefts[4:6], lefts[6:]
+    first, last = played()[name][0]["card"], played()[name][-1]["card"]
+    outside = (lambda card: card["left"] > 1850) if side > 0 else (lambda card: card["right"] < 70)
+
+    assert coming == sorted(coming, reverse=True) and coming[0] - coming[1] < 220  # no jump on the first frames
+    assert there == stays and stays < leaving[0] < leaving[1] <= leaving[2]
+    assert outside(first) and (last["left"] >= 1920 or last["right"] <= 0)
 
 
 def test_two_cards_that_arrive_together_are_shown_one_after_the_other():
