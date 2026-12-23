@@ -26,7 +26,7 @@ from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import Players, run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings, night_shift_model
-from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, is_flat
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, is_flat, pregame_outweighs
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
@@ -185,6 +185,8 @@ def card_model(model: Model, swing: Swing) -> Model:
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
     model = card_model(model, swing)
     card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team, swing.lead)
+    # A Rejuvenator recap airs even when the pre-game edge cancels its change: it then shows no change either.
+    cancelled = swing.on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts)
     if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1
         edge_pts = sign * 100 * (
@@ -200,7 +202,7 @@ def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[
         "after": swing.after_row.get("p_shown", swing.after),
         "on_air": swing.on_air,
         "held": swing.held,
-        "flat": is_flat(swing.before_row, swing.after_row, config.threshold_pts),
+        "flat": cancelled or is_flat(swing.before_row, swing.after_row, config.threshold_pts),
         "trigger": swing.trigger,
         "card": card,
     }

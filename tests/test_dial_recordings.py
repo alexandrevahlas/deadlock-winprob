@@ -17,8 +17,8 @@ from deadlock_winprob.swings import OBJECTIVES, load_config
 pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1")
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
-    157245594: 8, 157278939: 5, 157279687: 1, 157279879: 5, 157312094: 4, 157312444: 2, 157337251: 14, 157348296: 6,
-    157734009: 7, 157778559: 9, 157786858: 0,
+    157245594: 10, 157278939: 7, 157279687: 2, 157279879: 6, 157312094: 5, 157312444: 2, 157337251: 17, 157348296: 7,
+    157734009: 8, 157778559: 11, 157786858: 0,
 }  # fmt: skip
 LEADS = {  # match -> (second, team) of each Takes the Lead card
     157245594: [(19 * 60 + 32, 1)],
@@ -43,7 +43,7 @@ def test_every_card_on_air_names_an_objective_a_recap_or_a_team(match_id):
     assert leads == LEADS.get(match_id, [])
     if match_id == 157278939:
         [recap] = [s for s in swings if s.end_s == 28 * 60 + 1 and s.trigger == "Rejuv push"]
-        assert recap.held == "cooldown"  # the Patron card went out 27 s before
+        assert recap.on_air  # though the Patron card went out 27 s before
         assert swing_message(recap, model, config, ("Amber", "Sapphire"))["card"]["credit"]["pickups"] == [2, 1]
     if match_id == 157778559:
         assert [(c["header"], c["icon"]) for s, c in zip(on_air, cards) if s.end_s == 29 * 60 + 31] == [("Patron Down", "Hidden King Down")]

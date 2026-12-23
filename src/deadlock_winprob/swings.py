@@ -25,7 +25,7 @@ airs before the end of lanes, what starts during a Rejuvenator buff waits for it
 card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a fight airs only if its
 card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
 only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
-has no minimum. big_moments.py adds cards beside these.
+has no minimum. big_moments.py adds cards beside these, and airs the Rejuvenator recaps held here.
 """
 
 import tomllib
@@ -78,6 +78,7 @@ class SwingConfig:
     comeback_below: int = 45
     comeback_back_s: int = 150
     untold_fight_s: int = 30
+    recap_gap_s: int = 15
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -96,7 +97,7 @@ class Swing:
     trigger: str | None = None  # "Mid Boss", "Patron", a recap, "Wins the fight" or "Comeback"; None at a fight's end
     team: int | None = None  # the team that took the trigger
     lead: bool = False  # a fight or a comeback that names no objective and changes the favourite: see takes_lead
-    extra: bool = False  # a recap that airs only as it counts from a Mid Boss card: it takes no other card's place
+    extra: bool = False  # a recap that big_moments.py adds or counts again: it takes no other card's place
     before_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     after_row: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
     rows: list[dict[str, Any]] = field(default_factory=list, compare=False, repr=False)  # baseline to end_s

@@ -4,11 +4,13 @@
   the other team won before the boss count against it there.
 - A big fight with no objective: "<Team> Wins the Fight".
 - A comeback over several fights: "<Team> Comeback", or "Takes the Lead" once they are ahead.
+- A Rejuvenator recap the detector held back, for a small change or right after another card. Every buff that
+  ends after the end of lanes and before the game does gets its recap, unless seconds were missed meanwhile.
 
 SwingDetector (swings.py) decides everything else and never sees these cards: they do not start its
 cooldown and do not move the start of its fights, so they cannot cost a Walker or a Shrine its card. They
-wait cooldown_s after any card, and come only after the end of lanes. The last two wait for a Rejuvenator
-buff or a rift under way, which has a card of its own.
+wait cooldown_s after any card (a late recap: recap_gap_s), and come only after the end of lanes. A big fight
+and a comeback wait for a Rejuvenator buff or a rift under way, which has a card of its own.
 
 Some of the detector's cards change, so that no change is told twice. A Rejuvenator recap counts from the
 Mid Boss card aired during its buff. A fight that would be named after a Mid Boss already told here counts
@@ -24,6 +26,7 @@ from deadlock_winprob.swings import OBJECTIVES, Swing, SwingConfig, SwingDetecto
 
 KEPT_S = 300  # rows kept, more than any of these cards looks back
 TOLD = "told by the Mid Boss card"
+LATE = ("small change", "cooldown", "pre-game edge")  # why the detector holds back a recap that airs later all the same
 
 Row = dict[str, Any]
 
@@ -67,6 +70,8 @@ class CardDetector:
         self.detector = SwingDetector(config, cause)
         self.last_card_s: int | None = None  # the last card of any kind
         self.boss_card_s: int | None = None  # the last Mid Boss card added here
+        self.recap: Swing | None = None  # a Rejuvenator recap the detector held back, until it airs
+        self.quiet_since_s: int | None = None  # the last card of any kind, a late recap too
         self.start_again()
 
     def start_again(self) -> None:
@@ -76,12 +81,52 @@ class CardDetector:
         self.last_fight: dict[str, Any] | None = None  # the last one that ended
         self.untold: Swing | None = None  # the last fight with no objective, until a card airs
 
+    def is_unseen(self, row: Row) -> bool:
+        """Whether nothing can be measured up to this row: a hole, the end, or a second in which the odds move
+        on their own because another player's rating became known. The detector starts again there too."""
+        return "t_s" not in row or bool(self.rows and row.get("night_shift") != self.rows[-1].get("night_shift"))
+
     def feed(self, row: Row) -> list[Swing]:
-        if "t_s" not in row:
+        out, unseen = [], self.is_unseen(row)
+        for swing in self.cards(row):
+            if swing.trigger == "Rejuv push" and swing.held in LATE:
+                out += self.given_up()
+                self.recap = swing
+            else:
+                out.append(swing)
+        if unseen:
+            return [*out, *self.given_up()]
+        if any(s.on_air for s in out):
+            self.quiet_since_s = row["t_s"]
+        elif self.recap_can_air(row):
+            recap, self.recap = self.recap, None
+            rows = [*recap.rows, *(r for r in self.rows if r["t_s"] > recap.end_s)]
+            out.append(replace(between(rows, recap.trigger, recap.team), extra=True))
+            self.quiet_since_s = row["t_s"]
+        return out
+
+    def given_up(self) -> list[Swing]:
+        """The recap still waiting when the game ends, seconds were missed or the next one comes, for the panel."""
+        recap, self.recap = self.recap, None
+        return [] if recap is None else [recap]
+
+    def recap_can_air(self, row: Row) -> bool:
+        """A Rejuvenator buff always gets its recap: one the detector held back airs as soon as no other card
+        aired for recap_gap_s and none is about to. It makes no other card wait."""
+        if self.recap is None:
+            return False
+        fight, rift = self.detector.fight, self.detector.rift
+        if fight is not None and fight["building"] is not None:
+            return False
+        if rift is not None and not rift["early"]:
+            return False
+        return self.quiet_since_s is None or row["t_s"] - self.quiet_since_s >= self.config.recap_gap_s
+
+    def cards(self, row: Row) -> list[Swing]:
+        if self.is_unseen(row):
             self.start_again()
+        if "t_s" not in row:
             return self.detector.feed(row)
-        if self.rows and row.get("night_shift") != self.rows[-1].get("night_shift"):
-            self.start_again()  # as the detector does: the odds move on their own in this second
         fight, last_on_air_s = self.detector.fight, self.detector.last_on_air_s
         swings = self.detector.feed(row)
         self.rows = [*self.rows, row][-KEPT_S:]

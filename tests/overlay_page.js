@@ -21,6 +21,7 @@ class Element {
     replaceChildren(...nodes) { this.own = ""; this.children = nodes; }
     all(name) { return this.children.flatMap((c) => (typeof c === "string" ? [] : [...(c.classes.includes(name) ? [c] : []), ...c.all(name)])); }
     querySelectorAll(selectors) { return selectors.split(", ").flatMap((s) => this.all(s.slice(1))); }
+    getBoundingClientRect() { return {}; }
     get scrollWidth() { return 0; }  // every text fits: test_dial_page.py measures them in a real browser
     get clientWidth() { return 408; }
     get scrollHeight() { return 0; }

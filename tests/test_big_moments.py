@@ -145,21 +145,19 @@ def test_a_walker_the_other_team_took_in_the_fight_does_not_hide_the_boss():
     assert named(swings) == [(212, "Walker", 0.60, 0.48), (252, "Mid Boss", 0.48, 0.57)]
 
 
-@pytest.mark.parametrize(("end", "recap"), [(0.80, [(400, "Rejuv push", 0.65, 0.80)]), (0.70, []), (0.53, [(400, "Rejuv push", 0.65, 0.53)])])
+@pytest.mark.parametrize(("end", "recap"), [(0.80, [(400, "Rejuv push", 0.65, 0.80)]), (0.70, [(400, "Rejuv push", 0.65, 0.70)]), (0.53, [(400, "Rejuv push", 0.65, 0.53)])])
 def test_the_recap_counts_from_the_boss_card(end, recap):
     p = steps((0, 0.50), (222, 0.65), (300, end))
     swings = cards(p, stop=450, changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
 
     assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), *recap]
-    if not recap:
-        assert [(s.trigger, s.held) for s in swings][-1] == ("Rejuv push", "small change")
 
 
 def test_the_recap_counts_from_the_boss_card_after_seconds_that_were_not_seen():
     seen = rows(steps((0, 0.50), (222, 0.65), (300, 0.70)), stop=450, changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
     holed = [{"gap_from_s": 310, "gap_to_s": 312} if r["t_s"] == 311 else r for r in seen]
 
-    assert named(detect_cards(holed, CONFIG, cause)) == [(226, "Mid Boss", 0.50, 0.65)]
+    assert named(detect_cards(holed, CONFIG, cause)) == [(226, "Mid Boss", 0.50, 0.65), (400, "Rejuv push", 0.65, 0.70)]
 
 
 def test_a_walker_airs_when_the_recap_of_its_second_is_too_small_to():
@@ -167,7 +165,7 @@ def test_a_walker_airs_when_the_recap_of_its_second_is_too_small_to():
     p = steps((0, 0.50), (222, 0.65), (385, 0.60), (392, 0.65), (405, 0.71))
     swings = cards(p, stop=450, changes={**killed(220), 390: {"walkers_0": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=400))
 
-    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.71)]
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.71), (425, "Rejuv push", 0.65, 0.71)]
 
 
 @pytest.mark.parametrize("walker_s", [420, 382])
@@ -182,15 +180,106 @@ def test_a_recap_that_airs_only_from_the_boss_card_does_not_stand_for_the_walker
     p = steps((0, 0.50), (222, 0.65), (300, 0.60), (392, 0.56), (405, 0.45))
     swings = cards(p, stop=450, changes={**killed(220), 390: {"walkers_1": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=400))
 
-    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.45)]
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.45), (425, "Rejuv push", 0.65, 0.45)]
 
 
 def test_a_comeback_goes_before_a_recap_that_airs_only_from_the_boss_card():
     p = steps((0, 0.50), (222, 0.70), (300, 0.75), (390, 0.52))
     swings = cards(p, stop=450, events=(390,), changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
 
-    assert named(swings) == [(226, "Mid Boss", 0.50, 0.70), (410, "Comeback", 0.75, 0.52)]
-    assert [(s.trigger, s.held) for s in swings if s.end_s == 410 and not s.on_air] == [("Rejuv push", "cooldown")]
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.70), (410, "Comeback", 0.75, 0.52), (425, "Rejuv push", 0.70, 0.52)]
+
+
+# The recap of every Rejuvenator buff
+
+
+BUFF = {"changes": killed(220), "mid_bosses": boss(220, pickups_s=221, window_end_s=400)}
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("end", [0.50, 0.52, 0.44])
+def test_a_recap_airs_even_when_nothing_changed_or_the_other_team_gained(end, team):
+    p = steps((0, flip(0.50, team)), (300, flip(end, team)))
+    match = {"changes": killed(220, team), "mid_bosses": boss(220, team, pickups_s=221, window_end_s=400)}
+    [swing] = cards(p, stop=450, **match)
+    message = swing_message(swing, MODEL, CONFIG, ("Leviathan", "Cloud9"))
+
+    assert (swing.end_s, swing.on_air, swing.trigger, swing.before, swing.after) == (400, True, "Rejuv push", flip(0.50, team), flip(end, team))
+    assert (message["card"]["header"], message["card"]["header_team"], message["flat"]) == ("Rejuvenator Buff Recap", team, end != 0.44)
+
+
+@pytest.mark.parametrize("end", [0.56, 0.62])
+def test_a_recap_shows_no_change_when_the_pre_game_edge_hid_it(end):
+    # The game moved towards Amber while the % on screen went down with the fading edge.
+    made = [{**r, "p_shown": 0.70 if r["t_s"] < 300 else 0.68} for r in rows(steps((0, 0.50), (300, end)), stop=450, **BUFF)]
+    [swing] = detect_cards(made, CONFIG, cause)
+
+    assert swing.on_air and swing_message(swing, MODEL, CONFIG, DEFAULT_NAMES)["flat"] is True
+
+
+@pytest.mark.parametrize(("second_walker", "recap_s"), [({}, 410), ({408: {"walkers_0": 1}}, 418)])
+def test_a_late_recap_waits_15_seconds_and_for_a_walker_about_to_be_decided(second_walker, recap_s):
+    p = steps((0, 0.50), (386, 0.60))
+    swings = cards(p, stop=450, changes={**BUFF["changes"], 385: {"walkers_0": 1}, **second_walker}, mid_bosses=boss(220, pickups_s=221, window_end_s=390))
+
+    assert named(swings) == [(395, "Walker", 0.50, 0.60), (recap_s, "Rejuv push", 0.50, 0.60)]
+
+
+def test_a_late_recap_leaves_a_rift_its_card_first():
+    p = steps((0, 0.50), (300, 0.42), (396, 0.54))
+    swings = cards(p, stop=450, rifts=rift(395, 0), **BUFF)
+
+    assert named(swings) == [(405, "Rift", 0.42, 0.54), (420, "Rejuv push", 0.50, 0.54)]
+
+
+def test_no_card_waits_for_a_late_recap():
+    p = steps((0, 0.50), (402, 0.65), (430, 0.75))
+    swings = cards(p, stop=470, events=(402,), changes={**BUFF["changes"], 428: {"walkers_0": 1}}, mid_bosses=BUFF["mid_bosses"])
+
+    assert named(swings) == [(400, "Rejuv push", 0.50, 0.50), (422, "Wins the fight", 0.50, 0.65), (438, "Walker", 0.65, 0.75)]
+
+
+def test_a_recap_still_waiting_when_the_game_ends_stays_on_the_panel():
+    made = rows(steps((0, 0.50), (380, 0.62)), stop=404, changes={**BUFF["changes"], 380: {"walkers_0": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=392))
+    swings = detect_cards([*made, {"end": True, "winner": 0}], CONFIG, cause)
+
+    assert named(swings) == [(390, "Walker", 0.50, 0.62)]
+    assert [(s.trigger, s.held) for s in swings if not s.on_air] == [("Rejuv push", "cooldown")]
+
+
+WAITING = {"changes": {**BUFF["changes"], 380: {"walkers_0": 1}}, "mid_bosses": boss(220, pickups_s=221, window_end_s=392)}  # a Walker card at 390, the recap at 405
+
+
+@pytest.mark.parametrize("what", ["a hole", "a player's rating known late", "a lost feed"])
+def test_a_waiting_recap_is_not_counted_over_seconds_that_say_nothing_of_the_buff(what):
+    made = rows(steps((0, 0.50), (380, 0.62), (402, 0.80)), stop=600, **WAITING)
+    if what == "a hole":
+        made = [r for r in made if r["t_s"] < 402] + [{"gap_from_s": 402, "gap_to_s": 520}] + [r for r in made if r["t_s"] > 520]
+    elif what == "a lost feed":
+        made = [r for r in made if r["t_s"] < 402] + [{"end": True, "error": "live feed lost"}]
+    else:
+        made = [{**r, "night_shift": {"edge": 0.3 if r["t_s"] < 402 else 0.6}} for r in made]
+    swings = detect_cards(made, CONFIG, cause)
+
+    assert named(swings) == [(390, "Walker", 0.50, 0.62)]
+    assert [(s.trigger, s.end_s, s.after, s.held) for s in swings if not s.on_air] == [("Rejuv push", 400, 0.62, "cooldown")]
+
+
+def test_a_late_recap_has_every_second_up_to_its_own():
+    recap = cards(steps((0, 0.50), (380, 0.62)), stop=450, **WAITING)[-1]
+
+    assert (recap.trigger, recap.end_s) == ("Rejuv push", 405)
+    assert [r["t_s"] for r in recap.rows] == list(range(recap.start_s - 1, 406))
+
+
+def test_a_late_recap_does_not_wait_for_a_mid_boss_whose_card_comes_later():
+    def bosses(t: int) -> list[dict]:
+        return [*WAITING["mid_bosses"](t), *boss(402, pickups_s=417, window_end_s=580)(t)]
+
+    changes = {**WAITING["changes"], 402: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    swings = cards(steps((0, 0.50), (380, 0.62), (402, 0.75)), stop=470, changes=changes, mid_bosses=bosses)
+
+    assert [(s.end_s, cause(s)) for s in swings if s.on_air] == [(390, "Walker"), (405, "Rejuv push"), (430, "Mid Boss")]
 
 
 def test_a_recap_that_does_not_air_makes_no_card_wait():

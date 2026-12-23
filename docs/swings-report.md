@@ -10,14 +10,14 @@ End of lanes, Rejuv push and Rift cards, and those named after a team, do not cl
 
 | match | recorded | minutes | cards on air | held | per 10 min |
 |---|---|---|---|---|---|
-| 157245594 | 16:46 to 29:18 | 13 | 8 | 3 | 6.4 |
-| 157278939 | 13:54 to 29:37 | 16 | 5 | 4 | 3.2 |
-| 157279687 | 12:29 to 22:13 | 10 | 1 | 1 | 1.0 |
-| 157279879 | 11:42 to 27:25 | 16 | 5 | 3 | 3.2 |
-| 157312094 | 2:49 to 28:40 | 26 | 4 | 5 | 1.5 |
+| 157245594 | 16:46 to 29:18 | 13 | 10 | 1 | 8.0 |
+| 157278939 | 13:54 to 29:37 | 16 | 7 | 2 | 4.5 |
+| 157279687 | 12:29 to 22:13 | 10 | 2 | 0 | 2.1 |
+| 157279879 | 11:42 to 27:25 | 16 | 6 | 2 | 3.8 |
+| 157312094 | 2:49 to 28:40 | 26 | 5 | 4 | 1.9 |
 | 157312444 | 2:03 to 23:00 | 21 | 2 | 2 | 1.0 |
-| 157337251 | 3:06 to 42:34 | 39 | 14 | 9 | 3.5 |
-| 157348296 | 2:25 to 25:45 | 23 | 6 | 4 | 2.6 |
+| 157337251 | 3:06 to 42:34 | 39 | 17 | 6 | 4.3 |
+| 157348296 | 2:25 to 25:45 | 23 | 7 | 3 | 3.0 |
 
 Named causes that match the match data: 48 of 48.
 
@@ -27,7 +27,7 @@ Named causes that match the match data: 48 of 48.
 |---|---|---|---|---|---|
 | 18:21 | 17:52 | Amber 45% → 66% / Walker down | Team fight +19.3, Soul lead +3.8, Time +0.5 | kills 3-0, Amber 1 walkers, Sapphire 1 walkers | yes |
 | 19:32 | 18:22 | Sapphire 34% → 52% / Sapphire takes the lead in win probability | Team fight +20.3 | kills 1-4 | not checked |
-| 20:04 | 19:43 | Amber 44% → 52% / Rejuv push | Soul lead +3.3, Mid Boss +2.5, Respawns +1.7 | kills 0-0 | not checked, held (cooldown) |
+| 20:04 | 19:43 | Amber 44% → 52% / Rejuv push | Soul lead +3.3, Mid Boss +2.5, Respawns +1.7 | kills 0-0 | not checked |
 | 21:13 | 20:09 | Sapphire 48% → 68% / Walker down | Team fight +22.4, Walker +9.9, Mid Boss +0.1 | kills 2-6, Sapphire 1 walkers | yes |
 | 22:37 | 22:17 | Sapphire 65% → 77% / Team fight | Team fight +12.3, Soul lead +3.0 | kills 0-2 | yes, held (no objective) |
 | 23:09 | 22:17 | Sapphire 65% → 84% / Base Guardian down | Team fight +22.9, Base Guardians +5.1, Soul lead +3.6 | kills 0-4, Sapphire 1 barrack_bosses, Sapphire 1 walkers | yes |
@@ -35,7 +35,7 @@ Named causes that match the match data: 48 of 48.
 | 26:10 | 26:00 | Amber 29% → 38% / Walker down | Walker +13.2, Soul lead +1.3, Time +0.3 | kills 0-0, Amber 1 walkers | yes |
 | 28:22 | 27:09 | Sapphire 61% → 94% / Shrine down | Team fight +30.5, Shrine +6.7, Base Guardians +3.0 | kills 0-6, Sapphire 1 barrack_bosses, Sapphire 1 shrines, Mid Boss to Amber (stolen) | yes |
 | 28:37 | 28:23 | Sapphire 94% → 97% / Patron down | Patron +2.0, Shrine +1.8, Team fight +1.6 | kills 0-1, Sapphire 1 patrons, Sapphire 1 shrines | yes |
-| 28:57 | 27:16 | Sapphire 66% → 95% / Rejuv push | Team fight +31.4, Shrine +11.2, Patron +6.6 | kills 0-7, Sapphire 1 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines | not checked, held (cooldown) |
+| 28:57 | 27:16 | Sapphire 66% → 95% / Rejuv push | Team fight +31.4, Shrine +11.2, Patron +6.6 | kills 0-7, Sapphire 1 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines | not checked |
 
 ## 157278939
 
@@ -45,17 +45,17 @@ Named causes that match the match data: 48 of 48.
 | 18:19 | 17:26 | Sapphire 55% → 84% / Walker down | Team fight +18.8, Walker +8.7, Soul lead +6.5 | kills 1-5, Sapphire 1 walkers | yes |
 | 18:55 | 18:47 | Sapphire 79% → 87% / Mid Boss · Rejuvs 3-0 | Mid Boss +3.6, Team fight +3.5, Soul lead +2.0 | kills 0-2, Mid Boss to Sapphire | yes, held (cooldown) |
 | 18:59 | 18:47 | Sapphire 79% → 89% / Mid Boss · Rejuvs 3-0 | Team fight +6.0, Mid Boss +3.4, Soul lead +1.9 | kills 0-2, Mid Boss to Sapphire | yes |
-| 21:54 | 19:00 | Sapphire 89% → 95% / Rejuv push | Team fight +11.0, Walker +2.9, Soul lead +2.0 | kills 1-7, Sapphire 1 walkers | not checked, held (small change) |
+| 21:54 | 19:00 | Sapphire 89% → 95% / Rejuv push | Team fight +11.0, Walker +2.9, Soul lead +2.0 | kills 1-7, Sapphire 1 walkers | not checked |
 | 24:29 | 24:11 | Amber 12% → 22% / Shrine down | Shrine +8.0, Base Guardians +3.5, Soul lead +0.6 | kills 0-0, Amber 1 barrack_bosses, Amber 1 shrines | yes |
 | 27:34 | 26:16 | Amber 19% → 73% / Patron down | Team fight +41.7, Shrine +10.8, Patron +10.0 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 1 shrines, Mid Boss to Sapphire (stolen) | yes |
-| 28:01 | 26:23 | Amber 23% → 67% / Rejuv push | Team fight +43.5, Patron +10.9, Shrine +10.9 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 1 shrines, Amber 1 walkers | not checked, held (cooldown) |
+| 28:01 | 26:23 | Amber 23% → 67% / Rejuv push | Team fight +43.5, Patron +10.9, Shrine +10.9 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 1 shrines, Amber 1 walkers | not checked |
 | 29:37 | 28:36 | Amber 69% → 87% / Team fight | Team fight +25.1, Soul lead +1.6, Time +0.7 | kills 6-2 | yes, held (game over) |
 
 ## 157279687
 
 | card at | fight from | card | causes (points) | match data in the fight | matches |
 |---|---|---|---|---|---|
-| 18:49 | 16:18 | Amber 94% → 99% / Rejuv push | Team fight +6.0, Walker +2.5, Soul lead +0.6 | kills 9-0, Amber 1 barrack_bosses, Amber 2 walkers, Sapphire 1 barrack_bosses | not checked, held (small change) |
+| 18:49 | 16:18 | Amber 94% → 99% / Rejuv push | Team fight +6.0, Walker +2.5, Soul lead +0.6 | kills 9-0, Amber 1 barrack_bosses, Amber 2 walkers, Sapphire 1 barrack_bosses | not checked |
 | 20:58 | 19:57 | Amber 99% → 99% / Patron down | Shrine +0.7, Team fight +0.7, Soul lead +0.2 | kills 5-0, Amber 1 barrack_bosses, Amber 1 patrons, Amber 2 shrines | yes |
 
 ## 157279879
@@ -65,7 +65,7 @@ Named causes that match the match data: 48 of 48.
 | 13:00 | 12:09 | Sapphire 45% → 63% / Walker down | Walker +10.5, Team fight +7.3, Soul lead +1.9 | kills 2-4, Sapphire 1 walkers | yes |
 | 16:09 | 15:16 | Sapphire 62% → 73% / Team fight | Team fight +12.4, Soul lead +2.4 | kills 1-4 | yes, held (no objective) |
 | 16:31 | 16:12 | Sapphire 72% → 82% / Mid Boss · Rejuvs 2-1 | Mid Boss +7.6, Team fight +2.8, Soul lead +1.2 | kills 0-1, Mid Boss to Sapphire | yes |
-| 17:39 | 16:32 | Amber 18% → 22% / Rejuv push | Respawns +4.2, Time +1.7, Soul lead +0.5 | kills 1-2 | not checked, held (small change) |
+| 17:39 | 16:32 | Amber 18% → 22% / Rejuv push | Respawns +4.2, Time +1.7, Soul lead +0.5 | kills 1-2 | not checked |
 | 24:37 | 24:07 | Sapphire 81% → 87% / Mid Boss · Rejuvs 3-0 | Team fight +3.8, Soul lead +3.5, Mid Boss +2.9 | kills 0-1, Mid Boss to Sapphire | yes |
 | 26:39 | 26:01 | Sapphire 85% → 94% / Shrine down | Shrine +4.6, Base Guardians +3.6, Soul lead +0.5 | kills 0-0, Sapphire 2 barrack_bosses, Sapphire 2 shrines | yes |
 | 26:57 | 26:40 | Sapphire 94% → 98% / Patron down | Team fight +2.3, Shrine +1.7, Patron +1.4 | kills 0-2, Sapphire 1 patrons, Sapphire 1 shrines | yes |
@@ -81,7 +81,7 @@ Named causes that match the match data: 48 of 48.
 | 12:50 | 11:12 | Sapphire 38% → 58% / 2 Guardians down | Guardian +13.1, Team fight +9.2, Soul lead +0.2 | kills 2-4, Sapphire 2 guardians | yes |
 | 13:35 | 13:01 | Sapphire 58% → 68% / Team fight | Team fight +10.9, Soul lead +0.7 | kills 2-3 | yes, held (no objective) |
 | 15:19 | 14:42 | Sapphire 68% → 79% / Team fight | Team fight +9.9, Soul lead +3.2 | kills 0-3 | yes, held (no objective) |
-| 21:17 | 17:36 | Sapphire 94% → 97% / Rejuv push | Team fight +4.8, Base Guardians +2.6, Walker +1.9 | kills 4-8, Sapphire 2 barrack_bosses, Sapphire 1 walkers | not checked, held (small change) |
+| 21:17 | 17:36 | Sapphire 94% → 97% / Rejuv push | Team fight +4.8, Base Guardians +2.6, Walker +1.9 | kills 4-8, Sapphire 2 barrack_bosses, Sapphire 1 walkers | not checked |
 | 28:05 | 27:42 | Sapphire 98% → 99% / Patron down | Team fight +0.7, Patron +0.5, Shrine +0.4 | kills 0-2, Sapphire 1 patrons, Sapphire 1 shrines | yes |
 | 28:40 | 26:12 | Sapphire 99% → 99% / Rejuv push | Team fight +1.6, Patron +0.3, Shrine +0.3 | kills 0-7, Sapphire 1 patrons, Sapphire 1 shrines | not checked, held (game over) |
 
@@ -105,13 +105,13 @@ Named causes that match the match data: 48 of 48.
 | 18:47 | 18:40 | Sapphire 55% → 66% / Mid Boss · Rejuvs 3-0 | Mid Boss +8.2, Soul lead +4.4 | kills 0-0, Mid Boss to Sapphire | yes |
 | 20:03 | 19:29 | Sapphire 63% → 78% / Team fight | Team fight +17.0, Soul lead +6.0 | kills 0-3 | yes, held (in Rejuv push) |
 | 20:27 | 20:07 | Amber 23% → 36% / Team fight | Team fight +7.9, Soul lead +3.8, Respawns +0.9 | kills 1-0 | yes, held (in Rejuv push) |
-| 20:56 | 18:48 | Sapphire 66% → 66% / Rejuv push | Team fight +9.9, Soul lead +0.9 | kills 1-3 | not checked, held (small change) |
+| 20:56 | 18:48 | Sapphire 66% → 66% / Rejuv push | Team fight +9.9, Soul lead +0.9 | kills 1-3 | not checked |
 | 23:16 | 22:40 | Amber 20% → 43% / Amber comeback | Team fight +14.2, Respawns +5.9, Soul lead +2.0 | kills 2-0 | not checked |
 | 26:01 | 25:16 | Sapphire 63% → 72% / Walker down | Walker +8.9, Team fight +6.7 | kills 1-2, Sapphire 1 walkers | yes |
 | 28:15 | 27:19 | Amber 32% → 57% / Walker down | Soul lead +10.7, Team fight +9.7, Walker +9.6 | kills 4-3, Amber 1 walkers | yes |
 | 29:28 | 29:02 | Amber 55% → 71% / Mid Boss · Rejuvs 3-0 | Team fight +9.6, Soul lead +4.2, Mid Boss +3.9 | kills 1-0, Mid Boss to Amber | yes |
-| 30:41 | 29:29 | Sapphire 29% → 47% / Rejuv push | Respawns +12.5, Base Guardians +4.0, Team fight +3.0 | kills 4-4, Sapphire 1 barrack_bosses | not checked, held (cooldown) |
 | 30:41 | 29:39 | Sapphire 22% → 47% / Sapphire comeback | Team fight +12.5, Respawns +10.5, Base Guardians +3.7 | kills 3-4, Sapphire 1 barrack_bosses | not checked |
+| 30:56 | 29:29 | Sapphire 29% → 43% / Rejuv push | Respawns +9.2, Base Guardians +3.9, Team fight +2.9 | kills 4-5, Sapphire 1 barrack_bosses | not checked |
 | 31:17 | 30:57 | Sapphire 43% → 57% / Sapphire takes the lead in win probability | Team fight +13.6, Soul lead +1.1, Mid Boss +0.1 | kills 0-1 | not checked |
 | 33:11 | 32:33 | Amber 45% → 66% / Amber takes the lead in win probability | Team fight +13.3, Soul lead +8.4, Time +0.2 | kills 2-1 | not checked |
 | 33:42 | 33:15 | Amber 66% → 82% / Team fight | Team fight +21.3, Soul lead +2.5, Time +0.3 | kills 2-0 | yes, held (cooldown) |
@@ -119,7 +119,7 @@ Named causes that match the match data: 48 of 48.
 | 37:41 | 37:31 | Sapphire 60% → 68% / Shrine down | Shrine +9.8 | kills 0-0, Sapphire 1 shrines | yes |
 | 38:17 | 37:57 | Sapphire 69% → 80% / Team fight | Team fight +14.1, Soul lead +0.4 | kills 0-1 | yes, held (in Rejuv push) |
 | 38:54 | 38:43 | Sapphire 78% → 91% / Shrine down | Team fight +10.5, Shrine +5.3, Soul lead +0.1 | kills 0-1, Sapphire 1 shrines | yes |
-| 39:04 | 35:51 | Sapphire 57% → 90% / Rejuv push | Team fight +28.1, Shrine +14.9, Soul lead +8.5 | kills 0-2, Sapphire 1 barrack_bosses, Sapphire 2 shrines | not checked, held (cooldown) |
+| 39:09 | 35:51 | Sapphire 57% → 89% / Rejuv push | Team fight +28.7, Shrine +15.1, Soul lead +8.8 | kills 0-2, Sapphire 1 barrack_bosses, Sapphire 2 shrines | not checked |
 | 42:17 | 41:31 | Sapphire 88% → 99% / Patron down | Team fight +11.6, Patron +1.4, Time +0.5 | kills 1-6, Sapphire 1 barrack_bosses, Sapphire 1 patrons | yes |
 
 ## 157348296
@@ -135,4 +135,4 @@ Named causes that match the match data: 48 of 48.
 | 21:04 | 20:47 | Sapphire 70% → 88% / Walker down | Team fight +13.7, Walker +6.3, Soul lead +1.7 | kills 0-3, Sapphire 1 walkers | yes |
 | 22:01 | 21:31 | Sapphire 88% → 94% / Mid Boss · Rejuvs 3-0 | Team fight +3.7, Soul lead +2.2, Mid Boss +1.9 | kills 0-2, Mid Boss to Sapphire | yes |
 | 24:14 | 23:34 | Sapphire 95% → 99% / Patron down | Shrine +2.7, Base Guardians +1.2, Patron +0.6 | kills 0-0, Sapphire 2 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines | yes |
-| 24:39 | 22:02 | Sapphire 94% → 99% / Rejuv push | Shrine +3.3, Base Guardians +1.4, Patron +0.9 | kills 0-0, Sapphire 2 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines | not checked, held (small change) |
+| 24:39 | 22:02 | Sapphire 94% → 99% / Rejuv push | Shrine +3.3, Base Guardians +1.4, Patron +0.9 | kills 0-0, Sapphire 2 barrack_bosses, Sapphire 1 patrons, Sapphire 2 shrines | not checked |

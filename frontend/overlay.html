@@ -149,14 +149,19 @@ function count(before, after, middle, figures) {
     if (before !== after) requestAnimationFrame(frame);
 }
 
-// Cards that arrive together are shown one after the other, each for card_s seconds.
+// Cards that arrive together are shown one after the other, each for card_s seconds. Only a Patron waits for none:
+// the card on screen leaves at once, the usual way, and the cards that were waiting come after the Patron.
 const queue = [];
+let onScreen = null;  // the message of the card on screen, null once it leaves
+const isPatron = (message) => message.trigger === "Patron";
 
 function showCard(message) {
     if (settings.display !== "cards") return;
     if (testCard) return;
-    queue.push(message);
+    const next = isPatron(message) ? queue.findIndex((waiting) => !isPatron(waiting)) : -1;
+    queue.splice(next < 0 ? queue.length : next, 0, message);
     if (hideTimer === null) showNext();
+    else if (isPatron(message) && onScreen && !isPatron(onScreen)) leave();
 }
 
 function showNext() {
@@ -166,10 +171,19 @@ function showNext() {
         return;
     }
     buildCard(message);
-    hideTimer = setTimeout(() => {
-        card.classList.remove("shown");
-        hideTimer = setTimeout(showNext, LEAVE_MS);
-    }, settings.card_s * 1000);
+    onScreen = message;
+    hideTimer = setTimeout(leave, settings.card_s * 1000);
+}
+
+function leave() {
+    onScreen = null;
+    clearTimeout(hideTimer);
+    card.style.transform = getComputedStyle(card).transform;  // it leaves from where it is, also when it was still coming in
+    card.style.animation = "none";
+    card.getBoundingClientRect();  // makes the browser take note of that place
+    card.classList.remove("shown");
+    card.style.transform = card.style.animation = "";
+    hideTimer = setTimeout(showNext, LEAVE_MS);
 }
 
 function teamName(team) {
@@ -194,6 +208,8 @@ function render() {
     if (settings.display !== "cards" && !testCard) {
         card.classList.remove("shown");
         queue.length = 0;  // the panel already says that these are not shown
+        clearTimeout(hideTimer);
+        hideTimer = onScreen = null;
     }
     // Each team that picked up a Rejuvenator has its own buff, which starts at its own pickup.
     const buffs = settings.overlay_rejuv && lastRejuv && lastTick && !late ? lastRejuv.buffs : [];
@@ -209,7 +225,7 @@ function clearGame() {
     late = false;
     queue.length = 0;
     clearTimeout(hideTimer);
-    hideTimer = null;
+    hideTimer = onScreen = null;
     card.classList.remove("shown");
 }
 
