@@ -36,6 +36,19 @@ def test_a_walker_or_a_shrine_gets_its_card_10_seconds_later_from_the_start_of_t
     assert cause(swings[0]) == name
 
 
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("feature", ["walkers", "shrines"])
+def test_a_walker_or_a_shrine_keeps_its_card_when_the_other_team_took_one_in_the_same_fight(feature, team):
+    # Match 159713147: Amber's Walker at 20:46 and Sapphire's at 21:43. Their points cancel out.
+    side = lambda p: p if team == 0 else round(1 - p, 2)
+    p = steps((0, side(0.69)), (222, side(0.85)))
+
+    swings = cards(p, events=BUSY, changes={205: {f"{feature}_{1 - team}": 1}, 220: {f"{feature}_{team}": 1}})
+
+    assert (swings[0].end_s, swings[0].on_air, cause(swings[0])) == (230, True, {"walkers": "Walker", "shrines": "Shrine"}[feature])
+    assert (swings[0].before, swings[0].after) == (side(0.69), side(0.85))
+
+
 def test_what_follows_the_card_is_measured_from_it():
     p = steps((0, 0.40), (222, 0.60), (240, 0.45))
 

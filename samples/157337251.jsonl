@@ -1249,6 +1249,7 @@
 {"type":"tick","t_s":1363,"p_team0":0.211781,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":1364,"p_team0":0.213731,"odds":"Amber 21% · 79% Sapphire"}
 {"type":"tick","t_s":1365,"p_team0":0.2154,"odds":"Amber 22% · 78% Sapphire"}
+{"type":"swing","id":"swing-1365-fight","start_s":1317,"t_s":1365,"before":0.397524,"after":0.2154,"on_air":true,"held":null,"flat":false,"trigger":null,"card":{"team":1,"lines":["Sapphire 60% → 78%","Walker down"],"header":"Walker Down","icon":"Walker Down","header_team":null,"credit":null,"rows":[{"label":"Kills","text":["0","4"]},{"label":"Souls","text":["+6.7k","+15.0k"]}],"stats":[{"label":"Kills","values":[0,4],"text":["0","4"]},{"label":"Souls gained","values":[6695.0,14968.0],"text":["+6.7k","+15.0k"]},{"label":"Objectives","values":[1,1],"text":["1","1"]}],"cause":"Walker","top_causes":[["Team fight",27.1],["Soul lead",2.4]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1366,"p_team0":0.218284,"odds":"Amber 22% · 78% Sapphire"}
 {"type":"tick","t_s":1367,"p_team0":0.219704,"odds":"Amber 22% · 78% Sapphire"}
 {"type":"tick","t_s":1368,"p_team0":0.220711,"odds":"Amber 22% · 78% Sapphire"}
@@ -1282,7 +1283,7 @@
 {"type":"tick","t_s":1394,"p_team0":0.420685,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"tick","t_s":1395,"p_team0":0.420726,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"tick","t_s":1396,"p_team0":0.425282,"odds":"Amber 43% · 57% Sapphire"}
-{"type":"swing","id":"swing-1396-Comeback","start_s":1360,"t_s":1396,"before":0.201037,"after":0.425282,"on_air":true,"held":null,"flat":false,"trigger":"Comeback","card":{"team":0,"lines":["Amber 20% → 43%","Amber comeback"],"header":"Comeback","icon":"Comeback","header_team":0,"credit":null,"rows":[{"label":"Kills","text":["2","0"]},{"label":"Souls","text":["+6.6k","+1.7k"]}],"stats":[{"label":"Kills","values":[2,0],"text":["2","0"]},{"label":"Souls gained","values":[6648.0,1662.0],"text":["+6.6k","+1.7k"]}],"cause":"Comeback","top_causes":[["Team fight",14.2],["Respawns",5.9],["Soul lead",2.0]],"stolen":false,"rejuvs":null}}
+{"type":"swing","id":"swing-1396-fight","start_s":1366,"t_s":1396,"before":0.2154,"after":0.425282,"on_air":false,"held":"cooldown","flat":false,"trigger":null,"card":{"team":0,"lines":["Amber 22% → 43%","Team fight"],"header":"Team Fight","icon":"Team Fight","header_team":null,"credit":null,"rows":[{"label":"Kills","text":["2","0"]},{"label":"Souls","text":["+6.5k","+0.9k"]}],"stats":[{"label":"Kills","values":[2,0],"text":["2","0"]},{"label":"Souls gained","values":[6498.0,922.0],"text":["+6.5k","+0.9k"]}],"cause":"Team fight","top_causes":[["Team fight",14.5],["Respawns",3.4],["Soul lead",2.7]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1397,"p_team0":0.425888,"odds":"Amber 43% · 57% Sapphire"}
 {"type":"tick","t_s":1398,"p_team0":0.425888,"odds":"Amber 43% · 57% Sapphire"}
 {"type":"tick","t_s":1399,"p_team0":0.429261,"odds":"Amber 43% · 57% Sapphire"}
@@ -1293,6 +1294,7 @@
 {"type":"tick","t_s":1403,"p_team0":0.513909,"odds":"Amber 51% · 49% Sapphire"}
 {"type":"tick","t_s":1404,"p_team0":0.511423,"odds":"Amber 51% · 49% Sapphire"}
 {"type":"tick","t_s":1405,"p_team0":0.508921,"odds":"Amber 51% · 49% Sapphire"}
+{"type":"swing","id":"swing-1405-fight","start_s":1366,"t_s":1405,"before":0.2154,"after":0.508921,"on_air":true,"held":null,"flat":false,"trigger":null,"card":{"team":0,"lines":["Amber 22% → 51%","Amber takes the lead in win probability"],"header":"Takes the Lead","icon":"Takes the Lead","header_team":0,"credit":null,"rows":[{"label":"Kills","text":["3","0"]},{"label":"Souls","text":["+9.4k","+1.2k"]}],"stats":[{"label":"Kills","values":[3,0],"text":["3","0"]},{"label":"Souls gained","values":[9426.0,1234.0],"text":["+9.4k","+1.2k"]}],"cause":"Takes the lead","top_causes":[["Team fight",22.5],["Soul lead",4.4],["Respawns",1.9]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1406,"p_team0":0.417174,"odds":"Amber 42% · 58% Sapphire"}
 {"type":"event","t_s":1406,"items":[{"team":1,"what":"kill","count":1}],"p_before":0.508921,"p_after":0.417174}
 {"type":"tick","t_s":1407,"p_team0":0.4146,"odds":"Amber 41% · 59% Sapphire"}
