@@ -15,6 +15,13 @@ export const delayedText = (seconds) => `Nothing to show yet: the spoiler delay 
 // The match and its type: fed is what the feed says, mode what the public list says. A type that is not known is left out.
 export const matchText = ({ match_id, mode, fed }) => [`Match ${match_id}`, fed ?? (mode === "Unknown mode" ? null : mode)].filter(Boolean).join(", ");
 
+// What a hero adds to its team, in whole points, and the team that all twelve heroes favour.
+export const heroText = (points) => { const p = Math.round(points); return p > 0 ? `+${p}` : `${p || 0}`; };
+export function favourite({ p, names }) {
+  const [amber, sapphire] = percents(p);
+  return amber === sapphire ? ["Even", ""] : amber > sapphire ? [names[0], `${amber}%`] : [names[1], `${sapphire}%`];
+}
+
 // What the page says when a match is followed with the Night Shift odds asked for.
 export function nightShiftNote({ on, notPrivate }) {
   if (notPrivate) return "Night Shift odds stay off: this match is not a private lobby.";

@@ -1,4 +1,4 @@
-import { Chart, delayedText, eventAction, matchText, minuteAgo, nightShiftNote } from "/chart.js";
+import { Chart, delayedText, eventAction, favourite, heroText, matchText, minuteAgo, nightShiftNote } from "/chart.js";
 /* global changeText, clock, isStill, listTitle, liveDial, percents, showNow, swingDial -- from dial.js */
 
 const SIDES = ["Amber", "Sapphire"];
@@ -39,8 +39,9 @@ function connect() {
 
 function receive(message) {
   if (message.type === "home") drawHome(message);
-  else if (message.type === "teams" && match) { match.header.teams = message.names; scheduleDraw(); }
+  else if (message.type === "teams" && match) { match.header.teams = message.names; closeHero(); scheduleDraw(); }
   else if (message.type === "delay") showDelay(message.delay_s);
+  else if (message.type === "heroes" && match) showHeroes(message);
   else if (message.type === "stopping" && match) { match.header.stopping = true; scheduleDraw(); }
   else if (message.type === "session") {
     showDelay(message.delay_s);
@@ -207,14 +208,72 @@ function drawTeams() {
 function drawRosters() {
   if (match.drawnPlayers === match.players) return; // keeps the portraits from reloading every second
   match.drawnPlayers = match.players;
+  closeHero();
   for (const team of [0, 1]) {
     $(`roster${team}`).replaceChildren(...match.players.filter((p) => p.team === team).map((p) => {
-      const item = node("li");
-      item.title = [p.hero, p.name].filter(Boolean).join(", ");
-      item.append(face(p.hero), node("b", p.hero), node("span", p.name));
+      const item = node("li"), button = node("button");
+      button.type = "button";
+      button.disabled = true; // until the model's numbers for this hero are here
+      button.title = [p.hero, p.name].filter(Boolean).join(", ");
+      button.append(face(p.hero), node("b", p.hero), node("span", p.name));
+      button.onclick = () => (button === openHero ? closeHero() : showHero(button, p));
+      item.append(button);
       return item;
     }));
   }
+  if (match.players.length === 12) send("heroes", { teams: heroesByTeam() });
+}
+
+const heroesByTeam = () => [0, 1].map((team) => match.players.filter((p) => p.team === team).map((p) => p.hero));
+
+function showHeroes(message) {
+  if (JSON.stringify(message.teams) !== JSON.stringify(heroesByTeam())) return; // of the match shown before
+  match.heroes = message;
+  for (const team of [0, 1]) {
+    [...$(`roster${team}`).querySelectorAll("button")].forEach((button, i) => { button.disabled = !message.points[message.teams[team][i]]; });
+  }
+}
+
+let openHero = null; // the button of the hero whose numbers are shown
+
+function closeHero() {
+  openHero?.setAttribute("aria-expanded", "false");
+  openHero = null;
+  $("hero").hidden = true;
+}
+
+// What the hero adds to its team by game time, and the team that all twelve favour.
+function showHero(button, { hero, team }) {
+  closeHero();
+  openHero = button;
+  button.setAttribute("aria-expanded", "true");
+  const { minutes, points, together } = match.heroes;
+  const longest = Math.max(...Object.values(points).flat().map(Math.abs));
+  const head = node("tr");
+  head.append(node("td"), Object.assign(node("th", hero), { colSpan: 2 }));
+  if (together) head.append(node("th", "All 12 heroes"));
+  const rows = minutes.map((minute, i) => {
+    const row = node("tr"), value = points[hero][i], bar = node("i", undefined, value < 0 ? "minus" : "");
+    bar.style.width = `${50 * Math.abs(value) / longest}%`;
+    const track = node("td", undefined, "track");
+    track.append(bar);
+    row.append(node("td", `${minute} min`), track, node("td", heroText(value)));
+    if (together) {
+      const [name, percent] = favourite({ p: together[i], names: teamNames() }), total = node("td");
+      total.append(node("span", name), ` ${percent}`);
+      row.append(total);
+    }
+    return row;
+  });
+  const box = $("hero");
+  box.className = `t${team}`;
+  box.querySelector("table").replaceChildren(head, ...rows);
+  box.hidden = false;
+  const now = $("now").getBoundingClientRect(), at = button.getBoundingClientRect(), middle = (at.left + at.right) / 2 - now.left;
+  const left = Math.max(0, Math.min(middle - box.offsetWidth / 2, now.width - box.offsetWidth));
+  box.style.left = `${left}px`;
+  box.style.top = `${at.bottom - now.top + 14}px`;
+  box.style.setProperty("--tip", `${middle - left}px`);
 }
 
 function drawMinutes(ticks) {
@@ -314,5 +373,8 @@ for (const side of [0, 1]) {
   });
 }
 $("stop").addEventListener("click", () => send("stop"));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeHero(); });
+document.addEventListener("click", (event) => { if (!event.target.closest(".roster button, #hero")) closeHero(); });
+addEventListener("resize", closeHero); // it hangs from its portrait
 setInterval(() => { if (!document.hidden) send("home"); }, 60000);
 connect();

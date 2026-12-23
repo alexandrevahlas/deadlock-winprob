@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from deadlock_winprob.model import LOG_RATIO_LIMIT, Model, hero_signs, model_inputs, time_basis
+from deadlock_winprob.model import LOG_RATIO_LIMIT, Model, calibrated, hero_signs, model_inputs, time_basis
 
 # Model input -> the cause viewers see.
 CAUSE_OF_INPUT = {
@@ -38,6 +38,7 @@ CAUSE_OF_INPUT = {
     "time": "Time",
 }
 CAUSES = tuple(dict.fromkeys(CAUSE_OF_INPUT.values()))
+HERO_TIMES_S = (600, 1200, 1800, 2400)
 
 
 def input_weights(model: Model, t_s: int) -> dict[str, float]:
@@ -50,6 +51,28 @@ def input_weights(model: Model, t_s: int) -> dict[str, float]:
     s = np.array(model.fitted["scale"]).reshape(len(names), len(basis))
     slope = model.slope_at(t_s)
     return {name: slope * float((w[i] * basis / s[i]).sum()) for i, name in enumerate(names)}
+
+
+def _even_game_p(model: Model, logits: list[float]) -> list[float]:
+    """P(Team0 wins) when nothing but these logits sets the teams apart."""
+    return [float(p) for p in calibrated(model.calibrator, 1 / (1 + np.exp(-np.array(logits))))]
+
+
+def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[float]]]:
+    """Each hero's effect on P(Team0 wins) in points at HERO_TIMES_S, when Team0 has it and Team1
+    does not, around an even game. By name."""
+    weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
+    curves = []
+    for hero_id in model.fitted["heroes"]:
+        p = _even_game_p(model, [w[f"hero_{hero_id}"] for w in weights])
+        curves.append((names.get(hero_id, str(hero_id)), [100 * (x - 0.5) for x in p]))
+    return sorted(curves)
+
+
+def draft_odds(model: Model, team0: list[int], team1: list[int]) -> list[float]:
+    """P(Team0 wins) at HERO_TIMES_S from the heroes alone, in an even game. Every hero must be in the model."""
+    weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
+    return _even_game_p(model, [sum(w[f"hero_{h}"] for h in team0) - sum(w[f"hero_{h}"] for h in team1) for w in weights])
 
 
 def _inputs(features: dict[str, Any]) -> dict[str, float]:
