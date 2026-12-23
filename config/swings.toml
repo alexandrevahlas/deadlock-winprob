@@ -1,9 +1,9 @@
 # Swing cards: when a fight on the live feed becomes a card. Read by deadlock_winprob.swings.
 
 # Smallest change in Team0's win probability, in percentage points, between the second before a
-# fight's first event and the card, for the fight to make a card. A Rejuvenator recap and a rift card
-# need it too, a rift for the team that took it; under it they stay on the caster panel. End of lanes
-# and a Patron have no minimum.
+# fight's first event and the card, for the fight to make a card. A rift card needs it too, for the
+# team that took it; under it, it stays on the caster panel. End of lanes, a Patron and a Rejuvenator
+# recap (see recap_gap_s) have no minimum.
 threshold_pts = 8
 
 # The change must have stayed at least threshold_pts, in the same direction, for this many
@@ -54,6 +54,10 @@ mid_boss_card_s = 45
 
 # A fight with no objective airs as "<Team> Wins the Fight" from this many percentage points.
 big_fight_pts = 12
+
+# A Rejuvenator recap always airs. One under threshold_pts, or too soon after a card, goes out once no other
+# card aired for this many seconds.
+recap_gap_s = 15
 
 # A comeback airs when a fight ends with a team this many percentage points above its lowest since the last
 # card, comeback_back_s back at most, if that lowest was under comeback_below percent.

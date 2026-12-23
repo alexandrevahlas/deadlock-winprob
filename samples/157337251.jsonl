@@ -1132,7 +1132,7 @@
 {"type":"tick","t_s":1255,"p_team0":0.330034,"odds":"Amber 33% · 67% Sapphire"}
 {"type":"tick","t_s":1256,"p_team0":0.336582,"odds":"Amber 34% · 66% Sapphire"}
 {"type":"rejuv","t_s":1256,"killed_s":1120,"killed_by":1,"pickups":[0,3],"claimed_by":1,"revives_used":3,"window_end_s":1256,"buffs":[null,{"revives_left":0,"window_end_s":1256}]}
-{"type":"swing","id":"swing-1256-Rejuv push","start_s":1128,"t_s":1256,"before":0.337035,"after":0.336582,"on_air":false,"held":"small change","flat":true,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 66% → 66%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":1,"credit":{"team":1,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["1","3"]},{"label":"Souls","text":["+12.9k","+15.2k"]}],"stats":[{"label":"Kills","values":[1,3],"text":["1","3"]},{"label":"Souls gained","values":[12901.0,15229.0],"text":["+12.9k","+15.2k"]},{"label":"Objectives","values":[0,0],"text":["0","0"]}],"cause":"Rejuv push","top_causes":[["Team fight",9.9],["Soul lead",0.9]],"stolen":false,"rejuvs":null}}
+{"type":"swing","id":"swing-1256-Rejuv push","start_s":1128,"t_s":1256,"before":0.337035,"after":0.336582,"on_air":true,"held":null,"flat":true,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 66% → 66%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":1,"credit":{"team":1,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["1","3"]},{"label":"Souls","text":["+12.9k","+15.2k"]}],"stats":[{"label":"Kills","values":[1,3],"text":["1","3"]},{"label":"Souls gained","values":[12901.0,15229.0],"text":["+12.9k","+15.2k"]},{"label":"Objectives","values":[0,0],"text":["0","0"]}],"cause":"Rejuv push","top_causes":[["Team fight",9.9],["Soul lead",0.9]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1257,"p_team0":0.338072,"odds":"Amber 34% · 66% Sapphire"}
 {"type":"tick","t_s":1258,"p_team0":0.337164,"odds":"Amber 34% · 66% Sapphire"}
 {"type":"tick","t_s":1259,"p_team0":0.337194,"odds":"Amber 34% · 66% Sapphire"}
@@ -1766,7 +1766,6 @@
 {"type":"tick","t_s":1839,"p_team0":0.529251,"odds":"Amber 53% · 47% Sapphire"}
 {"type":"tick","t_s":1840,"p_team0":0.52828,"odds":"Amber 53% · 47% Sapphire"}
 {"type":"tick","t_s":1841,"p_team0":0.526516,"odds":"Amber 53% · 47% Sapphire"}
-{"type":"swing","id":"swing-1841-Rejuv push","start_s":1769,"t_s":1841,"before":0.707156,"after":0.526516,"on_air":false,"held":"cooldown","flat":false,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 29% → 47%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":0,"credit":{"team":0,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["4","4"]},{"label":"Souls","text":["+9.1k","+11.5k"]}],"stats":[{"label":"Kills","values":[4,4],"text":["4","4"]},{"label":"Souls gained","values":[9091.0,11469.0],"text":["+9.1k","+11.5k"]},{"label":"Objectives","values":[0,1],"text":["0","1"]}],"cause":"Rejuv push","top_causes":[["Respawns",12.5],["Base Guardians",4.0],["Team fight",3.0]],"stolen":false,"rejuvs":null}}
 {"type":"swing","id":"swing-1841-Comeback","start_s":1779,"t_s":1841,"before":0.777209,"after":0.526516,"on_air":true,"held":null,"flat":false,"trigger":"Comeback","card":{"team":1,"lines":["Sapphire 22% → 47%","Sapphire comeback"],"header":"Comeback","icon":"Comeback","header_team":1,"credit":null,"rows":[{"label":"Kills","text":["3","4"]},{"label":"Souls","text":["+7.9k","+11.3k"]}],"stats":[{"label":"Kills","values":[3,4],"text":["3","4"]},{"label":"Souls gained","values":[7868.0,11296.0],"text":["+7.9k","+11.3k"]}],"cause":"Comeback","top_causes":[["Team fight",12.5],["Respawns",10.5],["Base Guardians",3.7]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1842,"p_team0":0.525616,"odds":"Amber 53% · 47% Sapphire"}
 {"type":"tick","t_s":1843,"p_team0":0.52551,"odds":"Amber 53% · 47% Sapphire"}
@@ -1783,6 +1782,7 @@
 {"type":"tick","t_s":1854,"p_team0":0.542841,"odds":"Amber 54% · 46% Sapphire"}
 {"type":"tick","t_s":1855,"p_team0":0.543847,"odds":"Amber 54% · 46% Sapphire"}
 {"type":"tick","t_s":1856,"p_team0":0.566781,"odds":"Amber 57% · 43% Sapphire"}
+{"type":"swing","id":"swing-1856-Rejuv push","start_s":1769,"t_s":1856,"before":0.707156,"after":0.566781,"on_air":true,"held":null,"flat":false,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 29% → 43%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":0,"credit":{"team":0,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["4","4"]},{"label":"Souls","text":["+9.8k","+11.6k"]}],"stats":[{"label":"Kills","values":[4,4],"text":["4","4"]},{"label":"Souls gained","values":[9829.0,11611.0],"text":["+9.8k","+11.6k"]},{"label":"Objectives","values":[0,1],"text":["0","1"]}],"cause":"Rejuv push","top_causes":[["Respawns",9.2],["Base Guardians",3.9],["Team fight",2.9]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":1857,"p_team0":0.429423,"odds":"Amber 43% · 57% Sapphire"}
 {"type":"event","t_s":1857,"items":[{"team":1,"what":"kill","count":1}],"p_before":0.566781,"p_after":0.429423}
 {"type":"tick","t_s":1858,"p_team0":0.430007,"odds":"Amber 43% · 57% Sapphire"}
@@ -2300,12 +2300,12 @@
 {"type":"tick","t_s":2342,"p_team0":0.094024,"odds":"Amber 9% · 91% Sapphire"}
 {"type":"tick","t_s":2343,"p_team0":0.096184,"odds":"Amber 10% · 90% Sapphire"}
 {"type":"tick","t_s":2344,"p_team0":0.099105,"odds":"Amber 10% · 90% Sapphire"}
-{"type":"swing","id":"swing-2344-Rejuv push","start_s":2151,"t_s":2344,"before":0.427526,"after":0.099105,"on_air":false,"held":"cooldown","flat":false,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 57% → 90%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":1,"credit":{"team":1,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["0","2"]},{"label":"Souls","text":["+17.8k","+44.0k"]}],"stats":[{"label":"Kills","values":[0,2],"text":["0","2"]},{"label":"Souls gained","values":[17822.0,43951.0],"text":["+17.8k","+44.0k"]},{"label":"Objectives","values":[0,3],"text":["0","3"]}],"cause":"Rejuv push","top_causes":[["Team fight",28.1],["Shrine",14.9],["Soul lead",8.5]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":2345,"p_team0":0.100779,"odds":"Amber 10% · 90% Sapphire"}
 {"type":"tick","t_s":2346,"p_team0":0.102969,"odds":"Amber 10% · 90% Sapphire"}
 {"type":"tick","t_s":2347,"p_team0":0.104175,"odds":"Amber 10% · 90% Sapphire"}
 {"type":"tick","t_s":2348,"p_team0":0.105284,"odds":"Amber 11% · 89% Sapphire"}
 {"type":"tick","t_s":2349,"p_team0":0.105444,"odds":"Amber 11% · 89% Sapphire"}
+{"type":"swing","id":"swing-2349-Rejuv push","start_s":2151,"t_s":2349,"before":0.427526,"after":0.105444,"on_air":true,"held":null,"flat":false,"trigger":"Rejuv push","card":{"team":1,"lines":["Sapphire 57% → 89%","Rejuv push"],"header":"Rejuvenator Buff Recap","icon":"Rejuvenator Buff Recap","header_team":1,"credit":{"team":1,"text":"had the buff","pickups":null},"rows":[{"label":"Kills","text":["0","2"]},{"label":"Souls","text":["+18.2k","+44.9k"]}],"stats":[{"label":"Kills","values":[0,2],"text":["0","2"]},{"label":"Souls gained","values":[18235.0,44926.0],"text":["+18.2k","+44.9k"]},{"label":"Objectives","values":[0,3],"text":["0","3"]}],"cause":"Rejuv push","top_causes":[["Team fight",28.7],["Shrine",15.1],["Soul lead",8.8]],"stolen":false,"rejuvs":null}}
 {"type":"tick","t_s":2350,"p_team0":0.106535,"odds":"Amber 11% · 89% Sapphire"}
 {"type":"tick","t_s":2351,"p_team0":0.108084,"odds":"Amber 11% · 89% Sapphire"}
 {"type":"tick","t_s":2352,"p_team0":0.109454,"odds":"Amber 11% · 89% Sapphire"}
