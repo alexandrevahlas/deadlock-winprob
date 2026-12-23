@@ -189,6 +189,58 @@ def test_end_of_lanes_airs_at_zero_points():
     assert told(swings) == [(840, "End of lanes", None)]
 
 
+# A rift card needs the team that took the rift to be the one that gained
+
+
+def test_a_rift_whose_team_gained_makes_its_card():
+    p = steps((0, 0.50), (240, 0.62))
+
+    swings = detect_swings(rows(p, events=(240,), changes={240: {"walkers_0": 1}}, rifts=rift(250, 0)), CONFIG, cause)
+
+    assert told(swings) == [(260, None, "in Rift"), (270, "Rift", None)]
+
+
+@pytest.mark.parametrize("walker_s", [240, 255])  # the fight is over before the rift card is due, or with it
+def test_a_walker_of_the_other_team_is_told_instead_of_the_rift(walker_s):
+    p = steps((0, 0.50), (240, 0.38))
+    changes = {walker_s: {"walkers_1": 1}}
+
+    swings = detect_swings(rows(p, events=(240,), changes=changes, rifts=rift(250, 0)), CONFIG, cause)
+    [card] = [swing_message(s, MODEL, CONFIG, ("Amber", "Sapphire"))["card"] for s in swings if s.on_air]
+
+    assert told(swings) == [(walker_s + 20, None, None), (max(walker_s + 20, 270), "Rift", "other team gained")]
+    assert (card["header"], card["team"]) == ("Walker Down", 1)
+
+
+def test_a_rift_the_other_team_gained_from_makes_no_card_and_starts_no_cooldown():
+    p = steps((0, 0.55), (240, 0.67), (290, 0.80))
+
+    swings = detect_swings(rows(p, events=(240, 255), changes={290: {"walkers_0": 1}}, rifts=rift(250, 1)), CONFIG, cause)
+
+    assert told(swings) == [(275, None, "no objective"), (275, "Rift", "other team gained"), (310, None, None)]
+
+
+def test_the_team_that_takes_the_lead_is_told_instead_of_the_rift_of_the_other():
+    p = steps((0, 0.40), (240, 0.65))
+
+    swings = detect_swings(rows(p, events=(240, 255), rifts=rift(250, 1)), CONFIG, cause)
+
+    assert told(swings) == [(275, None, None), (275, "Rift", "other team gained")]
+    assert swings[0].lead
+
+
+def test_a_rift_taken_by_a_team_that_is_not_known_needs_ten_points_only():
+    p = steps((0, 0.50), (200, 0.38))
+
+    assert told(detect_swings(rows(p, rifts=rift(200, None)), CONFIG, cause)) == [(220, "Rift", None)]
+
+
+def test_a_buff_recap_airs_when_the_other_team_gained():
+    p = steps((0, 0.50), (230, 0.38))
+
+    assert told(detect_swings(rows(p, mid_bosses=buff(200, 260)), CONFIG, cause)) == [(260, "Rejuv push", None)]
+
+
 # Takes the Lead
 
 

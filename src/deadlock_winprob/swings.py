@@ -19,7 +19,7 @@ Not every swing goes on air; the others stay on the caster panel with the reason
 airs before the end of lanes, what starts during a Rejuvenator buff waits for its recap, two cards
 are at least cooldown_s apart, a fight airs only if its card names an objective or its team takes the
 lead (see takes_lead), and a rift or Rejuvenator recap only if it moved the probability by
-threshold_pts. End of lanes always airs.
+threshold_pts, a rift for the team that took it. End of lanes always airs.
 """
 
 import tomllib
@@ -217,7 +217,11 @@ class SwingDetector:
         covers nothing: a fight that ends with it is judged alone."""
         if swing.trigger not in ("Rejuv push", "Rift"):
             return None
-        return "small change" if abs(points(swing.before, swing.after)) < self.config.threshold_pts else None
+        if abs(points(swing.before, swing.after)) < self.config.threshold_pts:
+            return "small change"
+        if swing.trigger == "Rift" and swing.team is not None and gained(swing.team, swing.before, swing.after) < 0:
+            return "other team gained"
+        return None
 
     def names_objective(self, swing: Swing) -> bool:
         return swing.trigger is not None or self.cause is None or self.cause(swing) in OBJECTIVES

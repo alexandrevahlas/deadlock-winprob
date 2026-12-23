@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason=
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
     157245594: 2, 157278939: 3, 157279687: 0, 157279879: 1, 157312094: 2, 157312444: 1, 157337251: 6, 157348296: 4,
-    157734009: 3, 157778559: 7, 157786858: 0,
+    157734009: 3, 157778559: 6, 157786858: 0,
 }  # fmt: skip
 
 
