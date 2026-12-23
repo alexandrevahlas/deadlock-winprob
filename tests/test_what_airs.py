@@ -73,7 +73,7 @@ def test_a_fight_where_the_other_team_took_the_building_is_held():
     assert seen(swings) == [(225, False, "no objective", False)]
 
 
-@pytest.mark.parametrize("feature", ["walkers", "barrack_bosses", "shrines", "patrons"])
+@pytest.mark.parametrize("feature", ["walkers", "barrack_bosses", "shrines"])
 @pytest.mark.parametrize("team", [0, 1])
 def test_a_fight_that_took_an_objective_airs(feature, team):
     p = steps((0, 0.50), (200, 0.65 if team == 0 else 0.35))
@@ -272,7 +272,7 @@ def test_a_second_walker_40_seconds_later_in_the_buff_waits_for_the_cooldown():
     assert told(swings) == [(240, None, None), (280, None, "cooldown"), (380, "Rejuv push", None)]
 
 
-@pytest.mark.parametrize("changes", [{"barrack_bosses_0": 1}, {"patrons_0": 1}, {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, {}])
+@pytest.mark.parametrize("changes", [{"barrack_bosses_0": 1}, {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, {}])
 def test_every_other_fight_waits_for_the_recap(changes):
     p = steps((0, 0.40), (225, 0.65))  # 25 points and a new favourite
 

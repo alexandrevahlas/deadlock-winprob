@@ -3,7 +3,7 @@
 # Smallest change in Team0's win probability, in percentage points, between the second before a
 # fight's first event and the card, for the fight to make a card. A Rejuvenator recap and a rift card
 # need it too, a rift for the team that took it; under it they stay on the caster panel. End of lanes
-# has no minimum.
+# and a Patron have no minimum.
 threshold_pts = 8
 
 # The change must have stayed at least threshold_pts, in the same direction, for this many
@@ -19,7 +19,7 @@ quiet_s = 20
 max_fight_s = 120
 
 # Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster
-# panel only.
+# panel only. A Patron never waits.
 cooldown_s = 40
 
 # A Mid Boss card waits until all three Rejuvenators are picked up, or this many seconds after the

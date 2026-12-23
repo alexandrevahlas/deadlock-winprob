@@ -37,7 +37,7 @@ The program runs with [uv](https://docs.astral.sh/uv/), and `Start.command` asks
 
 ### Cards on stream
 
-A card airs when a fight that took an objective moved the odds by 8 points or more: 10 seconds after a Walker or a rift, at the end of the fight for the rest. A fight without an objective airs only if it changed the favourite and moved the odds by 10. One card sums up the lanes, even after a small change; a Rejuvenator buff gets one if it moved the odds by 8, and a rift if its team gained 8. What starts while a buff runs waits for its recap, except a Walker or a Shrine. Two cards are at least 40 seconds apart, and nothing airs before the end of lanes. In 8 recorded matches that gave 1.8 cards on air per 10 minutes, up to 4.8.
+A card airs when a fight that took an objective moved the odds by 8 points or more: 10 seconds after a Walker or a rift, at the end of the fight for the rest. A fight without an objective airs only if it changed the favourite and moved the odds by 10. One card sums up the lanes, even after a small change; a Rejuvenator buff gets one if it moved the odds by 8, and a rift if its team gained 8. A Patron always gets its card, in the second it falls. What else starts while a buff runs waits for its recap, except a Walker or a Shrine. Two cards are at least 40 seconds apart, and nothing airs before the end of lanes. In 8 recorded matches that gave 1.8 cards on air per 10 minutes, up to 4.8.
 
 A one-line odds bar can stay on screen instead. It hides by itself while the feed is late, so an old % does not stay on stream.
 
