@@ -9,7 +9,7 @@ Usage:
 
 `--new N` first downloads and reads up to N more matches, the newest first, since Valve deletes
 replays after about 30 days. It needs the live-events server built with server/replay-events.patch
-(see the README). Rows are kept in data/replay/rows/, one file per match. The report on every match
+(see docs/how-it-works.md). Rows are kept in data/replay/rows/, one file per match. The report on every match
 there goes to docs/replay-parity.md.
 """
 

@@ -78,3 +78,13 @@ def test_a_session_report_covers_every_recording_of_a_match_opened_again(monkeyp
     first, second = recorded()
     assert "to 0:20," in first and "to 1:00," in second
     assert recorded("--recording", str(tmp_path / "5.jsonl.gz")) == [first]
+
+
+def test_a_session_report_is_written_beside_its_recording(monkeypatch, capsys, tmp_path):
+    record(tmp_path / "5.jsonl.gz", stream(until=20.0))
+    save(MODEL, tmp_path / "model.json")
+    monkeypatch.setattr(cli, "RECORDINGS", tmp_path)
+    monkeypatch.setattr(cli, "official", lambda *args: None)
+
+    assert cli.cmd_session_report(cli.parse_args(["session-report", "5", "--model", str(tmp_path / "model.json")])) == 0
+    assert f"written to {tmp_path / 'session-5.md'}" in capsys.readouterr().out and (tmp_path / "session-5.md").is_file()
