@@ -45,7 +45,7 @@ class StreamSettings:
     # Where a card stands, in pixels of a 1920x1080 stream: from that side, and its foot from the bottom.
     card_side: str = "right"
     card_edge_px: int = 12
-    card_bottom_px: int = 441
+    card_bottom_px: int = 460
     team_names: list[str] = field(default_factory=lambda: list(DEFAULT_NAMES))
     # Images made for the stream, as file names in frontend/assets/; empty shows text only.
     team_logos: list[str] = field(default_factory=lambda: ["", ""])

@@ -28,10 +28,11 @@ team_logos = ["", ""]
 
 # Where a card stands, in pixels of a 1920x1080 stream: how far from the left or right side, and how
 # far its foot is from the bottom. This is above the minimap and under "Spectating". Give the browser
-# source in OBS that size too, or part of the card is outside it.
+# source in OBS that size too, or part of the card is outside it. For a player whose minimap is set
+# larger, card_bottom_px = 595 puts the card above it, up to the top of the picture.
 card_side = "right"
 card_edge_px = 12
-card_bottom_px = 441
+card_bottom_px = 460
 
 # The picture in the middle of each card, as a file name in frontend/assets/. They are Valve's. With no
 # file the time takes its place. A team that takes the lead shows its logo.

@@ -20,7 +20,7 @@ from dial_fixtures import START_S, message, mid_boss, mirrored, settings
 TESTS = Path(__file__).parent
 FRONTEND = TESTS.parent / "frontend"
 NODE = shutil.which("node")
-MINIMAP_TOP = 644  # the minimap's rim and the end of "Fly Cam" in the Night Shift broadcast
+MINIMAP_TOP = 635  # the rim of the minimap in the Night Shift broadcast, measured on shift 66
 SPECTATING_BOTTOM = 112
 FINAL_S = 2.5
 AT = [0.1, 0.7, FINAL_S, 7.9]
@@ -425,10 +425,10 @@ def test_nothing_jumps_while_the_card_is_on(name):
 
 
 @pytest.mark.parametrize("name", [n for n in CARDS if n != "left"])
-def test_every_card_ends_at_639_and_clears_the_minimap_and_spectating(name):
+def test_every_card_ends_at_620_and_clears_the_minimap_and_spectating(name):
     card = view(name)["card"]
 
-    assert (round(card["bottom"]), round(card["right"])) == (639, 1908)
+    assert (round(card["bottom"]), round(card["right"])) == (620, 1908)
     assert card["bottom"] < MINIMAP_TOP and card["top"] > SPECTATING_BOTTOM
 
 

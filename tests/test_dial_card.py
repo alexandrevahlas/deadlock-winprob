@@ -207,9 +207,9 @@ def test_a_team_that_lost_souls_reads_zero():
 # Position
 
 
-def test_the_card_goes_12_px_from_the_right_and_ends_at_639_by_default():
+def test_the_card_goes_12_px_from_the_right_and_ends_at_620_by_default():
     for settings in (load_stream_settings(), StreamSettings()):
-        assert (settings.card_side, settings.card_edge_px, 1080 - settings.card_bottom_px) == ("right", 12, 639)
+        assert (settings.card_side, settings.card_edge_px, 1080 - settings.card_bottom_px) == ("right", 12, 620)
 
 
 @pytest.mark.parametrize("line", ['card_side = "top"', "card_edge_px = -1", "card_bottom_px = 1080"])
