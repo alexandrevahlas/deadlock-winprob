@@ -94,7 +94,7 @@ def run(
                 "p_team0": round(p_shown, 6),
                 **extra,
                 **({"unsure": True} if tracker.unsure else {}),
-                "mid_bosses": [boss.info() for boss in tracker.mid_bosses],
+                "mid_bosses": [boss.info(item.t_s) for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
                 "urns": [urn.info() for urn in tracker.urns],
                 "totals": {"souls": [item.team0.net_worth, item.team1.net_worth], "kills": [item.team0.kills, item.team1.kills]},

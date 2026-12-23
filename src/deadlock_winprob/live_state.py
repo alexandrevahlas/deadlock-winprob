@@ -111,19 +111,21 @@ class MidBoss:
     team_ended_s: dict[int, int] = field(default_factory=dict)
     end_not_known: set[int] = field(default_factory=set)
 
-    def buff(self, team: int) -> dict[str, int] | None:
-        """One team's revives left and the end of its buff, None if it picked up no Rejuvenator or if
-        seconds were missed since."""
-        if team not in self.team_first_pickup_s or team in self.end_not_known:
+    def buff(self, team: int, t_s: int) -> dict[str, int] | None:
+        """One team's revives left and the end of its buff at second t_s, None if it picked up no Rejuvenator
+        or if seconds were missed since and the buff may still run."""
+        if team not in self.team_first_pickup_s:
             return None
         end = self.team_first_pickup_s[team] + REJUV_WINDOW_S
+        if team in self.end_not_known and t_s < end:
+            return None
         return {
             "revives_left": max(0, self.pickups[team] - self.team_revives[team]),
             "window_end_s": min(end, self.team_ended_s.get(team, end)),
         }
 
-    def info(self) -> dict[str, Any]:
-        """What viewers may see about this Mid Boss, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
+    def info(self, t_s: int) -> dict[str, Any]:
+        """What viewers may see about this Mid Boss at second t_s, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
         window_end = None if self.first_pickup_s is None else self.first_pickup_s + REJUV_WINDOW_S
         if self.window_ended_s is not None and window_end is not None:
             window_end = min(window_end, self.window_ended_s)
@@ -134,7 +136,7 @@ class MidBoss:
             "claimed_by": TEAM_INDEX.get(self.claimed_by),
             "revives_used": self.revives_used,
             "window_end_s": window_end,
-            "buffs": [self.buff(TEAM0), self.buff(TEAM1)],
+            "buffs": [self.buff(TEAM0, t_s), self.buff(TEAM1, t_s)],
         }
 
 
