@@ -241,15 +241,12 @@ def card_causes(
 
 
 def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None, lead: bool) -> str:
-    """The cause a card prints: its trigger, or what the fight is named after. A Patron that fell in the
-    fight of a Mid Boss names that card too."""
-    team = 0 if after["p_team0"] >= before["p_team0"] else 1
-    if trigger == "Mid Boss" and after["features"][f"patrons_{team}"] > before["features"][f"patrons_{team}"]:
-        return "Patron"
+    """The cause a card prints: its trigger, or what the fight is named after."""
     if trigger is not None:
         return trigger
     if lead:
         return "Takes the lead"
+    team = 0 if after["p_team0"] >= before["p_team0"] else 1
     gained = {cause: pts if team == 0 else -pts for cause, pts in split.items()}
     return named_cause(gained, team, before["features"], after["features"])
 
