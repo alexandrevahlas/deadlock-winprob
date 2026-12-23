@@ -207,7 +207,7 @@ def test_the_panel_is_told_when_it_is_on():
 # When it turns on late: the jump is no change of the game, so nothing is measured across it
 
 SWITCH_S = 300
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
 
 
 def switched(**kwargs) -> list[dict]:

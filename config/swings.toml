@@ -4,14 +4,14 @@
 # fight's first event and the card, for the fight to make a card. A Rejuvenator recap and a rift card
 # need it too, a rift for the team that took it; under it they stay on the caster panel. End of lanes
 # has no minimum.
-threshold_pts = 10
+threshold_pts = 8
 
 # The change must have stayed at least threshold_pts, in the same direction, for this many
 # seconds up to the card, so a fight that is still swinging back does not make one.
 hold_s = 5
 
 # A fight is every kill, hero death, building, Mid Boss kill or claim until this many seconds pass
-# with none. It then goes out as one card, for everything that happened in it.
+# with none. It then goes out as one card, for what happened since the last one in it.
 quiet_s = 20
 
 # A fight that lasts this many seconds is closed there: it makes its card if the change meets the two
@@ -20,7 +20,7 @@ max_fight_s = 120
 
 # Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster
 # panel only.
-cooldown_s = 60
+cooldown_s = 40
 
 # A Mid Boss card waits until all three Rejuvenators are picked up, or this many seconds after the
 # kill, so that a steal (the other team's pickup moves the claim) is never credited to the killer.
@@ -35,4 +35,9 @@ lanes_end_cap_s = 840
 
 # A fight with no objective airs only as "takes the lead": the win probability moved by this many
 # percentage points or more, and the favourite changed.
-lead_pts = 20
+lead_pts = 10
+
+# A Walker or a rift gets its card this many seconds after it falls, if its team gained threshold_pts
+# since the start of the fight, instead of waiting for quiet_s. hold_s does not apply to it. The rest of
+# the fight is then measured from there.
+objective_settle_s = 10

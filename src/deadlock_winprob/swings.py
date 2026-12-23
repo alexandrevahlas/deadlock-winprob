@@ -62,7 +62,8 @@ class SwingConfig:
     lanes_end_guardians: int = 3
     lanes_end_floor_s: int = 540
     lanes_end_cap_s: int = 840
-    lead_pts: float = 20
+    lead_pts: float = 10
+    objective_settle_s: int = 10
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> SwingConfig:
@@ -146,7 +147,7 @@ def pregame_outweighs(team: int, before: dict[str, Any], after: dict[str, Any], 
 
 def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
     """A fight measured from the row `base`. all_rows runs from its start, whatever cards moved its base."""
-    return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None}
+    return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "walker": None}
 
 
 class SwingDetector:
@@ -187,10 +188,15 @@ class SwingDetector:
             self.fight["last_s"] = t_s
             if mid_boss_killed(previous["features"], row["features"]) and self.fight["mid_boss_s"] is None:
                 self.fight["mid_boss_s"] = t_s
+            for team in (0, 1):
+                if row["features"][f"walkers_{team}"] > previous["features"][f"walkers_{team}"]:
+                    self.fight["walker"] = (t_s, team)
         swings = [self.fight_swing(row), self.push_swing(row)]
         self.note_rift(row)
         if swings[1] is not None and self.recap_held(swings[1]) is None:
             buff_s = 0  # the buff's recap goes out in this second and covers whatever else ends in it
+        elif swings == [None, None] and (early := self.early_swing(row, laning, buff_s)) is not None:
+            return [early]
         in_rift = self.rift_covers_fight(row, buff_s)
         swings += [self.rift_swing(row), self.lanes_swing(row)]
         return [self.decided(swing, laning, buff_s, in_rift) for swing in swings if swing is not None]
@@ -201,6 +207,48 @@ class SwingDetector:
         self.previous, self.recent, self.fight = None, [], None
         self.pushes = {}
         self.rift = None
+
+    def early_swing(self, row: dict[str, Any], laning: bool, buff_s: int | None) -> Swing | None:
+        """The card of a Walker or a rift objective_settle_s after it falls, without waiting for the
+        end of the fight, if it airs. The rest of the fight is then measured from there. If it does
+        not air, nothing changes: the end of the fight tells it as usual."""
+        if self.fight is not None and self.fight["mid_boss_s"] is not None:
+            return None  # who claims the Mid Boss is not known yet
+        for swing, team in (self.walker_due(row), self.rift_due(row)):
+            if swing is None or team is None or gained(team, swing.before, swing.after) < self.config.threshold_pts:
+                continue
+            swing = self.decided(swing, laning, buff_s, in_rift=False)
+            if swing.on_air:
+                self.measure_from(row, rift_told=swing.trigger == "Rift")
+                return swing
+        return None
+
+    def walker_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
+        """The fight so far and the team that took its last Walker, objective_settle_s after it fell."""
+        fight = self.fight
+        if fight is None or fight["walker"] is None or row["t_s"] < fight["walker"][0] + self.config.objective_settle_s:
+            return None, None
+        team, fight["walker"] = fight["walker"][1], None
+        return self.make_swing(row), team
+
+    def rift_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
+        """The rift recap so far and its team, objective_settle_s after it was secured."""
+        rift = self.rift
+        if rift is None or rift["early"] or row["t_s"] < rift["key"][1] + self.config.objective_settle_s:
+            return None, None
+        rift["early"] = True
+        rift["rows"].append(row)
+        swing = self.rift_recap(rift, row)
+        return swing, swing.team
+
+    def measure_from(self, row: dict[str, Any], rift_told: bool) -> None:
+        """Measure what is under way from this second, as a card has just told what came before."""
+        if self.fight is not None:
+            self.fight["base"], self.fight["rows"] = row, [row]
+        if rift_told:
+            self.rift = None
+        elif self.rift is not None:
+            self.rift["base"], self.rift["rows"] = row, [row]
 
     def decided(self, swing: Swing, laning: bool, buff_s: int | None, in_rift: bool) -> Swing:
         held = self.held(swing, laning, buff_s, in_rift)
@@ -286,7 +334,7 @@ class SwingDetector:
                 continue  # not secured in this second, or secured before the stream was joined
             base = self.fight["all_rows"][0] if self.fight is not None else self.recent[-2]
             rows = list(self.fight["all_rows"]) if self.fight is not None else [base, row]
-            self.rift = {"key": key, "base": base, "rows": rows, "fight": self.fight}
+            self.rift = {"key": key, "base": base, "rows": rows, "fight": self.fight, "early": False}
 
     def waits(self, recap: dict[str, Any]) -> bool:
         """Whether a recap still waits for the fight that was going on when it was first due. It does

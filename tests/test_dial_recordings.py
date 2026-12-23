@@ -16,9 +16,14 @@ from deadlock_winprob.swings import OBJECTIVES, detect_swings, load_config
 pytestmark = pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1")
 RECORDINGS = Path(__file__).parent.parent / "recordings"
 ON_AIR = {  # match -> cards on air
-    157245594: 2, 157278939: 3, 157279687: 0, 157279879: 1, 157312094: 2, 157312444: 1, 157337251: 6, 157348296: 4,
-    157734009: 3, 157778559: 6, 157786858: 0,
+    157245594: 6, 157278939: 4, 157279687: 0, 157279879: 1, 157312094: 3, 157312444: 1, 157337251: 9, 157348296: 5,
+    157734009: 4, 157778559: 6, 157786858: 0,
 }  # fmt: skip
+LEADS = {  # match -> (second, team) of each Takes the Lead card
+    157245594: [(19 * 60 + 32, 1)],
+    157312094: [(10 * 60 + 46, 0)],
+    157337251: [(31 * 60 + 17, 1), (33 * 60 + 11, 0), (35 * 60 + 17, 1)],
+}
 
 
 @pytest.mark.parametrize("match_id", ON_AIR)
@@ -34,8 +39,10 @@ def test_every_card_on_air_names_an_objective_a_recap_or_a_team_that_takes_the_l
     assert len(on_air) == ON_AIR[match_id]
     assert {c["cause"] for c in cards} <= OBJECTIVES | {"End of lanes", "Rejuv push", "Rift", "Takes the lead"}
     leads = [(s.end_s, c["team"]) for s, c in zip(on_air, cards) if c["cause"] == "Takes the lead"]
-    assert leads == ([(33 * 60 + 11, 0), (35 * 60 + 17, 1)] if match_id == 157337251 else [])
+    assert leads == LEADS.get(match_id, [])
     if match_id == 157278939:
-        assert [c["credit"]["pickups"] for s, c in zip(on_air, cards) if s.end_s == 28 * 60 + 1] == [[2, 1]]
+        [recap] = [s for s in swings if s.end_s == 28 * 60 + 1 and s.trigger == "Rejuv push"]
+        assert recap.held == "cooldown"  # the Patron card went out 10 s before
+        assert swing_message(recap, model, config, ("Amber", "Sapphire"))["card"]["credit"]["pickups"] == [2, 1]
     if match_id == 157778559:
         assert [(c["header"], c["icon"]) for s, c in zip(on_air, cards) if s.end_s == 29 * 60 + 51] == [("Patron Down", "Hidden King Down")]

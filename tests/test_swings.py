@@ -6,7 +6,8 @@ from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
 from swing_fixtures import rows, step
 
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+# objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.
+CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
 LANING = replace(CONFIG, lanes_end_cap_s=840)
 
 
@@ -131,13 +132,13 @@ def test_every_default_comes_from_the_config_file():
     config = load_config()
 
     assert config == SwingConfig(
-        threshold_pts=10, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=60, mid_boss_settle_s=20,
+        threshold_pts=8, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=40, mid_boss_settle_s=20, objective_settle_s=10,
         lanes_end_guardians=3, lanes_end_floor_s=540, lanes_end_cap_s=840,
     )
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():
-    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
 
