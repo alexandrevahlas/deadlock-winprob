@@ -66,7 +66,7 @@ All numbers come from the reports in `docs/`, with 95% intervals.
 | Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
 | Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
 | Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
-| Swing cards (8 recorded matches) | all 33 causes the match data can confirm match it (10 cards on air, 23 held back); 0 to 1.9 cards on air per 10 minutes |
+| Swing cards (8 recorded matches) | all 40 causes the match data can confirm match it (29 cards on air, 35 held back); 0 to 4.8 cards on air per 10 minutes |
 | Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
 
 What to know before trusting a number:
