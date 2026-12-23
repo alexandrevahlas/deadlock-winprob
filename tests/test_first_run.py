@@ -23,6 +23,7 @@ from websockets.exceptions import InvalidHandshake
 from deadlock_winprob import first_run
 from deadlock_winprob.doctor import PATCH, checks
 from deadlock_winprob.first_run import UPDATED, Setup
+from deadlock_winprob.stream_server import FRONTEND, pages_version
 from deadlock_winprob.watch import WatchError, ensure_container, run_command
 from test_start import FIRST, Broadcasts, evening, files, long_match, tick_at
 from test_start_page import Nothing, of
@@ -543,17 +544,37 @@ def clone(computer, tmp_path, monkeypatch):
 
 def test_a_new_version_is_put_in_place_and_the_program_ends_to_be_started_again(clone):
     async def play(desk, start):
-        panel, overlay, viewer = await desk.page("panel"), await desk.page("overlay"), await desk.page("ws")
+        panel, overlay = await desk.page("panel"), await desk.page("overlay")
         await start.until(shows("update", "new version", "Update"))
         await start.send("setup", value="update")
-        for page in (start, panel, overlay, viewer):
-            await page.until(of("updated"))  # each loads its new files once the program is back
         for page in (start, panel, overlay):
             await asyncio.wait_for(page.reading, 5)
         assert desk.program.exit_code == UPDATED
 
     run(clone, play)
     assert (clone.folder / "page.html").read_text() == "new"
+
+
+def test_every_page_is_told_the_version_of_its_files_before_anything_else(computer):
+    async def play(desk, start):
+        pages = [start, await desk.page("panel"), await desk.page("overlay"), await desk.page("ws")]
+        for page in pages:
+            await page.until(of("pages"))
+        assert [page.seen[0] for page in pages] == [{"type": "pages", "version": pages_version(FRONTEND)}] * 4
+
+    run(computer, play)
+
+
+def test_the_version_changes_with_the_code_of_a_page_and_not_with_a_picture(tmp_path):
+    (tmp_path / "viewer").mkdir()
+    page, picture = tmp_path / "viewer" / "app.js", tmp_path / "walker.png"
+    page.write_text("old")
+    first = pages_version(tmp_path)
+
+    picture.write_bytes(b"new")
+    assert pages_version(tmp_path) == first
+    page.write_text("new")
+    assert pages_version(tmp_path) != first
 
 
 def test_no_match_opens_once_an_update_has_begun(clone, monkeypatch):
@@ -571,7 +592,7 @@ def test_no_match_opens_once_an_update_has_begun(clone, monkeypatch):
         while not desk.program.setup.updated:
             await asyncio.sleep(0.01)
         await start.send("open", match_id=FIRST)
-        await start.until(of("updated"))
+        await asyncio.wait_for(start.reading, 5)
 
     run(clone, play, api)
     assert not api.spectated

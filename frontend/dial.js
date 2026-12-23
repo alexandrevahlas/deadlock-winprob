@@ -17,6 +17,15 @@ function percents(p) {
     return [p0, 100 - p0];
 }
 
+let version = null;  // of the pages, as the program had them when this one connected first
+
+function loadNewPages(message) {
+    // The program says it first on every connection. After an update and a restart it is another one, and a page
+    // left open, such as the overlay in OBS, would show the new cards with its old files.
+    if (version !== null && message.version !== version) location.reload();
+    version = message.version;
+}
+
 function clock(seconds) {
     const s = Math.max(0, Math.round(seconds));
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");

@@ -25,21 +25,19 @@ BUSY = ("feed", "Installing the live feed, about 5 min: 2 min so far", "", "")
 FAILED = ("feed", "The live feed was not installed: " + "https://a-long-address.example/" + "x" * 160, "Install", "")
 RESULTS = ("results", "The past results are 5 days old", "Download", "")
 UPDATE = ("update", "A new version is ready", "Update", "")
-GONE = "window.kept = document.body; overlaySocket.onclose()"  # then it connects again after a second
+GONE = "window.kept = document.body; const old = overlaySocket; old.onclose()"  # then it connects again a second or two later
 PAGES = ("start.html", "panel.html", "overlay.html", "index.html")
 KEPT = "({kept: !!window.kept?.isConnected})"
 
 
 def back(name, updated):
-    """The program goes and comes back, and the page gets its first message a second later."""
-    status = {"type": "status", "overlays": 0, "spectates_left": 6, "test_card": False}
-    end = [{"type": "updated"}, status] if updated and name == "start.html" else [{"type": "updated"}] if updated else []
-    if name == "index.html":  # the viewer
-        gone = "window.kept = document.body; const old = overlaySocket; old.onclose()"
-        steps = [{"at": 1, "messages": [{"type": "updated"}] if updated else []}, {"at": 2, "run": gone}, {"at": 5, "run": "overlaySocket.onopen()"}, {"at": 6}]
-        return {**viewer_scene(steps=steps), "look": KEPT}
-    steps = [{"at": 1, "messages": end}, {"at": 2, "run": GONE}, {"at": 4, "messages": [settings()]}, {"at": 5}]
-    return {**scene(page=name, steps=steps), "look": KEPT}
+    """The program is stopped and started again with a page left open, twice, the second time maybe with newer files."""
+    first, later = {"type": "pages", "version": "old"}, {"type": "pages", "version": "new" if updated else "old"}
+    more = [settings()] if name in ("panel.html", "overlay.html") else []
+    gone, again = {"run": GONE}, "overlaySocket.onopen?.()"
+    steps = [{"at": 1, "messages": [first]}, {"at": 2, **gone}, {"at": 5, "run": again}, {"at": 5.5, "messages": [first, *more]}, {"at": 6, **gone}, {"at": 9, "run": again}, {"at": 9.5, "messages": [later]}, {"at": 10}]
+    made = viewer_scene(steps=steps) if name == "index.html" else scene(page=name, steps=steps)
+    return {**made, "look": KEPT}
 
 
 SCENES = {
@@ -94,8 +92,9 @@ def test_a_reason_is_text_and_not_a_page():
 
 @pytest.mark.parametrize("name", PAGES)
 def test_a_page_loads_its_new_files_once_the_program_is_back_after_an_update(name):
-    """window.kept is lost with the old page. Without an update it stays. The overlay in OBS is never reloaded by hand."""
-    assert [seen["kept"] for seen in views(f"{name}, updated")][1::2] == [True, False]
+    """window.kept is lost with the old page. Without new files it stays. The overlay in OBS is never reloaded by hand."""
+    kept = [seen["kept"] for seen in views(f"{name}, updated")]
+    assert kept[3:6] == [True] * 3 and not kept[-1]  # not after the first restart, only once the version is another
     assert views(f"{name}, only restarted")[-1]["kept"]
 
 

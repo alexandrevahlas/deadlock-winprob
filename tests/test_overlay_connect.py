@@ -34,6 +34,7 @@ def shown_to_a_late_overlay(*messages: dict, delay_s: float = 0, then: tuple[dic
                     while json.loads(await first.recv()) != messages[-1]:
                         pass
                 async with connect(url) as late:
+                    assert json.loads(await late.recv())["type"] == "pages"
                     seen = [json.loads(await late.recv())]
                     for message in then:
                         server.publish(message)
