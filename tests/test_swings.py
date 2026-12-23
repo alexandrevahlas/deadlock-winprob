@@ -405,7 +405,21 @@ def test_lanes_end_when_the_third_lane_guardian_falls_after_nine_minutes():
 
     swings = detect_swings(rows(p, changes=changes, start=100, stop=900), LANING)
 
-    assert lanes(swings) == [(720, 1, 0.50, 0.30)]  # the Guardian at 700 is a fight; its end is at 720
+    assert lanes(swings) == [(700, 1, 0.50, 0.30)]  # in that second, though the Guardian started a fight
+
+
+def test_the_fight_the_lanes_end_in_is_cut_at_their_card():
+    # Two Guardians, kills, then a Walker, never 20 s apart.
+    p = steps((0, 0.56), (602, 0.65), (604, 0.75), (650, 0.90))
+    changes = {100: NO_GUARDIANS, 300: {"guardians_1": 1}, 602: {"guardians_0": 1}, 604: {"guardians_0": 1}, 650: {"walkers_0": 1}}
+
+    swings = detect_swings(rows(p, events=(612, 630), changes=changes, stop=750), LANING)
+
+    assert [(s.end_s, s.trigger, s.before, s.after, s.held) for s in swings] == [
+        (604, None, 0.56, 0.75, "laning"),  # for the panel
+        (604, "End of lanes", 0.56, 0.75, None),
+        (670, None, 0.75, 0.90, None),  # the Walker, without what came before the card
+    ]
 
 
 def test_lanes_end_at_nine_minutes_if_three_guardians_fell_before():
@@ -566,10 +580,10 @@ def test_a_buff_recap_waits_for_the_fight_the_buff_ended_in_but_not_for_the_next
     assert [(s.trigger, s.end_s, s.before, s.after) for s in swings] == [("Rejuv push", 489, 0.50, 0.50), (None, 609, 0.50, 0.70)]
 
 
-def test_the_end_of_lanes_card_does_not_wait_for_fights_in_a_row():
+def test_the_end_of_lanes_card_does_not_wait_for_the_fight_going_on():
     feed = rows(lambda t: 0.50, events=tuple(range(830, 1100, 10)), start=700, stop=1150)
 
-    assert [(s.trigger, s.end_s) for s in detect_swings(feed, LANING)] == [("End of lanes", 949)]
+    assert [(s.trigger, s.end_s) for s in detect_swings(feed, LANING)] == [("End of lanes", 840)]
 
 
 def test_a_rift_recap_the_game_ends_before_stays_on_the_panel():

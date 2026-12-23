@@ -53,7 +53,7 @@ def test_points_the_other_team_won_before_the_boss_do_not_hide_it(team):
     assert (card.before, card.after, card.start_s) == (flip(0.48, team), flip(0.57, team), 220)
 
 
-@pytest.mark.parametrize(("points", "at_s"), [(0.09, [225]), (0.06, [249]), (0.04, [])])
+@pytest.mark.parametrize(("points", "at_s"), [(0.09, [225]), (0.06, [250]), (0.04, [])])
 def test_a_small_change_waits_30_seconds_and_a_smaller_one_gets_no_card(points, at_s):
     match = {"changes": killed(220), "mid_bosses": boss(220)}
 
@@ -83,12 +83,51 @@ def test_a_boss_told_by_its_fight_gets_one_card():
     assert [s.trigger for s in swings if s.on_air] == ["Mid Boss"]
 
 
-def test_the_later_card_for_the_same_boss_is_held_back():
-    # The boss is told at 230 from its own second. The end of the fight would name it again.
-    p = steps((0, 0.60), (200, 0.53), (228, 0.62), (240, 0.70))
+@pytest.mark.parametrize(("end", "held"), [(0.70, "no objective"), (0.69, TOLD)])
+def test_the_same_boss_gets_no_second_card(end, held):
+    # The boss is told at 232 from its own second. The end of the fight would name it again.
+    p = steps((0, 0.60), (200, 0.53), (228, 0.62), (240, end))
     swings = cards(p, events=(200, 240), changes=killed(220), mid_bosses=boss(220))
 
-    assert [(s.end_s, cause(s), s.held) for s in swings] == [(232, "Mid Boss", None), (260, "Mid Boss", TOLD)]
+    assert [(s.end_s, s.on_air) for s in swings] == [(232, True), (260, False)]
+    assert (swings[1].before, swings[1].held) == (0.62, held)
+
+
+def test_the_same_boss_gets_no_second_card_whatever_names_the_rest_of_its_fight():
+    p = steps((0, 0.60), (200, 0.53), (228, 0.62), (240, 0.80))
+    made = rows(p, events=(200, 240), changes=killed(220), mid_bosses=boss(220))
+
+    assert [s.end_s for s in detect_cards(made, CONFIG, lambda swing: "Mid Boss") if s.on_air] == [232]
+
+
+def test_a_fight_held_back_for_the_boss_card_makes_no_walker_wait():
+    p = steps((0, 0.60), (200, 0.53), (228, 0.62), (240, 0.69), (277, 0.80))
+    swings = cards(p, events=(200, 240), changes={**killed(220), 275: {"walkers_0": 1}}, mid_bosses=boss(220))
+
+    assert named(swings) == [(232, "Mid Boss", 0.53, 0.62), (285, "Walker", 0.69, 0.80)]
+
+
+def test_the_rest_of_the_boss_fight_can_take_the_lead():
+    p = steps((0, 0.35), (222, 0.40), (227, 0.45), (240, 0.60))
+    swings = cards(p, events=(210, 240), changes=killed(220), mid_bosses=boss(220))
+
+    assert named(swings) == [(231, "Mid Boss", 0.35, 0.45), (260, "Takes the lead", 0.45, 0.60)]
+
+
+def test_the_boss_waits_while_a_walkers_card_is_about_to_be_decided():
+    p = steps((0, 0.50), (226, 0.59))
+    swings = cards(p, changes={**killed(220), 224: {"walkers_1": 1}}, mid_bosses=boss(220))
+
+    assert named(swings) == [(234, "Mid Boss", 0.50, 0.59)]
+
+
+def test_a_walker_that_falls_after_the_boss_card_gets_its_own():
+    # The whole fight would be named after the Mid Boss, which gave more points than the Walker.
+    p = steps((0, 0.50), (222, 0.55), (227, 0.60), (236, 0.70))
+    made = rows(p, events=(210, 230), changes={**killed(220), 235: {"walkers_0": 1}}, mid_bosses=boss(220))
+    swings = detect_cards(made, CONFIG, lambda swing: "Mid Boss" if swing.start_s <= 220 else cause(swing))
+
+    assert [(s.end_s, s.before, s.after) for s in swings if s.on_air] == [(231, 0.50, 0.60), (245, 0.60, 0.70)]
 
 
 def test_a_boss_card_does_not_come_seconds_before_the_walker_that_tells_the_same():
@@ -106,14 +145,52 @@ def test_a_walker_the_other_team_took_in_the_fight_does_not_hide_the_boss():
     assert named(swings) == [(212, "Walker", 0.60, 0.48), (252, "Mid Boss", 0.48, 0.57)]
 
 
-@pytest.mark.parametrize(("end", "recap"), [(0.80, [(400, "Rejuv push", 0.65, 0.80)]), (0.70, [])])
+@pytest.mark.parametrize(("end", "recap"), [(0.80, [(400, "Rejuv push", 0.65, 0.80)]), (0.70, []), (0.53, [(400, "Rejuv push", 0.65, 0.53)])])
 def test_the_recap_counts_from_the_boss_card(end, recap):
     p = steps((0, 0.50), (222, 0.65), (300, end))
     swings = cards(p, stop=450, changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
 
     assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), *recap]
     if not recap:
-        assert [(s.trigger, s.held) for s in swings][-1] == ("Rejuv push", TOLD)
+        assert [(s.trigger, s.held) for s in swings][-1] == ("Rejuv push", "small change")
+
+
+def test_the_recap_counts_from_the_boss_card_after_seconds_that_were_not_seen():
+    seen = rows(steps((0, 0.50), (222, 0.65), (300, 0.70)), stop=450, changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
+    holed = [{"gap_from_s": 310, "gap_to_s": 312} if r["t_s"] == 311 else r for r in seen]
+
+    assert named(detect_cards(holed, CONFIG, cause)) == [(226, "Mid Boss", 0.50, 0.65)]
+
+
+def test_a_walker_airs_when_the_recap_of_its_second_is_too_small_to():
+    # The Walker lost points at first, so the end of its fight tells it, in the second the recap is due.
+    p = steps((0, 0.50), (222, 0.65), (385, 0.60), (392, 0.65), (405, 0.71))
+    swings = cards(p, stop=450, changes={**killed(220), 390: {"walkers_0": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=400))
+
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.71)]
+
+
+@pytest.mark.parametrize("walker_s", [420, 382])
+def test_a_recap_that_airs_only_from_the_boss_card_costs_no_walker_its_card(walker_s):
+    p = steps((0, 0.50), (222, 0.65), (300, 0.53), (walker_s + 2, 0.45))
+    swings = cards(p, stop=470, changes={**killed(220), walker_s: {"walkers_1": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=400))
+
+    assert (walker_s + 10, "Walker", 0.53, 0.45) in named(swings)
+
+
+def test_a_recap_that_airs_only_from_the_boss_card_does_not_stand_for_the_walker_of_its_second():
+    p = steps((0, 0.50), (222, 0.65), (300, 0.60), (392, 0.56), (405, 0.45))
+    swings = cards(p, stop=450, changes={**killed(220), 390: {"walkers_1": 1}}, mid_bosses=boss(220, pickups_s=221, window_end_s=400))
+
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.65), (410, "Walker", 0.60, 0.45)]
+
+
+def test_a_comeback_goes_before_a_recap_that_airs_only_from_the_boss_card():
+    p = steps((0, 0.50), (222, 0.70), (300, 0.75), (390, 0.52))
+    swings = cards(p, stop=450, events=(390,), changes=killed(220), mid_bosses=boss(220, pickups_s=221, window_end_s=400))
+
+    assert named(swings) == [(226, "Mid Boss", 0.50, 0.70), (410, "Comeback", 0.75, 0.52)]
+    assert [(s.trigger, s.held) for s in swings if s.end_s == 410 and not s.on_air] == [("Rejuv push", "cooldown")]
 
 
 def test_a_recap_that_does_not_air_makes_no_card_wait():
@@ -200,6 +277,29 @@ def test_a_climb_counts_from_the_last_card_and_150_seconds_back_at_most():
     assert named(cards(told, events=(260,), changes={200: {"walkers_0": 1}})) == [(210, "Walker", 0.15, 0.28)]
 
 
+@pytest.mark.parametrize("next_fight", [(), (244,)])
+def test_a_comeback_that_ends_too_soon_after_a_card_airs_when_the_wait_is_over(next_fight):
+    # The Shrine of 200 gets its card at 210; the other team then wins the fight, which is quiet at 239.
+    p = steps((0, 0.50), (200, 0.35), (215, 0.80))
+    swings = cards(p, events=(219, *next_fight), changes={200: {"shrines_1": 1}})
+
+    assert named(swings) == [(210, "Shrine", 0.50, 0.35), (250, "Takes the lead", 0.35, 0.80)]
+
+
+def test_a_comeback_counts_from_what_the_last_card_said():
+    p = steps((0, 0.50), (200, 0.35), (213, 0.50), (222, 0.62))  # at 35% for 3 seconds only after the card
+    swings = cards(p, events=(219, 222), changes={200: {"shrines_1": 1}})
+
+    assert named(swings)[-1] == (250, "Takes the lead", 0.35, 0.62)
+
+
+def test_a_comeback_is_not_told_while_another_fight_moves_the_odds():
+    p = steps((0, 0.50), (200, 0.35), (215, 0.80), (244, 0.60))
+    swings = cards(p, events=(219, 244), changes={200: {"shrines_1": 1}})
+
+    assert 250 not in [s.end_s for s in swings]
+
+
 # Beside the other cards
 
 
@@ -241,6 +341,23 @@ def test_a_fight_the_other_way_or_long_before_is_left_out(first, walker_s):
     assert named(swings)[-1] == (walker_s + 10, "Walker", 0.42, 0.59)
 
 
+@pytest.mark.parametrize(("dip", "before"), [(0.42, 0.42), (0.57, 0.55)])
+def test_the_fight_before_is_told_too_only_if_the_change_gets_no_smaller(dip, before):
+    # Between the two fights the odds fell with no event. From 55% the card would name the wrong team.
+    p = steps((0, 0.55), (200, 0.65), (225, dip), (232, dip + 0.12))
+    swings = cards(p, events=(200,), changes={230: {"walkers_0": 1}})
+
+    assert named(swings) == [(240, "Walker", before, round(dip + 0.12, 2))]
+
+
+def test_a_team_that_just_lost_a_fight_makes_no_comeback():
+    p = steps((0, 0.35), (200, 0.20), (225, 0.70), (250, 0.57))
+    swings = cards(p, events=(225, 250), changes={200: {"walkers_1": 1}})
+
+    assert (270, "Takes the lead", 0.20, 0.57) not in named(swings)
+    assert [(s.before, s.after) for s in swings if s.end_s == 270] == [(0.70, 0.57)]
+
+
 def test_nothing_is_measured_across_seconds_that_were_not_seen():
     seen = rows(steps((0, 0.20), (200, 0.29), (260, 0.42)), events=(200, 260))
     holed = [{"gap_from_s": 240, "gap_to_s": 242} if r["t_s"] == 241 else r for r in seen]
@@ -272,7 +389,8 @@ def test_no_card_of_an_objective_is_lost_later_or_renamed(seed):
     before, now = detect_swings(match, CONFIG, cause), detect_cards(match, CONFIG, cause)
 
     assert len({(s.end_s, s.trigger) for s in now}) == len(now)  # each has its own id
-    kept = {(s.end_s, "lead" if s.lead else cause(s)) for s in now if s.on_air}
+    name = lambda s: "lead" if s.lead else cause(s)
+    kept = [(s.end_s, name(s)) for s in now if s.on_air]
     for s in before:
-        if s.on_air and cause(s) not in ("Mid Boss", "Rejuv push"):
-            assert (s.end_s, "lead" if s.lead else cause(s)) in kept
+        if s.on_air and cause(s) not in ("Mid Boss", "Rejuv push"):  # sooner is fine: fewer recaps make it wait
+            assert any(s.start_s <= end_s <= s.end_s and told == name(s) for end_s, told in kept)
