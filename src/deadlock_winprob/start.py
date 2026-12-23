@@ -201,6 +201,7 @@ class Start:
             "overlays": len(self.server.overlays),
             "spectates_left": self.spectates_left(),
             "test_card": self.server.test_card is not None,
+            "feed": self.server.feed_state(time.monotonic())["state"],
         }
 
     def send_status(self) -> None:

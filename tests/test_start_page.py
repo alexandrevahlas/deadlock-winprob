@@ -6,7 +6,7 @@ Besides open, again and stop, the start page sends {"cmd", "value"}, as the pane
 - test_card: true or false; sample: play the recorded match; public: ask for the public matches.
 It gets, besides the settings and the match:
 - {"type": "teams", ...}, as the panel does;
-- {"type": "status", "overlays", "spectates_left", "test_card"}, when one of them changes;
+- {"type": "status", "overlays", "spectates_left", "test_card", "feed"}, when one of them changes;
 - {"type": "clock", "t_s"}: the game time of the match on stream;
 - {"type": "public", "matches": [{"match_id", "mode", "minutes", "teams"}], "error"}, for the page that asked;
 - {"type": "refused", "text"}: why a click did nothing, for the page that clicked.

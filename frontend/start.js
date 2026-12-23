@@ -49,7 +49,7 @@ function renderMatch() {
     const place = on ? byId("next-form") : document.querySelector(".middle");
     if (byId("open-form").parentElement !== place) place.prepend(byId("open-form"));
     byId("now").hidden = !on;
-    byId("tab").textContent = opening ? "Opening " + opening : {live: "Live", ended: "The match is over", lost: "The feed is lost", sample: "Recorded match"}[match.state] ?? "Next match";
+    renderTab();
     byId("open").textContent = on ? "Switch" : "Open the match";
     byId("state").textContent = on ? "Match " + match.match_id : "";
     byId("night-shift-says").textContent = on && match.night_shift ? "Night Shift game " + match.night_shift[0].toLowerCase() + match.night_shift.slice(1) : "";
@@ -75,6 +75,12 @@ function renderMatch() {
     renderAlerts();
 }
 
+function renderTab() {
+    const live = {late: "Late", paused: "Paused"}[status?.feed] ?? "Live";
+    byId("tab").textContent = match.opening ? "Opening " + match.opening : {live, ended: "The match is over", lost: "The feed is lost", sample: "Recorded match"}[match.state] ?? "Next match";
+    byId("clock").classList.toggle("old", match.state === "live" && live === "Late");
+}
+
 function otherMatch(id) {
     next = null;
     if (form) form.forNext = false;  // that match is here, or none is on stream
@@ -98,6 +104,7 @@ function renderStatus() {
     byId("overlays").textContent = "The overlay is open in " + status.overlays + (status.overlays === 1 ? " place." : " places.");
     byId("overlays").classList.toggle("none", status.overlays === 0);
     byId("test-card").textContent = status.test_card ? "Hide the test card" : "Show a test card";
+    if (match) renderTab();
 }
 
 // The teams
