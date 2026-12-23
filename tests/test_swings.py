@@ -346,7 +346,7 @@ def test_only_the_recap_airs_while_a_rejuvenator_buff_runs():
 
     assert [(s.end_s, s.trigger, s.on_air, s.held) for s in swings] == [
         (204, "Mid Boss", True, None),
-        (320, None, False, "in Rejuv push"),
+        (320, None, False, "in Rejuv push"),  # no cause is given here, so nothing says it is a Walker
         (384, "Rejuv push", True, None),
         (520, None, True, None),
     ]

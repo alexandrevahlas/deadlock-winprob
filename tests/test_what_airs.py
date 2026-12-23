@@ -229,8 +229,9 @@ def test_the_team_that_takes_the_lead_is_told_instead_of_the_rift_of_the_other()
     assert swings[0].lead
 
 
-def test_a_rift_taken_by_a_team_that_is_not_known_needs_ten_points_only():
-    p = steps((0, 0.50), (200, 0.38))
+@pytest.mark.parametrize("after", [0.38, 0.62])
+def test_a_rift_taken_by_a_team_that_is_not_known_needs_ten_points_only(after):
+    p = steps((0, 0.50), (200, after))
 
     assert told(detect_swings(rows(p, rifts=rift(200, None)), CONFIG, cause)) == [(220, "Rift", None)]
 
@@ -239,6 +240,73 @@ def test_a_buff_recap_airs_when_the_other_team_gained():
     p = steps((0, 0.50), (230, 0.38))
 
     assert told(detect_swings(rows(p, mid_bosses=buff(200, 260)), CONFIG, cause)) == [(260, "Rejuv push", None)]
+
+
+# While a Rejuvenator buff runs, only a Walker or a Shrine gets a card before the recap
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("feature", ["walkers", "shrines"])
+def test_a_walker_or_a_shrine_airs_during_a_buff(feature, team):
+    p = steps((0, 0.50), (220, 0.62 if team == 0 else 0.38))
+
+    swings = detect_swings(rows(p, changes={220: {f"{feature}_{team}": 1}}, mid_bosses=buff(200, 380)), CONFIG, cause)
+
+    assert told(swings) == [(240, None, None), (380, "Rejuv push", None)]
+
+
+def test_a_walker_that_moved_nine_points_during_a_buff_makes_no_card():
+    p = steps((0, 0.50), (220, 0.59))
+
+    swings = detect_swings(rows(p, changes={220: {"walkers_0": 1}}, mid_bosses=buff(200, 380)), CONFIG, cause)
+
+    assert told(swings) == [(380, "Rejuv push", "small change")]
+
+
+def test_a_second_walker_40_seconds_later_in_the_buff_waits_for_the_cooldown():
+    p = steps((0, 0.40), (220, 0.52), (260, 0.64))
+
+    swings = detect_swings(rows(p, changes={220: {"walkers_0": 1}, 260: {"walkers_0": 1}}, mid_bosses=buff(200, 380)), CONFIG, cause)
+
+    assert told(swings) == [(240, None, None), (280, None, "cooldown"), (380, "Rejuv push", None)]
+
+
+@pytest.mark.parametrize("changes", [{"barrack_bosses_0": 1}, {"patrons_0": 1}, {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, {}])
+def test_every_other_fight_waits_for_the_recap(changes):
+    p = steps((0, 0.40), (225, 0.65))  # 25 points and a new favourite
+
+    swings = detect_swings(rows(p, events=(225,), changes={220: changes}, mid_bosses=buff(200, 380)), CONFIG, cause)
+
+    assert told(swings) == [(245, None, "in Rejuv push"), (380, "Rejuv push", None)]
+
+
+@pytest.mark.parametrize(
+    ("start", "walker_held", "recap_held"),
+    [(0.50, "in Rejuv push", None), (0.62, None, "small change")],  # the buff brings 15 points, or 3
+)
+def test_a_walker_that_ends_with_the_recap_airs_only_if_the_recap_does_not(start, walker_held, recap_held):
+    p = steps((0, start), (230, 0.50), (250, 0.65))
+
+    swings = detect_swings(rows(p, changes={250: {"walkers_0": 1}}, mid_bosses=buff(200, 260)), CONFIG, cause)
+
+    assert told(swings) == [(270, None, walker_held), (270, "Rejuv push", recap_held)]
+
+
+def test_a_rift_taken_during_a_buff_does_not_hold_the_walker_of_its_fight():
+    p = steps((0, 0.50), (220, 0.65))
+    changes = {220: {"walkers_0": 1}}
+
+    swings = detect_swings(rows(p, events=(235,), changes=changes, mid_bosses=buff(200, 380), rifts=rift(225, 0)), CONFIG, cause)
+
+    assert told(swings) == [(255, None, None), (255, "Rift", "in Rejuv push"), (380, "Rejuv push", None)]
+
+
+def test_a_recap_40_seconds_after_a_walker_waits_for_the_cooldown():
+    p = steps((0, 0.50), (220, 0.65))
+
+    swings = detect_swings(rows(p, changes={220: {"walkers_0": 1}}, mid_bosses=buff(200, 280)), CONFIG, cause)
+
+    assert told(swings) == [(240, None, None), (280, "Rejuv push", "cooldown")]
 
 
 # Takes the Lead
