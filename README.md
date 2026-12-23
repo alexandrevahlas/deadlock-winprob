@@ -114,7 +114,7 @@ uv run pytest -q
 Every broadcast is recorded in `recordings/`, and a recording plays through the same code:
 
 ```
-uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 4
+uv run python -m deadlock_winprob.stream_server --recording <recording> --speed 4   # --from 12:34 starts at that game time
 uv run winprob viewer --recording <recording> --speed 4
 ```
 

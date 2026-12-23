@@ -141,7 +141,7 @@ def test_a_replay_with_a_damaged_ratings_file_gives_that_reason_only(tmp_path: P
 def test_the_server_names_a_damaged_ratings_file_once(tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch):
     recording, used = damaged(tmp_path, "{"), []
 
-    async def serve_match(*args, ratings):
+    async def serve_match(*args, ratings, from_s):
         used.append(ratings)
 
     monkeypatch.setattr(stream_server, "serve_match", serve_match)

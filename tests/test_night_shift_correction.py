@@ -325,7 +325,7 @@ def test_a_replay_with_pregame_changes_only_a_recording_known_to_be_night_shift(
 def test_the_server_replays_with_pregame_only_what_is_known_to_be_night_shift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aired: bool):
     recording, played = recorded(tmp_path, aired), []
 
-    async def serve_match(events, model, config, settings, port, ratings):
+    async def serve_match(events, model, config, settings, port, ratings, from_s):
         played.append(list(pipeline(events, model, config, ratings=ratings)))
 
     monkeypatch.setattr(stream_server, "serve_match", serve_match)
@@ -368,7 +368,7 @@ def live_path(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                 raise active
             return io.BytesIO(json.dumps(active).encode())
 
-        async def serve_match(*args, ratings):
+        async def serve_match(*args, ratings, from_s):
             used.append(ratings)
 
         def run(events, model, ratings):
