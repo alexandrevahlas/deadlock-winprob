@@ -71,8 +71,8 @@ untold_fight_s = 30
 
 # A team at defense_below percent or less that lost a building of its base (a Base Guardian, a Shrine or its
 # Patron) and then killed the attackers "Holds the Base": the first of them dies within defense_start_s
-# of the building, defense_kills or more within defense_s, defense_margin more than the defenders lose, and
-# the team gained defense_pts. The card comes defense_settle_s after the last death.
+# of the building, defense_kills or more within defense_s, defense_margin more than the defenders
+# lose since the building fell, and the team gained defense_pts. The card comes defense_settle_s after the last death.
 defense_below = 25
 defense_pts = 3
 defense_kills = 3
