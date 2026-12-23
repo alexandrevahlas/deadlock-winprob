@@ -19,6 +19,9 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
+LIVE_ODDS = ["odds", "dial"]
+
+
 def play(*messages: dict, **settings) -> dict:
     """What the overlay shows after the settings and these messages."""
     script = json.dumps([StreamSettings(**settings).public(), *messages])
@@ -49,25 +52,28 @@ def test_the_two_sides_of_a_card_add_up_to_100_and_never_reach_it(p, expected):
     assert [int(text.rstrip("%")) for text in shown["pct"]] == expected
 
 
+@pytest.mark.parametrize("display", LIVE_ODDS)
 @pytest.mark.parametrize("p", [0.725, 0.125, 0.5, 0.004, 0.333, 0.667, 0.996, 0, 1])
-def test_the_odds_line_reads_the_same_as_on_the_panel(p):
-    shown = play(tick(p), display="odds")
+def test_the_live_odds_read_the_same_as_on_the_panel(p, display):
+    shown = play(tick(p), display=display)
 
     assert shown["odds"]
     assert re.findall(r"\d+%", shown["odds_text"]) == re.findall(r"\d+%", odds_line(p))
 
 
-def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_game_ends():
-    before = play(tick(0.9), REJUV, display="odds", overlay_rejuv=True)
-    after = play(tick(0.9), REJUV, {"type": "end", "winner": 0}, display="odds", overlay_rejuv=True)
+@pytest.mark.parametrize("display", LIVE_ODDS)
+def test_the_live_odds_and_the_rejuv_countdown_clear_when_the_game_ends(display):
+    before = play(tick(0.9), REJUV, display=display, overlay_rejuv=True)
+    after = play(tick(0.9), REJUV, {"type": "end", "winner": 0}, display=display, overlay_rejuv=True)
 
     assert (before["odds"], before["rejuv"]) == (True, True)
     assert (after["odds"], after["rejuv"]) == (False, False)
 
 
-def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_program_stops():
+@pytest.mark.parametrize("display", LIVE_ODDS)
+def test_the_live_odds_and_the_rejuv_countdown_clear_when_the_program_stops(display):
     """Nothing says that they are out of date, and a program started again knows nothing about them."""
-    close, settings = {"type": "close"}, {"display": "odds", "overlay_rejuv": True}
+    close, settings = {"type": "close"}, {"display": display, "overlay_rejuv": True}
     stopped = play(tick(0.9), REJUV, close, **settings)
     started_again = play(tick(0.9), REJUV, close, StreamSettings(**settings).public(), **settings)
     next_second = play(tick(0.9), REJUV, close, tick(0.8, t_s=601), **settings)
@@ -80,8 +86,9 @@ def test_the_odds_line_and_the_rejuv_countdown_clear_when_the_program_stops():
 LATE, LIVE = {"type": "late", "late": True}, {"type": "late", "late": False}
 
 
-def test_the_odds_line_and_the_rejuv_countdown_leave_while_they_are_late_and_come_back_by_themselves():
-    settings = {"display": "odds", "overlay_rejuv": True}
+@pytest.mark.parametrize("display", LIVE_ODDS)
+def test_the_live_odds_and_the_rejuv_countdown_leave_while_they_are_late_and_come_back_by_themselves(display):
+    settings = {"display": display, "overlay_rejuv": True}
     late = play(tick(0.9), REJUV, LATE, **settings)
     catching_up = play(tick(0.9), REJUV, LATE, tick(0.8, t_s=601), REJUV, **settings)
     back = play(tick(0.9), REJUV, LATE, tick(0.7, t_s=602), LIVE, **settings)

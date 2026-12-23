@@ -58,12 +58,12 @@ class CardLog:
             self.free_at = card.end + FADE_S
             self.screen.append(card)
 
-    def update(self, now: float, pages: Set[Any], odds_line: bool, game_s: int | None) -> None:
-        """Move the cards on. pages: the overlay pages open now."""
+    def update(self, now: float, pages: Set[Any], instead: str | None, game_s: int | None) -> None:
+        """Move the cards on. pages: the overlay pages open now. instead: what they show in place of cards."""
         for card in list(self.screen):
             card_id = card.card_id
             closed = card.pages.isdisjoint(pages)
-            hidden = "no overlay" if closed else "odds line" if odds_line else None
+            hidden = "no overlay" if closed else instead
             if card_id not in self.on_air:
                 if hidden:
                     self.screen.remove(card)

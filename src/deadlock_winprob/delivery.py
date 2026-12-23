@@ -30,7 +30,8 @@ from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, is_flat
 
 STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
 MODES = ("auto", "manual")
-DISPLAYS = ("cards", "odds")
+NO_CARDS = {"odds": "odds line", "dial": "small dial"}  # what the overlay can show instead, as the panel calls it
+DISPLAYS = ("cards", *NO_CARDS)
 SIDES = ("left", "right")
 MAX_DELAY_S = 600
 SAVED = ("delay_s", "mode", "display", "overlay_rejuv", "team_names", "team_logos")  # the choices of an evening

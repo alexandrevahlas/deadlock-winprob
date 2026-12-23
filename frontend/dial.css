@@ -26,16 +26,16 @@
 .t1 { --team: var(--t1); --moved: #98c0ff; }
 
 /* A gold line 7px in, stepped at each corner. */
-.frame { --step: 16px; --line: linear-gradient(var(--gold), var(--gold)); position: absolute; inset: 7px; }
+.frame { --step: 16px; --corner: 18px; --line: linear-gradient(var(--gold), var(--gold)); position: absolute; inset: 7px; }
 .frame::before, .frame::after { content: ""; position: absolute; border: 2px solid var(--gold); }
 .frame::before { inset: 0 var(--step); border-width: 2px 0; }
 .frame::after { inset: var(--step) 0; border-width: 0 2px; }
 .frame {
     background:
-        var(--line) left 0 top var(--step) / 18px 2px, var(--line) left var(--step) top 0 / 2px 18px,
-        var(--line) right 0 top var(--step) / 18px 2px, var(--line) right var(--step) top 0 / 2px 18px,
-        var(--line) left 0 bottom var(--step) / 18px 2px, var(--line) left var(--step) bottom 0 / 2px 18px,
-        var(--line) right 0 bottom var(--step) / 18px 2px, var(--line) right var(--step) bottom 0 / 2px 18px;
+        var(--line) left 0 top var(--step) / var(--corner) 2px, var(--line) left var(--step) top 0 / 2px var(--corner),
+        var(--line) right 0 top var(--step) / var(--corner) 2px, var(--line) right var(--step) top 0 / 2px var(--corner),
+        var(--line) left 0 bottom var(--step) / var(--corner) 2px, var(--line) left var(--step) bottom 0 / 2px var(--corner),
+        var(--line) right 0 bottom var(--step) / var(--corner) 2px, var(--line) right var(--step) bottom 0 / 2px var(--corner);
     background-repeat: no-repeat;
 }
 

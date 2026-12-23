@@ -56,6 +56,7 @@ STATES = {
     "aired": {"state": "aired", "game_s": NOW_S},
     "closed": {"state": "not shown", "why": "no overlay"},
     "odds": {"state": "not shown", "why": "odds line"},
+    "dial": {"state": "not shown", "why": "small dial"},
     "dropped": {"state": "dropped"},
     "laning": {"state": "held", "why": "laning"},
     "cooldown": {"state": "held", "why": "cooldown"},
@@ -305,7 +306,7 @@ def test_nothing_is_wider_than_the_page_and_no_text_is_under_12_px(name):
     [
         ("walker", "Fresh for 50 s"), ("old", "Waiting, 7 min old"), ("second", "Waiting, 25 s old"), ("queued", "Goes out in 15 s"),
         ("on_air", "On air"), ("aired", "Aired at 35:25"), ("closed", "Not shown: no overlay page was open"),
-        ("odds", "Not shown: the overlay had the odds line"), ("dropped", "Dropped"), ("laning", "Held: before the end of lanes"),
+        ("odds", "Not shown: the overlay had the odds line"), ("dial", "Not shown: the overlay had the small dial"), ("dropped", "Dropped"), ("laning", "Held: before the end of lanes"),
         ("cooldown", "Held: too soon after another card"), ("covered", "Held: during the buff"), ("rift", "Held: covered by the rift card"),
         ("small", "Held: small change"),
         ("fight", "Panel only: no objective for Leviathan"), ("over", "Not sent: the game is over"),

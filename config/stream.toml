@@ -9,8 +9,9 @@ delay_s = 0
 # until someone presses send.
 mode = "auto"
 
-# What the overlay shows: "cards" (a swing card for card_s seconds) or "odds" (a small permanent
-# line with both teams' win chances).
+# What the overlay shows: "cards" (a swing card for card_s seconds), "odds" (one line
+# with both teams' win chances, under the prize pool of the Night Shift stream) or "dial" (the same with
+# a small dial, above the minimap: for a stream without that prize pool, where the line covers the kills).
 display = "cards"
 
 # Seconds a swing card stays on the overlay.

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from deadlock_winprob import stream_server
-from deadlock_winprob.delivery import DISPLAYS, StreamSettings
+from deadlock_winprob.delivery import NO_CARDS, StreamSettings
 from deadlock_winprob.live_events import RawEvent, read_recording
 from deadlock_winprob.stream_server import WARNING, StreamServer
 from live_fixtures import rules, stream, tick_end, tick_of
@@ -180,22 +180,23 @@ def test_a_card_is_not_on_air_when_no_overlay_page_is_open(desk):
     assert at.run_to(60).card("walker") == {"state": "not shown", "why": "no overlay"}  # the page never got it
 
 
-def test_a_card_is_not_on_air_while_the_overlay_shows_the_odds_line(desk):
-    at = desk(delay_s=5, display="odds")
+@pytest.mark.parametrize(("display", "why"), [("odds", "odds line"), ("dial", "small dial")])
+def test_a_card_is_not_on_air_while_the_overlay_shows_the_live_odds(desk, display, why):
+    at = desk(delay_s=5, display=display)
     at.run_to(5).swing("walker")
 
-    assert at.run_to(10).card("walker") == {"state": "not shown", "why": "odds line"}
+    assert at.run_to(10).card("walker") == {"state": "not shown", "why": why}
     at.click("display", "cards")
-    assert at.run_to(11).card("walker") == {"state": "not shown", "why": "odds line"}
+    assert at.run_to(11).card("walker") == {"state": "not shown", "why": why}
 
 
-@pytest.mark.parametrize("why", ["no overlay", "odds line"])
+@pytest.mark.parametrize("why", ["no overlay", "odds line", "small dial"])
 def test_a_card_behind_another_is_lost_when_the_overlay_goes(desk, why):
     at = desk(delay_s=0)
     at.run_to(5).swing("walker")
     at.swing("shrine")
     at.run_to(8)
-    at.close_overlay() if why == "no overlay" else at.click("display", DISPLAYS[1])
+    at.close_overlay() if why == "no overlay" else at.click("display", {name: display for display, name in NO_CARDS.items()}[why])
     at.run_to(8.1)
 
     assert at.card("walker") == {"state": "aired", "game_s": GAME_S + 5}  # it was seen, and is off the screen now
