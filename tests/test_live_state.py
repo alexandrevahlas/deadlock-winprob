@@ -328,7 +328,7 @@ def test_a_pause_does_not_advance_game_time_when_the_server_clock_runs_on_and_ju
 PAUSE_AT, PAUSE_S = 50, 300  # game second and length of the pause in paused_match
 
 
-def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = False, **changed_rules) -> list[RawEvent]:
+def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = False, per_s: int = TICKS_PER_S, **changed_rules) -> list[RawEvent]:
     """Ticks of a match paused for PAUSE_S at PAUSE_AT, from `start` to `stop` in seconds since 0:00
     with that pause counted, and earlier_s of pauses before. joined: it opens with a full snapshot."""
     events = []
@@ -337,12 +337,12 @@ def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = F
         paused = PAUSE_AT <= now < PAUSE_AT + PAUSE_S
         resumed = now >= PAUSE_AT + PAUSE_S
         game_time = now - PAUSE_S if resumed else now  # the server's clock runs on, then jumps back
-        tick = START_TICK + round((now + earlier_s) * TICKS_PER_S)
+        tick = START_TICK + round((now + earlier_s) * per_s)
         state = {
-            "game_start_time": START_TICK / TICKS_PER_S,
+            "game_start_time": START_TICK / per_s,
             "game_paused": paused,
-            "pause_start_tick": START_TICK + (PAUSE_AT + earlier_s) * TICKS_PER_S if paused else 0,
-            "total_paused_ticks": (earlier_s + (PAUSE_S if resumed else 0)) * TICKS_PER_S,
+            "pause_start_tick": START_TICK + (PAUSE_AT + earlier_s) * per_s if paused else 0,
+            "total_paused_ticks": (earlier_s + (PAUSE_S if resumed else 0)) * per_s,
         } | changed_rules
         opening = snapshot(game_time)[:-1] if joined and now == start else []
         for e in [*opening, rules(game_time), tick_end(game_time)]:
@@ -360,9 +360,10 @@ def seconds_and_gaps(events: list[RawEvent]) -> tuple[list[int], list[Gap]]:
     return [i.t_s for i in items if isinstance(i, GameState)], [i for i in items if isinstance(i, Gap)]
 
 
+@pytest.mark.parametrize("per_s", [64, 32])
 @pytest.mark.parametrize("earlier_s", [0, 40])
-def test_a_match_joined_during_a_pause_starts_at_the_second_the_pause_began(earlier_s):
-    seconds, gaps = seconds_and_gaps(paused_match(200, 360, earlier_s, joined=True))
+def test_a_match_joined_during_a_pause_starts_at_the_second_the_pause_began(earlier_s, per_s):
+    seconds, gaps = seconds_and_gaps(paused_match(200, 360, earlier_s, joined=True, per_s=per_s))
 
     assert seconds == list(range(50, 61))
     assert gaps == []
@@ -564,3 +565,29 @@ def test_seconds_that_are_really_missing_still_make_a_gap(first):
     events = stream(until=10.0)[:-1] + first + ticks(20.0, 30.0) + [end()]
 
     assert [i for i in timeline(events) if isinstance(i, Gap)] == [Gap(from_s=10, to_s=20)]
+
+
+# A match against bots of 23 December ran at 32 ticks a second
+
+
+def at_32(events: list[RawEvent]) -> list[RawEvent]:
+    return [
+        RawEvent(e.name, json.dumps(data | {"tick": data["tick"] // 2}), e.received) if "tick" in (data := json.loads(e.data)) else e
+        for e in events[:-1]
+    ] + events[-1:]
+
+
+@pytest.mark.parametrize("early_s", [2.0, 10.0])
+def test_a_match_at_32_ticks_a_second_gives_the_same_seconds(early_s):
+    """Also with the tick that comes 3 seconds early, and with it as one of the first."""
+    events = stream(until=30.0)
+    place = next(i for i, e in enumerate(events) if e == tick_end(early_s))
+    early = [*events[: place + 1], tick_end(early_s + 3), *events[place + 1 :]]
+
+    assert list(timeline(at_32(early))) == list(timeline(events))
+
+
+def test_two_seconds_missing_at_32_ticks_a_second_are_a_gap():
+    events = stream(until=10.0)[:-1] + ticks(12.0, 20.0) + [end()]
+
+    assert [i for i in timeline(at_32(events)) if isinstance(i, Gap)] == [Gap(from_s=10, to_s=12)]

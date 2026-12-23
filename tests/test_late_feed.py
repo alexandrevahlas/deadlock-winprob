@@ -6,6 +6,7 @@ tick count. That count goes on in a pause, so a pause changes nothing to it."""
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -163,10 +164,15 @@ def test_a_short_silence_while_catching_up_is_not_called_a_silence(broadcast):
     assert at.wait(107).feed() == {"state": "late", "silent_s": 7, "behind_s": 46, "on_stream": True}
 
 
-def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late():
+@pytest.mark.parametrize("per_s", [64, 32])
+def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_s):
     """Late is counted from the best second of the match, so one early tick would add its 3 s to all that follow."""
-    in_time = [(100.0 + i / 4, tick) for i, tick in enumerate(ticks(1.0, 60.0))]
-    early = (in_time[116][0], tick_end(33.0))  # with the tick of 30 s
+
+    def at_rate(event):
+        return replace(event, data=json.dumps(json.loads(event.data) | {"tick": json.loads(event.data)["tick"] * per_s // 64}))
+
+    in_time = [(100.0 + i / 4, at_rate(tick)) for i, tick in enumerate(ticks(1.0, 60.0))]
+    early = (in_time[116][0], at_rate(tick_end(33.0)))  # with the tick of 30 s
     clock = FeedClock()
 
     def events():
@@ -179,6 +185,7 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late():
 
     assert passed == [tick for _, tick in in_time]
     assert clock.best == in_time[0][0] - tick_of(1.0) / TICKS_PER_S
+    assert clock.best + clock.tick_s == in_time[-1][0]  # not late at the end
 
 
 # Pauses
