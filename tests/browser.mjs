@@ -119,10 +119,21 @@ const socket = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((open) => (socket.onopen = open));
 let id = 0;
 const waiting = new Map();
-socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
+let reloading = false;  // the page asked for it, and the old one is still there
+socket.onmessage = ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.method === "Page.frameRequestedNavigation") reloading = true;
+  if (m.method === "Page.frameNavigated") reloading = false;
+  waiting.get(m.id)?.(m);
+};
 const call = (method, params = {}) => new Promise((done) => { waiting.set(++id, done); socket.send(JSON.stringify({ id, method, params })); });
 const run = async (expression) => {
+  if (reloading) {
+    while (reloading) await new Promise((r) => setTimeout(r, 25));
+    await until("!!window.overlaySocket?.onmessage");
+  }
   const { result } = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (!result) return run(expression); // the page went away meanwhile
   if (result.exceptionDetails) { console.error(result.exceptionDetails.exception?.description); quit(1); }
   return result.result.value;
 };

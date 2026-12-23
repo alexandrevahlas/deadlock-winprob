@@ -37,6 +37,8 @@ def shown_to_a_late_overlay(*messages: dict, delay_s: float = 0, then: tuple[dic
                     seen = [json.loads(await late.recv())]
                     for message in then:
                         server.publish(message)
+                    while then and seen[-1] != then[-1]:
+                        seen.append(json.loads(await late.recv()))
                     try:
                         while True:
                             seen.append(json.loads(await asyncio.wait_for(late.recv(), 0.5)))

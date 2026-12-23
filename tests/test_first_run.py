@@ -186,12 +186,12 @@ def test_a_docker_that_was_never_opened_is_started_too(computer, monkeypatch):
 
 
 def test_a_docker_that_does_not_start_can_be_started_again(computer, monkeypatch):
-    monkeypatch.setattr(first_run, "DOCKER_WAIT_S", 0.2)
     computer.set("off")
 
     async def play(desk, start):
         await start.send("setup", value="docker")
         await start.until(shows("docker", "Docker is starting"))
+        monkeypatch.setattr(first_run, "DOCKER_WAIT_S", 0)
         await start.until(shows("docker", "Docker did not start", "Start Docker"))
 
     run(computer, play)

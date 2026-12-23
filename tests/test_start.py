@@ -389,7 +389,7 @@ def quick_to_be_late(monkeypatch):
 
 
 @pytest.mark.parametrize("over", [False, True], ids=["left while late", "over after a stall"])
-def test_the_next_match_is_not_late_because_the_last_one_was(files, quick_to_be_late, over):
+def test_the_next_match_is_not_late_because_the_last_one_was(files, quick_to_be_late, monkeypatch, over):
     """Each match has its own best second, and the overlay forgets that it had to hide its line."""
     first, second = long_match(), Feed()
     api = Broadcasts({FIRST: first, SECOND: second})
@@ -401,6 +401,7 @@ def test_the_next_match_is_not_late_because_the_last_one_was(files, quick_to_be_
         if over:
             first.send(*ticks(200.25, 201.0), end())
             await overlay.until(lambda m: m["type"] == "end")
+        monkeypatch.setattr(feed_clock, "LATE_S", 10)  # less than the 180 s between the two matches
         await desk.open(start, SECOND, confirmed=["live"])
         began, cleared = await panel.switched(), await overlay.switched()
         opened_now = await desk.page("overlay")
@@ -458,8 +459,13 @@ def test_the_start_page_knows_that_the_feed_is_late_and_that_it_is_back(files, q
         await desk.open(start, FIRST)
         await start.until(lambda m: status(m) and m["feed"] == "late")
         assert (await (await desk.page("start")).until(status))["feed"] == "late"
-        live.send(*ticks(20.25, 23.0))
-        await start.until(lambda m: status(m) and m["feed"] == "live", after=len(start.seen))
+        place = len(start.seen)
+        for second in range(20, 60):  # it goes on, faster than the game
+            live.send(*ticks(second + 0.25, second + 1.0))
+            await asyncio.sleep(0.2)
+            if [m for m in start.of("status", place) if m["feed"] == "live"]:
+                return
+        raise AssertionError(start.of("status", place))
 
     evening(files, api, play)
 
