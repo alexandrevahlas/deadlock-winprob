@@ -435,17 +435,18 @@ def test_an_end_that_fell_in_the_cut_is_the_end_without_a_winner_or_an_error(fil
 
 
 def test_try_again_opens_the_lost_match_with_the_same_choices_and_takes_no_spectate(files, live, monkeypatch):
-    monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 1)
-
     async def play(desk):
         start, panel, _ = await opened(desk, live, teams=["Leviathan", "Cloud9"], night_shift=False)
         await panel.send("delay", value=0.25)
         live.unavailable = "Demo not available: error sending request for url (x)"
         live.cut()
+        await start.until(told(NO_VALVE))
+        monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 0)  # only now, so that a slow computer has asked again too
         lost = await start.until(match_is("lost"))
         assert lost["why"] == ""  # it no longer tries
         assert lost["error"].startswith("The feed did not come back") and NO_VALVE in lost["error"]
         assert panel.of("end")[0]["error"] == lost["error"]
+        monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", 900)
         live.unavailable = ""
         live.next.append(back())
         await start.send("again")
