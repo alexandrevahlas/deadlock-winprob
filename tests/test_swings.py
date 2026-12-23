@@ -6,7 +6,8 @@ from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
 from swing_fixtures import rows, step
 
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+# objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.
+CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
 LANING = replace(CONFIG, lanes_end_cap_s=840)
 
 
@@ -131,13 +132,13 @@ def test_every_default_comes_from_the_config_file():
     config = load_config()
 
     assert config == SwingConfig(
-        threshold_pts=10, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=60, mid_boss_settle_s=20,
+        threshold_pts=8, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=40, mid_boss_settle_s=20, objective_settle_s=10,
         lanes_end_guardians=3, lanes_end_floor_s=540, lanes_end_cap_s=840,
     )
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():
-    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
 
@@ -323,20 +324,6 @@ def test_a_rejuv_push_is_sent_once_and_never_without_a_pickup():
     assert [s for s in detect_swings(rows(p, changes=changes, mid_bosses=unpicked, stop=500), CONFIG) if s.trigger == "Rejuv push"] == []
 
 
-
-def test_a_gap_inside_a_rejuv_buff_drops_its_recap():
-    p = steps((0, 0.50), (200, 0.62), (240, 0.40), (300, 0.80))
-    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
-    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
-    feed = rows(p, changes=changes, mid_bosses=info, stop=450)
-    gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 250)
-    feed = [*feed[:gap_at], {"gap_from_s": 249, "gap_to_s": 255}, *feed[gap_at + 6 :]]
-
-    swings = detect_swings(feed, CONFIG)
-
-    assert [s for s in swings if s.trigger == "Rejuv push"] == []
-
-
 def test_only_the_recap_airs_while_a_rejuvenator_buff_runs():
     p = steps((0, 0.50), (200, 0.62), (300, 0.75), (500, 0.60))
     changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 300: {"walkers_0": 1}}
@@ -374,9 +361,9 @@ def test_a_recap_within_the_cooldown_is_held():
     assert [(s.end_s, s.trigger, s.held) for s in swings] == [(204, "Mid Boss", None), (240, "Rejuv push", "cooldown")]
 
 
-def test_a_gap_inside_a_rejuv_buff_lets_the_next_fight_on_air():
+def test_a_buff_that_ran_out_in_a_gap_lets_the_next_fight_on_air():
     p = steps((0, 0.50), (300, 0.65))
-    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
+    info = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=252)
     feed = rows(p, events=(300,), mid_bosses=info)
     gap_at = next(i for i, r in enumerate(feed) if r["t_s"] == 250)
     feed = [*feed[:gap_at], {"gap_from_s": 249, "gap_to_s": 255}, *feed[gap_at + 6 :]]

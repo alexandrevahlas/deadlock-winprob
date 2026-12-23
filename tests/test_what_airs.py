@@ -15,7 +15,8 @@ from swing_fixtures import rows
 
 MODEL = load(DEFAULT_MODEL)
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
-CONFIG = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0, lead_pts=20)
+# objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.
+CONFIG = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0, lead_pts=20)
 
 
 def cause(swing: Swing) -> str:
@@ -321,7 +322,7 @@ def lead(before: float, after: float, shown: tuple[float, float] | None = None, 
 
 
 def test_the_points_a_lead_card_needs_come_from_the_config_file():
-    assert load_config().lead_pts == 20
+    assert load_config().lead_pts == 10
 
 
 @pytest.mark.parametrize(("before", "after"), [(0.41, 0.61), (0.61, 0.41), (0.213, 0.622)])
@@ -351,6 +352,7 @@ def test_a_smaller_change_or_the_same_favourite_is_held(before, after):
         ((0.30, 0.504), False),  # prints 50%
         ((0.496, 0.70), False),  # printed 50% before
         ((0.494, 0.70), True),  # printed 49% before
+        ((0.42, 0.58), False),  # the printed % moves by 16 points only
     ],
 )
 def test_the_favourite_must_change_in_the_printed_percent_too(shown, takes):
