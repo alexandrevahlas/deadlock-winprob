@@ -47,11 +47,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from deadlock_winprob.features import NO_HERO, GameState, PlayerState, TeamState
-from deadlock_winprob.live_events import RawEvent
+from deadlock_winprob.live_events import TICKS_PER_S, RawEvent, without_strays
 
 TEAM0, TEAM1 = 2, 3
 MID_BOSS_TEAM = 4
-TICKS_PER_S = 64
 MAX_TICK_STEP = TICKS_PER_S
 # Building entity type -> (TeamState field, buildings each team starts with, health that ends it).
 BUILDINGS = {
@@ -483,7 +482,7 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
     last_tick: int | None = None
     rejoined = False
     error = "the stream stopped before end"
-    for event in events:
+    for event in without_strays(events):
         if event.name == "end":
             if current is not None and (written is None or current > written):
                 yield tracker.state(current)

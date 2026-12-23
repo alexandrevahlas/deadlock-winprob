@@ -12,7 +12,9 @@ import pytest
 
 from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
+from deadlock_winprob.feed_clock import FeedClock, noted
 from deadlock_winprob.stream_server import StreamServer
+from live_fixtures import tick_end, tick_of, ticks
 
 TICKS_PER_S = 64
 GAME_S = 1000  # the game clock at the first second
@@ -159,6 +161,24 @@ def test_a_short_silence_while_catching_up_is_not_called_a_silence(broadcast):
 
     assert at.wait(105.6).feed() == {"state": "late", "silent_s": 0, "behind_s": 44, "on_stream": True}
     assert at.wait(107).feed() == {"state": "late", "silent_s": 7, "behind_s": 46, "on_stream": True}
+
+
+def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late():
+    """Late is counted from the best second of the match, so one early tick would add its 3 s to all that follow."""
+    in_time = [(100.0 + i / 4, tick) for i, tick in enumerate(ticks(1.0, 60.0))]
+    early = (in_time[116][0], tick_end(33.0))  # with the tick of 30 s
+    clock = FeedClock()
+
+    def events():
+        nonlocal now
+        for now, event in [*in_time[:117], early, *in_time[117:]]:
+            yield event
+
+    now = 0.0
+    passed = list(noted(events(), lambda paused, tick: clock.heard(now, paused, tick)))
+
+    assert passed == [tick for _, tick in in_time]
+    assert clock.best == in_time[0][0] - tick_of(1.0) / TICKS_PER_S
 
 
 # Pauses
