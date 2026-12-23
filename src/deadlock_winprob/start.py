@@ -3,8 +3,8 @@ and the match viewer on its own port, and goes from one match to the next withou
 
 The start page's WebSocket is /start. It sends {"cmd": "open", "match_id", "night_shift", "teams", "confirmed"},
 {"cmd": "stop", "teams", "confirmed"}, with teams only when they were picked for the next match, and the commands
-of the tests, the public matches and the panel. It gets the settings, the state of the match, and a question
-when a click needs a yes.
+of the tests, the public matches, the panel and what is missing ({"cmd": "setup"}, see first_run.py). It gets
+the settings, the state of the match, and a question when a click needs a yes.
 """
 
 import asyncio
@@ -26,9 +26,11 @@ from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
+from deadlock_winprob import first_run
 from deadlock_winprob.broadcasts import ConfirmSpectate
 from deadlock_winprob.delivery import encode, load_saved_settings
 from deadlock_winprob.find_match import OTHER_GAME, Fetch, active_matches, fetch, hero_names, public_modes, top
+from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
 from deadlock_winprob.model import Model
 from deadlock_winprob.live_runner import Players
@@ -79,6 +81,10 @@ class Ask(Exception):
 
 class Refused(Exception):
     """A click that does nothing now, and why."""
+
+
+class Updated(Exception):
+    """The files of this program are new: it ends, to be started again."""
 
 
 class PortTaken(WatchError):
@@ -144,10 +150,14 @@ class Start:
         get_url: Callable[[int], str] = spectate,
         feed: Callable[[str], Iterable[RawEvent]] | None = None,
         start_server: Callable[[], None] = ensure_container,
+        setup: Setup | None = None,
     ) -> None:
         self.files = files or Files()
+        self.setup = setup  # None: nothing is said about what is missing
+        self.setup_message: dict[str, Any] | None = None
+        self.exit_code = 0
         self.get, self.start_server = get, start_server
-        self.viewer = Viewer(self.files, get, get_url, feed, start_server)
+        self.viewer = Viewer(self.files, get, get_url, feed, self.start_feed)
         self.config = self.viewer.config
         self.server: StreamServer | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -204,6 +214,30 @@ class Start:
         while True:
             self.send_status()
             await asyncio.sleep(STATUS_EVERY_S)
+
+    def start_feed(self) -> None:
+        """Before any match opens, here or in the viewer."""
+        if self.setup is not None and (why := self.setup.in_the_way()):
+            raise WatchError(why)
+        self.start_server()
+
+    async def setup_loop(self) -> None:
+        """Tell the start pages what is missing before a live match, and end the program after an update."""
+        while True:
+            if self.setup is not None and self.server.starts:
+                try:
+                    lines = await asyncio.to_thread(self.setup.check, self.in_a_match() or self.in_the_viewer())
+                except Exception:  # looked at again soon; it must not end a broadcast
+                    traceback.print_exc()
+                    lines = self.setup_message["lines"] if self.setup_message else []
+                if self.setup.updated:
+                    pages = self.server.starts | self.server.panels | self.server.overlays | self.viewer.clients
+                    broadcast(pages, encode({"type": "updated"}))
+                    raise Updated
+                if self.setup_message is None or lines != self.setup_message["lines"]:
+                    self.setup_message = {"type": "setup", "lines": lines}
+                    broadcast(self.server.starts, encode(self.setup_message))
+            await asyncio.sleep(first_run.CHECK_EVERY_S)
 
     def count_known(self, match: Match, players: Players) -> None:
         """Say how many of the players the ratings know."""
@@ -280,7 +314,7 @@ class Start:
         """Everything that must hold before a match opens, with the spectate last. Runs in a thread, and
         returns what feed() needs."""
         model = load_model(self.files.model)
-        self.start_server()
+        self.start_feed()
         ratings = self.ratings(new)
         with suppress(OSError, ValueError, KeyError, TypeError, AttributeError):  # then nothing is said about the sides
             new.last_teams = last_teams(read_history(self.files.history))
@@ -372,8 +406,15 @@ class Start:
         self.server.show_test_card(TEST_CARD if on else None)
         self.send_status()
 
+    def in_a_match(self) -> bool:
+        return self.opening is not None or (self.match is not None and self.match.state != "sample")
+
+    def in_the_viewer(self) -> bool:
+        """Is a live match open there? It uses the live feed too."""
+        return self.viewer.session is not None and not self.viewer.session.stop.is_set()
+
     def refuse_in_a_match(self) -> None:
-        if self.opening is not None or (self.match is not None and self.match.state != "sample"):
+        if self.in_a_match():
             raise Refused("Not while a match is open: stop it first.")
 
     def play_sample(self) -> None:
@@ -431,6 +472,8 @@ class Start:
             match_id = message["match_id"]
             if type(match_id) is not int or match_id <= 0:
                 raise ValueError(match_id)
+            if self.setup is not None and (why := self.setup.in_the_way()):
+                raise Refused(why)
             self.open(client, Match(match_id, message.get("night_shift") is not False, picked_teams(message), confirmed))
         elif message.get("cmd") == "again":
             if self.match is not None and self.match.state == "lost" and self.opening is None:
@@ -444,10 +487,18 @@ class Start:
         elif message.get("cmd") == "sample":
             self.refuse_in_a_match()
             self.play_sample()
+        elif message.get("cmd") == "setup" and self.setup is not None:
+            if message.get("value") != "docker":
+                self.refuse_in_a_match()
+                if self.in_the_viewer():
+                    raise Refused("Not while a match is open in the viewer: stop it first.")
+            self.setup.press(message.get("value"))
         elif message.get("cmd") == "public":
             task = asyncio.create_task(self.send_public(client))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
+        elif message.get("cmd") == "match_clock":
+            broadcast({client}, encode(self.server.match_clock(message.get("value"))))
         elif message.get("cmd") in PANEL_COMMANDS:
             self.server.command(message)
 
@@ -462,6 +513,8 @@ class Start:
             await client.send(encode(self.server.sides_message()))  # also "": the page may still show an old one
             await client.send(encode(self.match_message()))
             await client.send(encode(self.status()))
+            if self.setup_message is not None:
+                await client.send(encode(self.setup_message))
             async for text in client:
                 try:
                     self.command(client, json.loads(text))
@@ -498,9 +551,13 @@ class Start:
             raise PortTaken(port, "--port", error) from error
         async with pages:
             try:
-                await asyncio.gather(self.serve_viewer(viewer_port, ready), self.server.release_loop(), self.status_loop())
+                await asyncio.gather(self.serve_viewer(viewer_port, ready), self.server.release_loop(), self.status_loop(), self.setup_loop())
+            except Updated:
+                self.exit_code = UPDATED
             finally:
                 pages.close()  # no more clicks
+                if self.setup is not None:
+                    await asyncio.to_thread(self.setup.close)
                 last = self.match
                 self.cancel_opening()
                 self.leave()
@@ -545,7 +602,8 @@ def already_running(port: int) -> bool:
         return False
 
 
-def run_start(port: int = PORT, viewer_port: int = VIEWER_PORT, open_page: bool = True) -> None:
+def run_start(port: int = PORT, viewer_port: int = VIEWER_PORT, open_page: bool = True) -> int:
+    """Returns the exit code: UPDATED when it has to be started again."""
     url = f"http://localhost:{port}"
 
     def ready() -> None:
@@ -556,8 +614,9 @@ def run_start(port: int = PORT, viewer_port: int = VIEWER_PORT, open_page: bool 
     check_port_number(port, "--port")
     check_port_number(viewer_port, "--viewer-port")
     read_configs()
+    start = Start(setup=Setup(Files()))
     try:
-        asyncio.run(Start().serve(port, viewer_port, ready))
+        asyncio.run(start.serve(port, viewer_port, ready))
     except PortTaken as error:
         if error.port != port or not already_running(port):
             raise
@@ -566,3 +625,6 @@ def run_start(port: int = PORT, viewer_port: int = VIEWER_PORT, open_page: bool 
             webbrowser.open(url)
     except KeyboardInterrupt:
         pass
+    if start.exit_code == UPDATED:
+        print("updated: start it again")
+    return start.exit_code

@@ -59,6 +59,13 @@ def page(*steps, match=NONE, size=(1440, 900), **changes):
     return {**one, "look": START_LOOK, "size": list(size)}
 
 
+FEED_LATE = "The feed is late. Try again once it is back."
+
+
+def matched(ahead_s=0, error=""):
+    return {"type": "clock_matched", "error": error, "ahead_s": ahead_s}
+
+
 SCENES = {
     **{f"idle at {width}": page(size=(width, 900), team_names=LONG) for width in WIDTHS},
     **{f"live at {width}": page([SIDES], click("next-teams"), match=LIVE, size=(width, 900), team_names=LONG) for width in WIDTHS},
@@ -76,6 +83,13 @@ SCENES = {
     "enter": page(*({"run": f"document.getElementById('match').value = '158000001'; document.getElementById('{field}')?.focus()", "enter": field} for field in ("match", "delay", "night-shift"))),
     "enter in the team form": page(pick("team0", "Add a team"), {"run": write("team-name", "Zed"), "enter": "team-name"}),
     "delay": page(write("delay", "60"), write("delay", "601"), write("delay", ""), write("delay", "0")),
+    "match the clock": page(
+        write("stream-clock", " 12:34 ") + ";" + click("match-now"), [matched(error=FEED_LATE)], click("match-now"),
+        [settings(delay_s=12), matched()], match=LIVE,
+    ),
+    "ahead of the feed": page([settings(delay_s=0), matched(ahead_s=12)], [settings(delay_s=0)], [settings(delay_s=3)], match=LIVE),
+    "ahead, then another match": page([matched(ahead_s=12)], [{**LIVE, "match_id": 158000002}], match=LIVE),
+    "refused, then another match": page([matched(error=FEED_LATE)], [{**LIVE, "match_id": 158000002}], match=LIVE),
     "teams": page(pick("team1", "Cloud9"), click("swap")),
     "typed names": page(team_names=["Guests", "Cloud9"]),
     "next teams": page(click("next-teams"), pick("next0", "Cloud9"), click("next-swap"), ID + ";" + click("open"), match=LIVE),
@@ -249,6 +263,36 @@ def test_the_delay_is_sent_only_from_0_to_600():
 
     assert sent("delay") == [{"cmd": "delay", "value": 60}, {"cmd": "delay", "value": 0}]
     assert "from 0 to 600" in over["page"] and "from 0 to 600" in empty["page"] and "from 0 to 600" not in views("delay")[-1]["page"]
+
+
+def test_the_delay_says_what_it_counts_from_and_how_to_find_it_during_a_match():
+    before, live = views("idle")[0], views("live")[0]
+
+    assert "Behind Valve's feed, not the game." in before["page"] and "match-now" not in before["controls"]
+    assert "Type a time, press Match when the stream shows it." in live["page"]
+    assert {"stream-clock", "match-now", "delay"} <= set(live["controls"])
+    for state in ("ended", "lost", "opening"):
+        assert "stream-clock" not in views(state)[0]["controls"]
+
+
+def test_match_sends_the_typed_clock_and_keeps_it_until_it_worked():
+    pressed, late, _, done = views("match the clock")
+
+    assert pressed["sent"] == [{"cmd": "match_clock", "value": "12:34"}] and len(done["sent"]) == 2
+    assert FEED_LATE in late["page"] and "12:34" in late["controls"]["stream-clock"]["value"]
+    assert FEED_LATE not in done["page"] and done["controls"]["stream-clock"]["value"] == ""
+    assert done["controls"]["delay"]["value"] == "12" and "ahead of the feed" not in done["page"]
+
+
+def test_a_stream_ahead_of_the_feed_is_told_until_the_delay_or_the_match_changes():
+    said, other_setting, new_delay = views("ahead of the feed")
+
+    for seen in (said, other_setting, views("ahead, then another match")[0]):
+        assert "The stream is 12 s ahead of the feed: cards come late." in seen["page"]
+        assert "Type a time" not in seen["page"]  # one line at a time
+    assert "Type a time" in new_delay["page"]
+    assert "ahead" not in new_delay["page"] and "ahead" not in views("ahead, then another match")[1]["page"]
+    assert FEED_LATE not in views("refused, then another match")[1]["page"]
 
 
 def test_a_team_is_picked_from_the_list_and_the_sides_swapped():

@@ -251,6 +251,14 @@ def test_the_numbers_stay_open_while_the_match_goes_on_and_close_with_it():
 
 
 @needs_browser
+def test_the_numbers_close_when_a_team_gets_another_name():
+    """They name both teams."""
+    opened, renamed = pages({"messages": [ANSWER], "run": click("Victor")}, {"messages": [{"type": "teams", "names": ["Leviathan", ""]}]})
+
+    assert opened["rows"] is not None and renamed["rows"] is None
+
+
+@needs_browser
 def test_an_answer_about_the_match_shown_before_is_ignored():
     late, right = pages({"messages": [{**ANSWER, "teams": [SAPPHIRE, AMBER]}]}, {"messages": [ANSWER]})
 

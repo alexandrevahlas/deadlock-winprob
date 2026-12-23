@@ -81,11 +81,10 @@ def cmd_viewer(args: argparse.Namespace) -> int:
 
 def cmd_start(args: argparse.Namespace) -> int:
     try:
-        run_start(args.port, args.viewer_port, not args.no_browser)
+        return run_start(args.port, args.viewer_port, not args.no_browser)
     except WatchError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    return 0
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -103,7 +102,7 @@ def cmd_session_report(args: argparse.Namespace) -> int:
     info = official(args.match_id, RECORDINGS / f"{args.match_id}.metadata.json")
     notes, later = RECORDINGS / f"{args.match_id}.notes.jsonl", [] if args.recording else later_parts(recording)
     text = report(args.match_id, recording, notes, load(args.model), load_config(), info, later)
-    out = args.out or Path("planning/reviews") / f"session-{args.match_id}.md"
+    out = args.out or RECORDINGS / f"session-{args.match_id}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
     print(text)

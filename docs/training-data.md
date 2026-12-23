@@ -41,21 +41,21 @@ Train and test are split by match: test holds the newest 20% of Ranked matches b
 ## Features
 
 All features are computed by `features(GameState)` in `src/deadlock_winprob/features.py`.
-Training fills `GameState` from the dump in `game_state_at`; the live module will fill it from
-the deadlock-live-events SSE stream. Per-team features end in `_0` (Team0) or `_1` (Team1).
+Training fills `GameState` from the dump in `game_state_at`; the live module fills it from
+the deadlock-live-events SSE stream (rules in `live_state.py`, checked in [live parity](live-parity.md)). Per-team features end in `_0` (Team0) or `_1` (Team1).
 An event exactly at `t_s` counts as known at `t_s`.
 
-| Feature | Training source | Live event / field | Live status |
+| Feature | Training source | Live event / field | Live rule |
 |---|---|---|---|
-| `t_s` | `stats.time_stamp_s` | `game_time` on each event | Check that both leave out paused time (`game_rules_proxy.total_paused_ticks`) |
-| `net_worth_diff`, `net_worth_ratio` | `stats.net_worth` at the snapshot, summed per team | `player_controller.net_worth` | Available |
-| `kill_diff` | `stats.kills` at the snapshot, summed per team | `player_controller.kills` | Available |
-| `guardians_i`, `walkers_i` | `objectives.*` Tier1 / Tier2 rows owned by the other team, `0 < destroyed_time_s <= t` | `destroyable_building` deleted or at 0 health | Flag: telling guardians from walkers needs a recorded stream |
-| `barrack_bosses_i` | `objectives.*` BarrackBoss rows | `trooper_barrack_boss` deleted or at 0 health | Flag: to confirm on a recorded stream |
-| `shrines_i` | `objectives.*` TitanShieldGenerator rows | not documented | Flag: live may not provide it |
-| `patrons_i` | `objectives.*` Titan row (Core is left out) | maybe `boss_tier3` | Flag: to confirm on a recorded stream |
-| `mid_boss_claims_i`, `since_mid_boss_claim_s_i` | `mid_boss.team_claimed`, `mid_boss.destroyed_time_s` | `mid_boss` gives health and team, not the claiming team | Flag: live may not provide the claiming team |
-| `heroes_alive_i` | `death_details.game_time_s` + `death_duration_s` | `player_pawn` health or presence, `hero_killed` | Flag: no death duration live; alive must come from pawn state |
+| `t_s` | `stats.time_stamp_s` | `game_time` on each event | The clock stands still while `game_rules_proxy.game_paused` is true |
+| `net_worth_diff`, `net_worth_ratio` | `stats.net_worth` at the snapshot, summed per team | `player_controller.net_worth` | Summed per team |
+| `kill_diff` | `stats.kills` at the snapshot, summed per team | `player_controller.kills` | Summed per team |
+| `guardians_i`, `walkers_i` | `objectives.*` Tier1 / Tier2 rows owned by the other team, `0 < destroyed_time_s <= t` | `trooper_boss` / `boss_tier2` | Deleted or at 0 health |
+| `barrack_bosses_i` | `objectives.*` BarrackBoss rows | `boss_killed`, objectives 12 to 15 | Counted by the final hits, since they are not sent as entities |
+| `shrines_i` | `objectives.*` TitanShieldGenerator rows | `destroyable_building` | Deleted or at 0 health |
+| `patrons_i` | `objectives.*` Titan row (Core is left out) | `boss_tier3`, `boss_killed` | First phase over at 1 health or at its `boss_killed` |
+| `mid_boss_claims_i`, `since_mid_boss_claim_s_i` | `mid_boss.team_claimed`, `mid_boss.destroyed_time_s` | `boss_killed`, `rejuv_status` | Claimed by the team of the latest Rejuvenator pickup, dated at the kill |
+| `heroes_alive_i` | `death_details.game_time_s` + `death_duration_s` | `hero_killed`, `player_pawn` health | Dead from `hero_killed` until back with half its health |
 
 `objectives.team` is the team that owns the building, so a destroyed building counts for the
 other team. A `destroyed_time_s` of 0 means the building is still standing. Live events use
