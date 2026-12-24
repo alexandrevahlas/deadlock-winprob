@@ -2,6 +2,8 @@
 
 Built 2026-12-20 by `uv run python -m deadlock_winprob.train_model`.
 
+Two weights changed after these numbers were measured: a Walker before 12:00 and a lane Guardian still up after 30:00. That touches 11 of the 134,063 training rows, and the log loss on the validation matches stays the same (0.5639 before, 0.5637 after). The test matches were not used again.
+
 ## Data
 
 | set | matches | rows |

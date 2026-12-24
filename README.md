@@ -75,6 +75,7 @@ What to know before trusting a number:
 - **Night Shift samples are small:** 56 games for the model, 111 for the odds before the game. The intervals are wide.
 - **The test set was seen once** before the calibration rule was final. On matches newer than any used, the log loss is 0.012 worse.
 - **Joined late,** a match misses the Mid Boss and Base Guardian kills from before.
+- **Two weights changed after these numbers were measured:** a Walker before 12:00 and a lane Guardian still up after 30:00. That touches 11 of the 134,063 training rows, and the log loss on the validation matches stays the same (0.5639 before, 0.5637 after). The test matches were not used again.
 
 More in [how it works](docs/how-it-works.md#known-limits).
 
