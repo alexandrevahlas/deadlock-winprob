@@ -43,7 +43,7 @@ Leave **Night Shift game** on for Night Shift matches: it counts the players' pa
 | Mid Boss | after the kill, from 5 points, or from 8 counting the fight that won it |
 | Patron | always, in the second it falls |
 | Takes the Lead | a fight that changed the favourite, from 10 points |
-| Wins the Fight | any other big fight, from 12 points, even if the team is still behind |
+| Wins the Fight | any other big fight, from 12 points and 2 kills, even if the team is still behind |
 | Comeback | a team that was under 45% climbs 20 points; if it is now ahead, the card says Takes the Lead |
 | Holds the Base | a team at 25% or less loses a building of its base, then kills the attackers |
 | Rejuvenator Buff Recap | always, when the buff ends |

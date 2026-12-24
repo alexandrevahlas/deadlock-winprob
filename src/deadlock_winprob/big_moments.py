@@ -369,14 +369,18 @@ class CardDetector:
         return bool(self.detector.pushes) or self.detector.rift is not None
 
     def big_fight(self, swings: list[Swing], row: Row) -> Swing | None:
-        """The card of a fight that just ended without one, if it moved the odds by big_fight_pts."""
+        """The card of a fight that just ended without one, if it moved the odds by big_fight_pts and its
+        team killed big_fight_kills heroes in it. One player caught alone is no fight won."""
         if self.in_recap() or not self.free(row):
             return None
         for swing in swings:
             if swing.held == "no objective" and swing.lead:  # since a base defense
                 return replace(swing, on_air=True, held=None)
-            if swing.held == "no objective" and shown_gain(favoured(swing), swing.before_row, swing.after_row) >= self.config.big_fight_pts:
-                return replace(swing, on_air=True, held=None, trigger="Wins the fight", team=favoured(swing))
+            team = favoured(swing)
+            if swing.held != "no objective" or shown_gain(team, swing.before_row, swing.after_row) < self.config.big_fight_pts:
+                continue
+            if len(self.died(1 - team, swing.start_s)) >= self.config.big_fight_kills:
+                return replace(swing, on_air=True, held=None, trigger="Wins the fight", team=team)
         return None
 
     def comeback(self, row: Row) -> Swing | None:

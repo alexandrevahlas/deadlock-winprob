@@ -75,6 +75,7 @@ class SwingConfig:
     mid_boss_fight_s: int = 60
     mid_boss_card_s: int = 45
     big_fight_pts: float = 12
+    big_fight_kills: int = 2
     comeback_pts: float = 20
     comeback_below: int = 45
     comeback_back_s: int = 150

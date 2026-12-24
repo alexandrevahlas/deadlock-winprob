@@ -35,6 +35,11 @@ def boss(killed_s: int, team: int = 0, killer: int | None = None, pickups_s: int
     return lambda t: [] if t < killed_s else [{**known, "claimed_by": team if t >= pickups_s else known["killed_by"], "pickups": got if t >= pickups_s else [0, 0]}]
 
 
+def both_died(team: int, at_s: int) -> dict[int, dict[str, int]]:
+    """Two heroes of the team die in the same second: enough for the other team to win the fight."""
+    return {at_s: {f"heroes_alive_{team}": -2}}
+
+
 def killed(at_s: int, team: int = 0) -> dict[int, dict[str, int]]:
     return {at_s: {f"mid_boss_kills_{team}": 1, f"mid_boss_claims_{team}": 1}}
 
@@ -277,7 +282,7 @@ def test_a_late_recap_leaves_a_rift_its_card_first():
 
 def test_no_card_waits_for_a_late_recap():
     p = steps((0, 0.50), (402, 0.65), (430, 0.75))
-    swings = cards(p, stop=470, events=(402,), changes={**BUFF["changes"], 428: {"walkers_0": 1}}, mid_bosses=BUFF["mid_bosses"])
+    swings = cards(p, stop=470, changes={**BUFF["changes"], **both_died(1, 402), 428: {"walkers_0": 1}}, mid_bosses=BUFF["mid_bosses"])
 
     assert named(swings) == [(400, "Rejuv push", 0.50, 0.50), (422, "Wins the fight", 0.50, 0.65), (438, "Walker", 0.65, 0.75)]
 
@@ -339,7 +344,7 @@ def test_a_recap_that_does_not_air_makes_no_card_wait():
 @pytest.mark.parametrize("team", [0, 1])
 def test_a_big_fight_airs_under_the_name_of_the_team_that_won_it(team):
     p = steps((0, flip(0.60, team)), (200, flip(0.73, team)))
-    [swing] = cards(p, events=(200,))
+    [swing] = cards(p, changes=both_died(1 - team, 200))
     card = swing_message(swing, MODEL, CONFIG, ("Leviathan", "Cloud9"))["card"]
 
     assert (swing.end_s, swing.on_air, swing.held) == (220, True, None)
@@ -348,9 +353,31 @@ def test_a_big_fight_airs_under_the_name_of_the_team_that_won_it(team):
 
 
 def test_a_smaller_fight_stays_on_the_panel():
-    [swing] = cards(steps((0, 0.60), (200, 0.71)), events=(200,))
+    [swing] = cards(steps((0, 0.60), (200, 0.71)), changes=both_died(1, 200))
 
     assert (swing.on_air, swing.held) == (False, "no objective")
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("lost", [(), (205, 206)])
+def test_one_player_caught_is_not_a_fight_won(team, lost):
+    """Match 160014645, 24:38: one kill, then souls, for 13 points. The team's own deaths do not count."""
+    p = steps((0, flip(0.60, team)), (200, flip(0.68, team)), (210, flip(0.73, team)))
+    [swing] = cards(p, changes={**died(1 - team, 200), **died(team, *lost)})
+
+    assert (swing.on_air, swing.held) == (False, "no objective")
+
+
+def test_an_objective_after_one_player_caught_tells_the_kill_too():
+    """The Walker counts from before the kill, which had no card."""
+    p = steps((0, 0.34), (200, 0.47), (230, 0.62))
+    swings = cards(p, changes={**died(1, 200), 230: {"walkers_0": 1}})
+
+    assert named(swings) == [(240, "Walker", 0.34, 0.62)]
+
+
+def test_one_kill_is_enough_to_take_the_lead():
+    assert named(cards(steps((0, 0.42), (200, 0.55)), changes=died(1, 200))) == [(220, "Takes the lead", 0.42, 0.55)]
 
 
 def test_a_fight_the_shown_percent_hardly_moved_in_gets_no_card():
@@ -494,7 +521,7 @@ def test_a_defense_is_not_told_again_as_a_fight_or_a_comeback():
 )
 def test_a_fight_that_goes_on_after_a_defense_counts_from_it(fight_s, then, next_card, team):
     made = steps(*[(at, flip(value, team)) for at, value in (*HELD, (fight_s, then))])
-    changes = {**siege(team), fight_s: {"heroes_alive_0": -1}}
+    changes = {**siege(team), **both_died(1 - team, fight_s)}
     expected = [(235, "Holds the base", 0.06, 0.20), *([next_card] if next_card else [])]
     swings = cards(made, changes=changes)
 
@@ -517,9 +544,10 @@ def test_a_lead_held_back_after_a_defense_makes_no_walker_wait():
 
 
 def test_what_a_team_gains_once_a_defense_put_it_ahead_is_a_big_fight():
-    swings = held_base(((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66)))
+    p = steps((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66))
+    swings = cards(p, changes={**siege(0), **both_died(1, 237)})
 
-    assert named(swings) == [(235, "Takes the lead", 0.06, 0.52), (245, "Wins the fight", 0.52, 0.66)]
+    assert named(swings) == [(235, "Takes the lead", 0.06, 0.52), (257, "Wins the fight", 0.52, 0.66)]
 
 
 @pytest.mark.parametrize("team", [0, 1])
@@ -533,7 +561,7 @@ def test_what_a_team_gains_once_a_defense_put_it_ahead_is_a_big_fight():
     ],
 )
 def test_points_lost_before_a_defense_do_not_hide_those_gained_after_it(jumps, expected, team):
-    changes = {**siege(team, building="barrack_bosses"), 238: {"heroes_alive_0": -1}}
+    changes = {**siege(team, building="barrack_bosses"), **both_died(1 - team, 238)}
     swings = cards(steps(*[(at, flip(value, team)) for at, value in jumps]), changes=changes)
 
     assert named(swings) == [(at, name, flip(before, team), flip(after, team)) for at, name, before, after in expected]
@@ -560,9 +588,9 @@ def test_what_is_left_after_a_defense_waits_for_the_recap_of_a_buff():
 
 def test_a_big_fight_made_from_a_held_lead_makes_no_walker_wait():
     p = steps((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66), (262, 0.80))
-    swings = cards(p, changes={**siege(0), 262: {"walkers_0": 1}})
+    swings = cards(p, changes={**siege(0), **both_died(1, 237), 262: {"walkers_0": 1}})
 
-    assert named(swings)[1:] == [(245, "Wins the fight", 0.52, 0.66), (272, "Walker", 0.66, 0.80)]
+    assert named(swings)[1:] == [(257, "Wins the fight", 0.52, 0.66), (272, "Walker", 0.66, 0.80)]
 
 
 def test_the_lead_after_a_mid_boss_card_counts_from_the_defense_too():
@@ -591,7 +619,7 @@ def test_a_lead_held_for_less_than_5_seconds_after_a_defense_does_not_air():
 
 
 def test_a_small_defense_does_not_cost_a_bigger_fight_its_card():
-    swings = cards(steps((0, 0.12), (200, 0.06), (225, 0.10), (248, 0.26)), events=(248,), changes=siege(0))
+    swings = cards(steps((0, 0.12), (200, 0.06), (225, 0.10), (248, 0.26)), changes={**siege(0), **both_died(1, 248)})
 
     assert named(swings) == [(235, "Holds the base", 0.06, 0.10), (268, "Wins the fight", 0.10, 0.26)]
 
@@ -690,7 +718,7 @@ def test_a_comeback_that_ends_ahead_takes_the_lead():
 def test_a_team_at_45_percent_or_more_was_not_behind_enough_for_a_comeback(low, card):
     p = steps((0, low), (200, low + 0.08), (250, low + 0.20))
 
-    assert named(cards(p, events=(200, 250))) == [(270, *card)]
+    assert named(cards(p, events=(200,), changes=both_died(1, 250))) == [(270, *card)]
 
 
 def test_a_drop_of_two_seconds_is_not_the_low_point():
@@ -797,7 +825,7 @@ def test_an_added_card_waits_40_seconds_after_any_card():
 
 def test_a_walker_right_after_an_added_card_is_not_held_back():
     p = steps((0, 0.60), (200, 0.73), (225, 0.85))
-    swings = cards(p, events=(200,), changes={225: {"walkers_0": 1}})
+    swings = cards(p, changes={**both_died(1, 200), 225: {"walkers_0": 1}})
 
     assert named(swings) == [(220, "Wins the fight", 0.60, 0.73), (235, "Walker", 0.73, 0.85)]
 

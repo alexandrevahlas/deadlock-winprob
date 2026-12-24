@@ -218,7 +218,7 @@ function renderFeed({state, silent_s, behind_s, on_stream, why}, error) {
     feed.className = state === "ended" && error ? "late" : state;
     const now = document.getElementById("now");
     now.classList.toggle("old", state === "late" || (state === "ended" && !!error));
-    const tab = (state === "late" ? "late" : state === "ended" ? (error ? "lost" : "over") : "live") + ", no stream delay";
+    const tab = ({late: "late", paused: "paused", ended: error ? "lost" : "over"}[state] ?? "live") + ", no stream delay";
     document.getElementById("tab").textContent = tab;
     now.setAttribute("aria-label", "Win probability, " + tab);
 }
