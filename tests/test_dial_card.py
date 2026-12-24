@@ -64,7 +64,10 @@ def test_a_rift_card_says_who_took_it():
     assert (made["header"], made["credit"]) == ("Unstable Rift", {"team": 0, "text": "took the rift", "pickups": None})
 
 
-@pytest.mark.parametrize("kwargs", [{"taken": {"walkers_0": 1}}, {"lead": True}, {"trigger": "End of lanes"}])
+RIFT_OF_THE_OTHERS = {"appeared_s": START_S - 30, "secured_s": START_S + 2, "secured_by": 1, "souls": [0, 2800]}
+
+
+@pytest.mark.parametrize("kwargs", [{"taken": {"walkers_0": 1}}, {"lead": True}, {"lead": True, "rifts": [RIFT_OF_THE_OTHERS]}, {"trigger": "End of lanes"}])
 def test_other_cards_credit_nobody(kwargs):
     assert card(0.40, 0.62, **kwargs)["credit"] is None
 

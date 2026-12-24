@@ -271,7 +271,8 @@ function renderMissed() {
 
 function urnText(urn) {
     if (!urn) return noneSeen("urn", "no urn picked up yet", URN_FROM_S);
-    const team = urn.team === null ? "unknown team" : names()[urn.team];
+    if (urn.team === null) return "the urn ran out of time at " + clock(urn.returned_s) + ", no souls";
+    const team = names()[urn.team];
     return urn.returned_s === null
         ? team + " carrying since " + clock(urn.t_s)
         : team + " returned it at " + clock(urn.returned_s) + ", +" + urn.souls + " souls";

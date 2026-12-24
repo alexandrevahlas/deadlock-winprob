@@ -83,6 +83,13 @@ def test_an_urn_taken_from_its_carrier_goes_to_the_team_that_returns_it():
     assert by_s[155]["urns"] == [{"picked_s": 100, "team": 0, "returned_s": 155, "souls": 994}]
 
 
+def test_an_urn_that_ran_out_of_time_was_returned_by_nobody():
+    # Match 159751302: picked up at 22:28, gone 90 s later in a message without a player.
+    rows = run({100.0: [team_msg(100.0, URN_PICKUP, 2, player=1)], 190.0: [team_msg(190.0, URN_RETURN, 2, player=None)]})
+
+    assert rows[-1]["urns"] == [{"picked_s": 100, "team": None, "returned_s": 190, "souls": 0}]
+
+
 def test_a_contested_rift_is_one_rift_credited_to_the_team_with_more_rift_souls():
     rows = run(
         {

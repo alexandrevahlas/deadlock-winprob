@@ -269,10 +269,10 @@ def test_a_late_recap_waits_15_seconds_and_for_a_walker_about_to_be_decided(seco
 
 
 def test_a_late_recap_leaves_a_rift_its_card_first():
-    p = steps((0, 0.50), (300, 0.42), (396, 0.54))
+    p = steps((0, 0.62), (300, 0.54), (396, 0.66))
     swings = cards(p, stop=450, rifts=rift(395, 0), **BUFF)
 
-    assert named(swings) == [(405, "Rift", 0.42, 0.54), (420, "Rejuv push", 0.50, 0.54)]
+    assert named(swings) == [(405, "Rift", 0.54, 0.66), (420, "Rejuv push", 0.62, 0.66)]
 
 
 def test_no_card_waits_for_a_late_recap():
@@ -577,7 +577,7 @@ def test_the_lead_after_a_mid_boss_card_counts_from_the_defense_too():
 def test_a_patron_taken_after_a_defense_keeps_its_own_card():
     swings = cards(steps(*HELD, (236, 0.60)), changes={**siege(0), 244: {"patrons_0": 1}})
 
-    assert [(s.end_s, s.trigger, s.before) for s in swings if s.on_air] == [(235, "Holds the base", 0.06), (244, "Patron", 0.12)]
+    assert [(s.end_s, s.trigger, s.before) for s in swings if s.on_air] == [(235, "Holds the base", 0.06), (244, "Patron", 0.20)]
 
 
 def test_a_fight_held_for_the_recap_of_a_buff_still_says_so_after_a_defense():
@@ -596,12 +596,12 @@ def test_a_small_defense_does_not_cost_a_bigger_fight_its_card():
     assert named(swings) == [(235, "Holds the base", 0.06, 0.10), (268, "Wins the fight", 0.10, 0.26)]
 
 
-@pytest.mark.parametrize(("end", "before"), [(0.30, 0.20), (0.25, 0.12)])
-def test_a_walker_of_the_same_fight_counts_from_the_defense_if_enough_is_left(end, before):
+@pytest.mark.parametrize("end", [0.30, 0.25])
+def test_a_walker_of_the_same_fight_counts_from_the_defense_and_is_never_lost(end):
     changes = {**siege(0), 230: {"walkers_0": 1}}
     [_, walker] = named(cards(steps(*HELD, (238, end)), changes={**changes, 240: {"walkers_0": 1}}))
 
-    assert walker == (250, "Walker", before, end)
+    assert walker == (250, "Walker", 0.20, end)
 
 
 def test_a_walker_tells_no_fight_the_defense_told():
@@ -728,6 +728,61 @@ def test_a_comeback_is_not_told_while_another_fight_moves_the_odds():
     swings = cards(p, events=(219, 244), changes={200: {"shrines_1": 1}})
 
     assert 250 not in [s.end_s for s in swings]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize(
+    ("jumps", "expected"),
+    [
+        (((0, 0.15), (160, 0.29), (212, 0.58)), ("Takes the lead", 0.15, 0.58)),  # match 159751302
+        (((0, 0.15), (160, 0.29), (212, 0.40)), ("Comeback", 0.15, 0.40)),
+        (((0, 0.46), (212, 0.58)), ("Takes the lead", 0.46, 0.58)),  # not behind enough for a comeback
+        (((0, 0.15), (212, 0.29)), ("Rift", 0.15, 0.29)),
+        (((0, 0.60), (212, 0.72)), ("Rift", 0.60, 0.72)),
+    ],
+)
+def test_a_comeback_or_a_lead_names_the_card_of_its_rift(jumps, expected, team):
+    p = steps(*[(at, flip(value, team)) for at, value in jumps])
+    swings = cards(p, events=(200, 210), rifts=rift(210, team))
+    name, before, after = expected
+
+    assert named(swings) == [(220, name, flip(before, team), flip(after, team))]
+    assert swing_message(swings[-1], MODEL, CONFIG, DEFAULT_NAMES)["card"]["credit"] == {"team": team, "text": "took the rift", "pickups": None}
+
+
+def test_a_comeback_with_a_rift_counts_from_the_last_card():
+    p = steps((0, 0.36), (160, 0.26), (252, 0.58))
+    swings = cards(p, events=(160, 245), changes={160: {"walkers_1": 1}}, rifts=rift(250, 0))
+
+    assert named(swings) == [(170, "Walker", 0.36, 0.26), (260, "Takes the lead", 0.26, 0.58)]
+
+
+# No card starts before what the last one told
+
+
+@pytest.mark.parametrize("team", [0, 1])
+def test_a_walker_right_after_a_mid_boss_card_counts_from_it(team):
+    p = steps(*[(at, flip(value, team)) for at, value in ((0, 0.52), (200, 0.48), (222, 0.57), (240, 0.61))])
+    changes = {**killed(220, team), 240: {f"walkers_{team}": 1}}
+    swings = cards(p, events=(200, 210), changes=changes, mid_bosses=boss(220, team))
+
+    assert named(swings) == [(226, "Mid Boss", flip(0.48, team), flip(0.57, team)), (250, "Walker", flip(0.57, team), flip(0.61, team))]
+
+
+def test_a_mid_boss_that_died_just_before_a_card_counts_from_that_card():
+    # The fight lasts 2 minutes, so the Walker of the other team is told once the Mid Boss is settled.
+    p = steps((0, 0.50), (120, 0.45), (190, 0.38), (226, 0.34), (231, 0.40), (250, 0.55))
+    changes = {120: {"walkers_1": 1}, **killed(227)}
+    swings = cards(p, events=tuple(range(110, 227, 10)), changes=changes, mid_bosses=boss(227))
+
+    assert named(swings) == [(232, "Walker", 0.50, 0.40), (272, "Mid Boss", 0.40, 0.55)]
+
+
+def test_a_comeback_counts_from_the_recap_told_meanwhile():
+    p = steps((0, 0.50), (222, 0.12), (390, 0.16), (440, 0.36))
+    swings = cards(p, stop=480, events=(390, 440), changes=killed(220, 1), mid_bosses=boss(220, 1, pickups_s=221, window_end_s=400))
+
+    assert named(swings)[-2:] == [(410, "Rejuv push", 0.12, 0.16), (460, "Comeback", 0.16, 0.36)]
 
 
 # Beside the other cards

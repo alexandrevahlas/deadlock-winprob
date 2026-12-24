@@ -28,7 +28,8 @@ Rules found in recorded ranked matches (2026-12-19) and checked against the dump
   announcement #Citadel_HUD_Koth_Warning comes when a rift appears, and team message 3 when a team
   secures it, with that team and the souls it got (killfeed_gold; Sapphire +1,512 at 11:57 and
   +2,814 at 19:35, both seen in the team's net worth). Team message 1 is an urn pickup and 2 an
-  urn return, with the souls.
+  urn return, with the souls. One without a player pays none: the urn ran out of time, 90 s after
+  its pickup or later (7 of 7 in the recorded matches, 2026-12-24; every return with souls has a player).
 - The server's game_time runs on during a pause and jumps back on resume, so the clock stands still
   while the game rules say paused.
 - A new connection (a reconnect) resends a full snapshot, which replaces every entity; it is reported
@@ -159,7 +160,7 @@ class Rift:
 @dataclass
 class Urn:
     picked_s: int
-    team: int
+    team: int | None  # None once it ran out of time: nobody returned it
     returned_s: int | None = None
     souls: int = 0
 
@@ -366,7 +367,8 @@ class Tracker:
             if not self.urns or self.urns[-1].returned_s is not None:
                 self.urns.append(Urn(picked_s=second, team=team))
             urn = self.urns[-1]
-            urn.team, urn.returned_s, urn.souls = team, second, souls
+            urn.team = None if data.get("player") is None else team
+            urn.returned_s, urn.souls = second, souls
 
     def claim(self, team: int) -> None:
         """Give the last Mid Boss to `team`, taking it from the team that held it."""

@@ -148,14 +148,18 @@ def card_rows(cause: str, before: dict[str, Any], after: dict[str, Any]) -> list
     return [{"label": TEXT[label], "text": found["text"]} for label, found in rows if found]
 
 
-def buff_credit(cause: str, owner: int | None, after: dict[str, Any], start_s: int) -> dict[str, Any] | None:
+def buff_credit(cause: str, team: int, owner: int | None, after: dict[str, Any], start_s: int) -> dict[str, Any] | None:
     """Who had the buff or took the rift, for the line under the header. When both teams picked up
-    Rejuvenators both had the buff, so it gives the count instead of a team."""
+    Rejuvenators both had the buff, so it gives the count instead of a team. A team that came back or
+    takes the lead with a rift keeps the line of its rift."""
     if cause == "Rejuv push":
         bosses = [m for m in after.get("mid_bosses") or [] if m["killed_s"] <= start_s]  # start_s is the first pickup
         pickups = bosses[-1]["pickups"] if bosses else [0, 0]
         if all(pickups):
             return {"team": None, "text": TEXT["split buff"], "pickups": pickups}
+    if cause in ("Takes the lead", "Comeback"):
+        rift = any(r["secured_by"] == team and start_s <= r["secured_s"] <= after["t_s"] for r in after.get("rifts") or [])
+        return {"team": team, "text": TEXT["took the rift"], "pickups": None} if rift else None
     if owner is None or cause not in ("Rejuv push", "Rift"):
         return None
     return {"team": owner, "text": TEXT["had the buff" if cause == "Rejuv push" else "took the rift"], "pickups": None}
@@ -300,7 +304,7 @@ def make_card(
         "header": cause_line(cause, team, before, after, mid_boss, HEADERS),
         "icon": icon_name(cause, team, mid_boss),
         "header_team": team if cause in TEAM_CAUSES else owner if cause in ("Rejuv push", "Rift") else None,
-        "credit": buff_credit(cause, owner, after, start_s),
+        "credit": buff_credit(cause, team, owner, after, start_s),
         "rows": card_rows(cause, before, after),
         "stats": card_stats(cause, before, after, mid_boss),
         "cause": cause,

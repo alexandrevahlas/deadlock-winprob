@@ -185,8 +185,8 @@ def walkers_down(row: dict[str, Any]) -> int:
 
 
 def new_fight(base: dict[str, Any], last_s: int) -> dict[str, Any]:
-    """A fight measured from the row `base`. all_rows runs from its start, or from the End
-    of lanes card, whatever other cards moved its base."""
+    """A fight measured from the row `base`. all_rows, for a rift secured later in it, runs
+    from the last card that told a part of the fight, or from its start."""
     return {"base": base, "rows": [base], "all_rows": [base], "last_s": last_s, "mid_boss_s": None, "building": None}
 
 
@@ -305,7 +305,7 @@ class SwingDetector:
     def measure_from(self, row: dict[str, Any], rift_told: bool) -> None:
         """Measure what is under way from this second, as a card has just told what came before."""
         if self.fight is not None:
-            self.fight["base"], self.fight["rows"] = row, [row]
+            self.fight["base"], self.fight["rows"], self.fight["all_rows"] = row, [row], [row]
         if rift_told:
             self.rift = None
         elif self.rift is not None:
@@ -460,11 +460,9 @@ class SwingDetector:
         moved = self.fight is not None and abs(points(self.fight["base"]["p_team0"], last["p_team0"])) >= self.config.threshold_pts
         swings = [self.make_swing(last), card] if moved else [card]
         self.measure_from(last, rift_told=False)
-        if self.fight is not None:
-            self.fight["all_rows"] = [last]  # a rift secured later in this fight does not tell the lanes again
-            if last is not row:
-                self.fight["rows"].append(row)
-                self.fight["all_rows"].append(row)
+        if self.fight is not None and last is not row:
+            self.fight["rows"].append(row)
+            self.fight["all_rows"].append(row)
         return swings
 
     def fight_swing(self, row: dict[str, Any]) -> Swing | None:
