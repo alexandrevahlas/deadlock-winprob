@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from deadlock_winprob.big_moments import TOLD, detect_cards
+from deadlock_winprob.big_moments import TOLD, TOLD_DEFENSE, detect_cards
 from deadlock_winprob.cards import DEFAULT_NAMES
 from deadlock_winprob.delivery import swing_message
 from deadlock_winprob.swings import Swing, detect_swings, load_config
@@ -330,6 +330,304 @@ def test_a_fight_told_by_its_card_is_not_listed_as_held_too():
     assert [(s.end_s, s.held, s.lead) for s in cards(p, events=(200, 260))] == [(220, "no objective", False), (280, None, True)]
 
 
+# A base defense
+
+
+def died(team: int, *at_s: int) -> dict[int, dict[str, int]]:
+    return {t: {f"heroes_alive_{team}": -1} for t in at_s}
+
+
+def siege(team: int, fell_s: int = 200, building: str = "shrines", lost: tuple[int, ...] = (), killed_s: tuple[int, ...] = (215, 220, 225)) -> dict:
+    """The other team takes a building of `team`'s base, then three of its heroes die."""
+    return {fell_s: {f"{building}_{1 - team}": 1}, **died(1 - team, *killed_s), **died(team, *lost)}
+
+
+HELD = ((0, 0.12), (200, 0.06), (215, 0.10), (225, 0.20))  # the chance of the team that holds
+
+
+def held_base(jumps=HELD, team: int = 0, stop: int = 400, more: dict | None = None, **changes) -> list[Swing]:
+    p = steps(*[(at, flip(value, team)) for at, value in jumps])
+    return cards(p, stop=stop, changes=siege(team, **changes), **(more or {}))
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("building", ["shrines", "barrack_bosses", "patrons"])
+def test_a_team_that_kills_the_attackers_in_its_base_holds_it(team, building):
+    [card] = [s for s in held_base(team=team, building=building) if s.on_air and s.trigger != "Patron"]
+    told = swing_message(card, MODEL, CONFIG, ("Leviathan", "Cloud9"))["card"]
+
+    assert (card.end_s, card.before, card.after) == (235, flip(0.06, team), flip(0.20, team))
+    assert (told["cause"], told["header"], told["header_team"], told["team"]) == ("Holds the base", "Holds the Base", team, team)
+    assert told["lines"][1] == ("Leviathan", "Cloud9")[team] + " holds the base"
+
+
+@pytest.mark.parametrize(
+    "what",
+    [
+        {"killed_s": (215, 220)},
+        {"lost": (218, 222)},  # three for two
+        {"lost": (203, 205)},  # the same, the defenders first
+        {"building": "walkers"},
+        {"killed_s": (246, 247, 248)},  # the attackers died too long after it
+        {"killed_s": (205, 230, 266)},  # not one fight
+        {"jumps": ((0, 0.34), (200, 0.28), (225, 0.36))},  # not nearly beaten
+        {"jumps": ((0, 0.32), (200, 0.26), (225, 0.36))},  # the least not nearly beaten
+        {"jumps": ((0, 0.34), (200, 0.28), (218, 0.10), (222, 0.33))},  # under 25% for 4 seconds only
+        {"jumps": ((0, 0.12), (200, 0.06), (225, 0.08))},  # nothing gained
+    ],
+)
+def test_less_than_that_is_no_base_defense(what):
+    assert "Holds the base" not in [s.trigger for s in held_base(**what)]
+
+
+@pytest.mark.parametrize(
+    "what",
+    [
+        {"killed_s": (245, 246, 247)},  # 45 seconds after the building
+        {"killed_s": (205, 230, 265)},  # 60 seconds from first to last
+        {"lost": (195, 198)},  # they died before the building fell
+        {"jumps": ((0, 0.31), (200, 0.25), (225, 0.28))},  # 25%, and 3 points
+    ],
+)
+def test_just_enough_is_a_base_defense(what):
+    assert "Holds the base" in [s.trigger for s in held_base(**what)]
+
+
+@pytest.mark.parametrize("second_s", [212, 217, 222])
+def test_a_second_building_that_falls_does_not_hide_the_defense(second_s):
+    changes = {**siege(0, killed_s=(205, 210, 215)), second_s: {"barrack_bosses_1": 1}}
+
+    assert [s.start_s for s in cards(steps(*HELD), changes=changes) if s.trigger == "Holds the base"] == [215]
+
+
+def test_a_defense_counts_from_the_building_it_answers():
+    """Three for three after the first building, then three for none after the second."""
+    changes = {**siege(0, fell_s=170, killed_s=(214, 216, 218)), **died(0, 172, 174, 176), 200: {"barrack_bosses_1": 1}}
+
+    assert [s.end_s for s in cards(steps((0, 0.12), (200, 0.06), (215, 0.20)), changes=changes) if s.trigger == "Holds the base"] == [228]
+
+
+def test_a_death_in_the_second_of_a_respawn_counts():
+    changes = siege(0, killed_s=(215, 220))  # at 225 one attacker dies as another comes back
+
+    assert [s.end_s for s in cards(steps(*HELD), events=(215, 220, 225), changes=changes) if s.trigger == "Holds the base"] == [235]
+
+
+def test_a_kill_seen_a_second_after_the_death_is_not_a_second_one():
+    swings = cards(steps(*HELD), events=(216, 221), changes=siege(0, killed_s=(215, 220)))
+
+    assert "Holds the base" not in [s.trigger for s in swings]
+
+
+def test_a_defender_who_died_long_before_the_last_attacker_counts():
+    assert "Holds the base" not in [s.trigger for s in held_base(lost=(201, 202), killed_s=(245, 255, 265))]
+
+
+def test_a_hero_who_dies_later_keeps_the_card_waiting():
+    assert [s.end_s for s in held_base(killed_s=(215, 220, 225, 233)) if s.on_air] == [243]
+
+
+def test_a_defense_that_takes_the_lead_says_so_once():
+    swings = held_base(((0, 0.24), (200, 0.18), (225, 0.60)))
+
+    assert named(swings) == [(235, "Takes the lead", 0.18, 0.60)]
+    assert [(s.end_s, s.start_s, s.held) for s in swings if not s.on_air] == [(245, 236, TOLD_DEFENSE)]
+
+
+def test_a_defense_is_not_told_again_as_a_fight_or_a_comeback():
+    assert named(held_base(((0, 0.12), (200, 0.06), (225, 0.38)))) == [(235, "Holds the base", 0.06, 0.38)]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize(
+    ("fight_s", "then", "next_card"),
+    [
+        (238, 0.36, (258, "Wins the fight", 0.20, 0.36)),  # not from 12%, before the defense
+        (238, 0.31, None),  # 19 points from 12%, but 11 from the defense
+        (238, 0.02, (258, "Shrine", 0.12, 0.02)),  # the card of what the attackers took stays as it is
+        (238, 0.55, (258, "Takes the lead", 0.20, 0.55)),
+        (252, 0.36, (272, "Wins the fight", 0.20, 0.36)),  # a fight of its own, less than 40 seconds later
+    ],
+)
+def test_a_fight_that_goes_on_after_a_defense_counts_from_it(fight_s, then, next_card, team):
+    made = steps(*[(at, flip(value, team)) for at, value in (*HELD, (fight_s, then))])
+    changes = {**siege(team), fight_s: {"heroes_alive_0": -1}}
+    expected = [(235, "Holds the base", 0.06, 0.20), *([next_card] if next_card else [])]
+    swings = cards(made, changes=changes)
+
+    assert named(swings) == [(at, name, flip(before, team), flip(after, team)) for at, name, before, after in expected]
+    assert len({(s.end_s, s.trigger) for s in swings}) == len(swings)
+
+
+@pytest.mark.parametrize(("low", "airs"), [(0.45, True), (0.46, False)])
+def test_the_lead_right_after_a_defense_needs_10_points_of_its_own(low, airs):
+    swings = held_base(((0, 0.12), (200, 0.06), (225, low), (237, 0.55)))
+
+    assert named(swings) == [(235, "Holds the base", 0.06, low), *([(245, "Takes the lead", low, 0.55)] if airs else [])]
+
+
+def test_a_lead_held_back_after_a_defense_makes_no_walker_wait():
+    p = steps((0, 0.24), (200, 0.18), (225, 0.60), (262, 0.75))
+    swings = cards(p, changes={**siege(0), 262: {"walkers_0": 1}})
+
+    assert named(swings) == [(235, "Takes the lead", 0.18, 0.60), (272, "Walker", 0.60, 0.75)]
+
+
+def test_what_a_team_gains_once_a_defense_put_it_ahead_is_a_big_fight():
+    swings = held_base(((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66)))
+
+    assert named(swings) == [(235, "Takes the lead", 0.06, 0.52), (245, "Wins the fight", 0.52, 0.66)]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize(
+    ("jumps", "expected"),
+    [
+        (((0, 0.30), (200, 0.06), (225, 0.20), (238, 0.36)), [(235, "Holds the base", 0.06, 0.20), (258, "Wins the fight", 0.20, 0.36)]),
+        (((0, 0.47), (200, 0.06), (225, 0.40), (238, 0.51)), [(235, "Holds the base", 0.06, 0.40), (258, "Takes the lead", 0.40, 0.51)]),
+        (((0, 0.30), (200, 0.06), (225, 0.20), (238, 0.31)), [(235, "Holds the base", 0.06, 0.20)]),
+        (((0, 0.40), (200, 0.06), (225, 0.40), (238, 0.54)), [(235, "Holds the base", 0.06, 0.40), (258, "Takes the lead", 0.40, 0.54)]),
+    ],
+)
+def test_points_lost_before_a_defense_do_not_hide_those_gained_after_it(jumps, expected, team):
+    changes = {**siege(team, building="barrack_bosses"), 238: {"heroes_alive_0": -1}}
+    swings = cards(steps(*[(at, flip(value, team)) for at, value in jumps]), changes=changes)
+
+    assert named(swings) == [(at, name, flip(before, team), flip(after, team)) for at, name, before, after in expected]
+
+
+def test_a_fight_that_moved_nothing_since_the_defense_is_not_listed():
+    swings = held_base(((0, 0.20), (200, 0.06), (225, 0.20)), building="barrack_bosses")
+
+    assert [s.end_s for s in swings] == [235]
+
+
+def test_a_small_fight_of_its_own_does_not_count_from_a_defense_before_it():
+    p = steps(*HELD, (280, 0.31), (300, 0.36))
+
+    assert named(cards(p, changes={**siege(0), 300: {"heroes_alive_1": -1}})) == [(235, "Holds the base", 0.06, 0.20)]
+
+
+def test_what_is_left_after_a_defense_waits_for_the_recap_of_a_buff():
+    changes = {**siege(0, building="barrack_bosses"), 238: {"heroes_alive_0": -1}}
+    swings = cards(steps((0, 0.30), (200, 0.06), (225, 0.20), (238, 0.36)), changes=changes, mid_bosses=buff(150, 390))
+
+    assert [s.end_s for s in swings if s.on_air and s.trigger is None or s.trigger == "Wins the fight"] == []
+
+
+def test_a_big_fight_made_from_a_held_lead_makes_no_walker_wait():
+    p = steps((0, 0.12), (200, 0.06), (225, 0.52), (237, 0.66), (262, 0.80))
+    swings = cards(p, changes={**siege(0), 262: {"walkers_0": 1}})
+
+    assert named(swings)[1:] == [(245, "Wins the fight", 0.52, 0.66), (272, "Walker", 0.66, 0.80)]
+
+
+def test_the_lead_after_a_mid_boss_card_counts_from_the_defense_too():
+    changes = {**killed(170), **siege(0, fell_s=208, building="barrack_bosses", killed_s=(212, 214, 216))}
+    p = steps((0, 0.30), (165, 0.10), (171, 0.20), (208, 0.12), (216, 0.45), (231, 0.52))
+    swings = cards(p, events=(165, 185, 200), changes=changes, mid_bosses=boss(170))
+
+    assert "Mid Boss" in [name for _, name, *_ in named(swings)]
+    assert "Takes the lead" not in [name for _, name, *_ in named(swings)]
+
+
+def test_a_patron_taken_after_a_defense_keeps_its_own_card():
+    swings = cards(steps(*HELD, (236, 0.60)), changes={**siege(0), 244: {"patrons_0": 1}})
+
+    assert [(s.end_s, s.trigger, s.before) for s in swings if s.on_air] == [(235, "Holds the base", 0.06), (244, "Patron", 0.12)]
+
+
+def test_a_fight_held_for_the_recap_of_a_buff_still_says_so_after_a_defense():
+    swings = held_base(more={"mid_bosses": buff(150, 390)})
+
+    assert [(s.end_s, s.held) for s in swings if cause(s) == "Team fight"] == [(245, "in Rejuv push")]
+
+
+def test_a_lead_held_for_less_than_5_seconds_after_a_defense_does_not_air():
+    assert named(held_base(((0, 0.12), (200, 0.06), (225, 0.40), (242, 0.55)))) == [(235, "Holds the base", 0.06, 0.40)]
+
+
+def test_a_small_defense_does_not_cost_a_bigger_fight_its_card():
+    swings = cards(steps((0, 0.12), (200, 0.06), (225, 0.10), (248, 0.26)), events=(248,), changes=siege(0))
+
+    assert named(swings) == [(235, "Holds the base", 0.06, 0.10), (268, "Wins the fight", 0.10, 0.26)]
+
+
+@pytest.mark.parametrize(("end", "before"), [(0.30, 0.20), (0.25, 0.12)])
+def test_a_walker_of_the_same_fight_counts_from_the_defense_if_enough_is_left(end, before):
+    changes = {**siege(0), 230: {"walkers_0": 1}}
+    [_, walker] = named(cards(steps(*HELD, (238, end)), changes={**changes, 240: {"walkers_0": 1}}))
+
+    assert walker == (250, "Walker", before, end)
+
+
+def test_a_walker_tells_no_fight_the_defense_told():
+    """The fight just before a Walker is told with it: here only what came after the defense."""
+    swings = cards(steps(*HELD, (240, 0.30), (270, 0.40)), changes={**siege(0), 240: {"heroes_alive_1": -1}, 270: {"walkers_0": 1}})
+
+    assert named(swings) == [(235, "Holds the base", 0.06, 0.20), (280, "Walker", 0.20, 0.40)]
+
+
+def test_a_defense_counts_from_a_late_recap():
+    jumps = ((0, 0.12), (200, 0.06), (212, 0.10), (228, 0.20))
+
+    assert named(held_base(jumps, killed_s=(224, 226, 228), more={"mid_bosses": buff(150, 205)})) == [(220, "Rejuv push", 0.12, 0.10), (238, "Holds the base", 0.10, 0.20)]
+
+
+def test_a_defense_waits_15_seconds_after_a_card_and_counts_from_it():
+    jumps = ((0, 0.40), (200, 0.12), (212, 0.10), (222, 0.24))
+
+    assert named(held_base(jumps, killed_s=(212, 214, 216))) == [(210, "Shrine", 0.40, 0.12), (226, "Holds the base", 0.10, 0.24)]
+
+
+def test_a_defense_counts_from_what_the_card_before_it_said():
+    jumps = ((0, 0.40), (200, 0.06), (206, 0.12), (222, 0.24))
+
+    assert named(held_base(jumps)) == [(210, "Shrine", 0.40, 0.12), (235, "Holds the base", 0.12, 0.24)]
+
+
+def test_what_follows_a_defense_counts_from_its_card():
+    comeback = cards(steps(*HELD, (240, 0.45)), events=(240,), changes=siege(0))
+    walker = cards(steps(*HELD, (262, 0.35)), changes={**siege(0), 262: {"walkers_0": 1}})
+
+    assert named(comeback) == [(235, "Holds the base", 0.06, 0.20), (260, "Comeback", 0.20, 0.45)]
+    assert named(walker) == [(235, "Holds the base", 0.06, 0.20), (272, "Walker", 0.20, 0.35)]
+
+
+def test_a_defense_airs_during_a_buff():
+    assert named(held_base(more={"mid_bosses": buff(150, 390)}))[0] == (235, "Holds the base", 0.06, 0.20)
+
+
+def test_a_mid_boss_does_not_wait_for_a_defense():
+    changes = {**siege(0), 236: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}
+    swings = cards(steps((0, 0.20), (200, 0.06), (225, 0.20), (236, 0.26)), changes=changes, mid_bosses=boss(236))
+
+    assert named(swings) == [(210, "Shrine", 0.20, 0.06), (235, "Holds the base", 0.06, 0.20), (266, "Mid Boss", 0.20, 0.26)]
+
+
+def test_a_second_defense_needs_another_building():
+    again = died(1, 240, 243, 246)
+    jumps = (*HELD, (246, 0.33))
+
+    assert [s.end_s for s in cards(steps(*jumps), changes={**siege(0), **again}) if s.trigger == "Holds the base"] == [235]
+    assert [s.end_s for s in cards(steps(*jumps), changes={**siege(0), **again, 238: {"barrack_bosses_1": 1}}) if s.trigger == "Holds the base"] == [235, 256]
+
+
+def test_no_defense_is_told_over_seconds_that_were_not_seen():
+    made = rows(steps(*HELD), changes=siege(0))
+    holed = [{"gap_from_s": 210, "gap_to_s": 212} if r["t_s"] == 210 else r for r in made]
+
+    assert "Holds the base" not in [s.trigger for s in detect_cards(holed, CONFIG, cause)]
+
+
+@pytest.mark.parametrize(("gap_s", "at_s"), [(40, [250]), (50, [])])
+def test_a_defense_that_waited_too_long_is_not_told(gap_s, at_s):
+    swings = cards(steps((0, 0.40), (200, 0.12), (225, 0.24)), replace(CONFIG, recap_gap_s=gap_s), changes=siege(0))
+
+    assert named(swings)[0] == (210, "Shrine", 0.40, 0.12)
+    assert [s.end_s for s in swings if s.trigger == "Holds the base"] == at_s
+
+
 # A comeback
 
 
@@ -470,6 +768,10 @@ def test_no_card_of_an_objective_is_lost_later_or_renamed(seed):
             changes[t] = {f"mid_boss_kills_{team}": 1, f"mid_boss_claims_{team}": 1}
         elif what != "boss":
             changes[t] = {f"{what}_{team}": 1}
+        if rng.random() < 0.5:
+            for at_s in (t + 1, t + 2, t + 3):  # three die, and are back 30 s later
+                changes[at_s] = {f"heroes_alive_{1 - team}": -1}
+                changes[at_s + 30] = {**changes.get(at_s + 30, {}), f"heroes_alive_{1 - team}": 1}
         t += rng.choice([4, 9, 15, 25, 45, 70])
     jumps.sort()
     all_bosses = lambda t: [b for at, team in bosses for b in boss(at, team, window_end_s=at + 150)(t)]

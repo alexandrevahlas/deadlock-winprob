@@ -91,6 +91,7 @@ SCENES = {
     "no logos": scene(message(0.787, 0.378, lead=True), team_logos=["", ""]),
     "no logos, amber": scene(message(0.213, 0.622, lead=True), team_logos=["", ""]),
     "wins the fight": scene(message(0.25, 0.12, trigger="Wins the fight", team=1)),
+    "holds the base": scene(message(0.06, 0.20, trigger="Holds the base", team=0), shot=True),
     "comeback": scene(message(0.11, 0.49, trigger="Comeback", team=0)),
     "one logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", ""]),
     "long names": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG)),
@@ -381,8 +382,8 @@ def test_a_missing_picture_leaves_the_centre_empty(name):
     assert view(name)["picture"] is None and view(name)["what"]["text"] == "Walker Down"
 
 
-@pytest.mark.parametrize(("name", "what", "team", "logo"), [("wins the fight", "Wins the Fight", "Buff Enjoyers", "buff_enjoyers.png"), ("comeback", "Comeback", "Leviathan", "leviathan.webp")])
-def test_a_big_fight_and_a_comeback_look_like_a_lead_card(name, what, team, logo):
+@pytest.mark.parametrize(("name", "what", "team", "logo"), [("wins the fight", "Wins the Fight", "Buff Enjoyers", "buff_enjoyers.png"), ("holds the base", "Holds the Base", "Leviathan", "leviathan.webp"), ("comeback", "Comeback", "Leviathan", "leviathan.webp")])
+def test_a_big_fight_a_defense_and_a_comeback_look_like_a_lead_card(name, what, team, logo):
     seen = view(name)
 
     assert (seen["lead"]["text"], seen["what"]["text"], seen["picture"]["file"]) == (team, what, logo)

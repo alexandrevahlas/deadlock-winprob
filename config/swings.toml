@@ -19,7 +19,7 @@ quiet_s = 20
 max_fight_s = 120
 
 # Seconds between two cards on air, whatever they are about; a card inside it is shown on the caster
-# panel only. A Patron never waits, and a Rejuvenator recap waits less (recap_gap_s).
+# panel only. A Patron never waits, and a base defense and a Rejuvenator recap wait less (recap_gap_s).
 cooldown_s = 40
 
 # A Mid Boss card waits until all three Rejuvenators are picked up, or this many seconds after the
@@ -56,7 +56,7 @@ mid_boss_card_s = 45
 big_fight_pts = 12
 
 # A Rejuvenator recap always airs. One under threshold_pts, or too soon after a card, goes out once no other
-# card aired for this many seconds.
+# card aired for this many seconds. A base defense waits for that too.
 recap_gap_s = 15
 
 # A comeback airs when a fight ends with a team this many percentage points above its lowest since the last
@@ -68,3 +68,15 @@ comeback_back_s = 150
 # An objective's card also tells the fight before it, if that one ended this many seconds before or less,
 # went the same way and had no card.
 untold_fight_s = 30
+
+# A team at defense_below percent or less that lost a building of its base (a Base Guardian, a Shrine or its
+# Patron) and then killed the attackers "Holds the Base": the first of them dies within defense_start_s
+# of the building, defense_kills or more within defense_s, defense_margin more than the defenders
+# lose since the building fell, and the team gained defense_pts. The card comes defense_settle_s after the last death.
+defense_below = 25
+defense_pts = 3
+defense_kills = 3
+defense_margin = 2
+defense_start_s = 45
+defense_s = 60
+defense_settle_s = 10
