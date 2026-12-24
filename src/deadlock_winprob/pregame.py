@@ -312,7 +312,7 @@ def night_shift_ratings(
         return None, f"This match is in the public list ({mode}), so Night Shift odds stay off."
     loaded = ratings_before(match_id, history) or load_ratings(ratings)
     if loaded is None:
-        return None, "Night Shift odds stay off: no ratings file yet (README, Pre-game ratings)."
+        return None, "Night Shift odds stay off: no ratings file yet (docs/developing.md, Pre-game ratings)."
     return NightShiftRatings.of(loaded), ""
 
 
@@ -328,7 +328,7 @@ def live_night_shift_ratings(
     try:
         return night_shift_ratings(match_id, mode, history, ratings)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None, f"Night Shift odds stay off: {ratings} cannot be read, make it again (README, Pre-game ratings)."
+        return None, f"Night Shift odds stay off: {ratings} cannot be read, make it again (docs/developing.md, Pre-game ratings)."
 
 
 def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:
