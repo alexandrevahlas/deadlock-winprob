@@ -1,6 +1,8 @@
 # Deadlock Win Probability
 
-Live win probability for Deadlock Night Shift broadcasts. When a fight or an objective swings the game, a card on stream shows each team's new odds.
+Live win probability for broadcasts of Night Shift, a tournament series for Deadlock, Valve's six against six game. When a fight or an objective swings the game, a card on stream shows each team's new odds.
+
+A team shown at 70% should win about 70% of the time. On 4,254 ranked matches the model had not seen, the odds were **1.3 points off on average**. It learned from 17,015 others. [All results](#how-good-is-the-).
 
 <img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Wins the Fight, Comeback, Holds the Base, Mid Boss Down, Patron Down and Rejuvenator Buff Recap">
 
@@ -9,6 +11,15 @@ Live win probability for Deadlock Night Shift broadcasts. When a fight or an obj
 - **For the players:** nothing to install. It only needs the match id.
 
 The pictures on this page come from recorded ranked matches, with example teams that did not play them.
+
+## How it works
+
+1. **Match data:** ranked matches at Ascendant and above, the top two ranks, from the [deadlock-api](https://deadlock-api.com) dumps, become [rows of game states](docs/training-data.md): souls, kills, buildings, heroes, respawns.
+2. **Model:** a logistic regression whose weights change with game time. LightGBM did not beat it on the [validation matches](docs/model-report.md), and this one splits every change in the odds exactly into its reasons: a Walker, a team fight, the soul lead.
+3. **Live feed:** the open source deadlock-live-events server, [with a patch](docs/how-it-works.md#live-feed), reads Valve's spectator feed, and the odds are worked out every second. Training and live use the same function for the model's inputs, [checked against the official match data](docs/live-parity.md).
+4. **Cards:** [a set of rules](docs/how-it-works.md#swing-cards-and-causes) picks the swings worth showing, writes the card and sends it to the overlay in OBS.
+
+Built with Python, NumPy, SciPy, scikit-learn, DuckDB and Docker. The pages are plain HTML, CSS and JavaScript.
 
 ## Install, once
 
@@ -80,11 +91,11 @@ A team shown at 70% should win about 70% of the time. The model learned from 17,
 | 125 Night Shift games | about 3 points off on average with the Night Shift correction, 7 without |
 | 111 Night Shift games, before the first fight | the favourite won 68.5% of the time with the players' past results, 53.2% from the heroes alone |
 
-It is a logistic regression whose weights change with game time, so every change in the odds splits exactly into its reasons: a Walker, a team fight, the soul lead. [More numbers, with their intervals](docs/how-it-works.md#the-numbers).
+[More numbers, with their intervals](docs/how-it-works.md#the-numbers).
 
 ## Known limits
 
-- **Not tried yet:** a live game in a Night Shift lobby. Live, it has only run on public matches.
+- **Not tried yet:** a live game in a Night Shift lobby (live, it has only run on public matches), and Windows.
 - **It cannot be ahead of Valve's spectator feed.** Casters inside the lobby see a fight before the panel does, and a broadcast that is ahead of the feed gets its cards late. The start page says by how much.
 - **OBS's own Stream Delay** holds back the overlay too. Adding the overlay after that delay, in a second OBS, should solve it. This has not been tried.
 - **Valve does not send every match.** One connection can open 6 new matches an hour.
@@ -93,7 +104,7 @@ It is a logistic regression whose weights change with game time, so every change
 
 ## More
 
-- **[How it works](docs/how-it-works.md):** the model, the causes, every rule for the cards, the live feed.
+- **[How it works, in full](docs/how-it-works.md):** the model, the causes, every rule for the cards, the live feed.
 - **[Developing](docs/developing.md):** commands, tests, making the model again, what is in each folder, updating by hand.
 - **Reports:** [model](docs/model-report.md), [newer matches](docs/fresh-test.md), [cards](docs/swings-report.md), [odds before the game](docs/pregame-report.md), [Night Shift correction](docs/night-shift-calibration.md), [live feed](docs/live-parity.md), [replays](docs/replay-parity.md), [training data](docs/training-data.md).
 
