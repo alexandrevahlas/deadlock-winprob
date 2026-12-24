@@ -17,7 +17,7 @@ The pictures on this page come from recorded ranked matches, with example teams 
 3. It asks before it installs [uv](https://docs.astral.sh/uv/), the free tool that runs the program. Then the start page opens in your browser.
 4. The start page lists what is missing, with a button for each: [Docker](https://www.docker.com/products/docker-desktop/), the live feed (about 5 minutes and 4 GB of free disk) and the past Night Shift results.
 
-**To try it without a live match,** press **Play it**. A recorded match runs on the overlay and the panel, marked TEST. It needs no Docker.
+**To try it without a live match,** press **Play it**. A recorded match runs on the overlay and the panel, marked TEST. It needs no Docker and no network.
 
 ## Each broadcast
 
@@ -26,7 +26,7 @@ The pictures on this page come from recorded ranked matches, with example teams 
 1. Double-click the same file, and pick the two teams. Amber is on the left.
 2. In OBS, add a **browser source** of 1920 by 1080 and paste the link from **Copy link**. Press **Show a test card** to see where the cards land.
 3. Type the match id and press **Open the match**. If Valve doesn't send it yet, the program waits for it.
-4. Under **Stream delay**, type a game time a few seconds ahead and press **Match** when your stream shows it. The cards then come at the right moment.
+4. Under **Stream delay**, type a game time a few seconds ahead and press **Match** when your stream shows it. The cards then come at the right moment. Don't type your broadcast's own delay instead: this one counts from Valve's spectator feed, which already runs behind the game, so the cards would come late.
 5. For the next match, type its id and press **Switch**. The delay and the OBS link stay.
 
 Leave **Night Shift game** on for Night Shift matches: it counts the players' past results and corrects the odds. Turn it off for any other private match. Public matches are never changed.
@@ -43,8 +43,8 @@ Leave **Night Shift game** on for Night Shift matches: it counts the players' pa
 | Mid Boss | after the kill, from 5 points, or from 8 counting the fight that won it |
 | Patron | always, in the second it falls |
 | Takes the Lead | a fight that changed the favourite, from 10 points |
-| Wins the Fight | any other big fight, from 12 points |
-| Comeback | a team that was under 45% climbs 20 points |
+| Wins the Fight | any other big fight, from 12 points, even if the team is still behind |
+| Comeback | a team that was under 45% climbs 20 points; if it is now ahead, the card says Takes the Lead |
 | Holds the Base | a team at 25% or less loses a building of its base, then kills the attackers |
 | Rejuvenator Buff Recap | always, when the buff ends |
 
@@ -63,7 +63,7 @@ Both hide while the feed is late, so an old % does not stay on stream.
 
 <img src="docs/images/caster-panel.png" width="720" alt="The caster panel: the live odds and their curve, the timeline, and the list of swings with their causes in points">
 
-The **caster panel** has the live odds, their curve, and up to three reasons for each swing, in points. It says what happened to every card, and why one was held back. Cards go out by themselves, or wait for a click. The panel is not delayed, so keep it off stream.
+The **caster panel** has the live odds, their curve, and up to three reasons for each swing, in points. The clock in the dial says which moment the odds are for. The panel also says what happened to every card, and why one was held back. Cards go out by themselves, or wait for a click. It is not delayed, so keep it off stream.
 
 The **match viewer** shows one match on a page of its own: the curve with every kill and objective, and the causes of each swing. Click a hero to see what it adds to its team at 10, 20, 30 and 40 minutes. A sample match opens without a network.
 

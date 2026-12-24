@@ -73,4 +73,4 @@ The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extension
 | `replays.py`, `replay_parity.py` | full match replays through the live code, and their parity check |
 | `Start.command`, `Start.bat`, `first_run.py` | the files to double-click, and what is missing before a live match |
 | `server/` | the live-events server: its Dockerfile and patch, and `replay-events.patch`, which adds a route that reads replay files |
-| `docs/` | how it works, this page, the reports, the README pictures and the Night Shift match ids |
+| `docs/` | how it works, this page, the reports, the README pictures and the Night Shift match ids (from the event pages of edl.gg, cross-checked with dlns-stats.co.uk) |
