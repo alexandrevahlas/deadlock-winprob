@@ -150,7 +150,7 @@ class CardDetector:
         self.watch_bases(row)
         out = []
         for swing in swings:
-            kept = self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing)
+            kept = self.since_told(self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing))
             if swing.on_air and not kept.on_air:
                 self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
             out.append(kept)
@@ -165,6 +165,7 @@ class CardDetector:
             if card is None and (fight_over or wait_over):
                 card = self.comeback(row) or self.big_fight(out, row)
             if card is not None:
+                card = self.since_told(card)
                 self.aired(card, row)
                 if card.trigger == "Mid Boss":
                     self.boss_card_s = row["t_s"]
@@ -223,21 +224,29 @@ class CardDetector:
 
     def since_defense(self, swing: Swing) -> Swing:
         """A fight that began before a base defense was told counts from that card. What is left takes the lead,
-        is a big fight or stays on the panel. A Walker's or a Shrine's card counts from there only if it still
-        airs under the same name: it is never lost."""
+        is a big fight or stays on the panel. An objective's card is never lost (see since_told)."""
         told = self.defense
-        if told is None or swing.start_s > told.end_s or swing.trigger is not None:
+        if told is None or swing.start_s > told.end_s or swing.trigger is not None or (swing.on_air and not swing.lead):
             return swing
         if not swing.on_air and swing.held != "no objective":
             return swing
         rest = between([r for r in swing.rows if r["t_s"] >= told.end_s], None, None)
         gain = self.held_gain(favoured(rest), rest.before_row)
-        if swing.on_air and not swing.lead:
-            same = favoured(rest) == favoured(swing) and self.cause(rest) == self.cause(swing)
-            return rest if same and gain >= self.config.threshold_pts else swing
         if gain >= self.config.lead_pts and takes_lead(rest.before_row, rest.after_row, self.config.lead_pts):
             return replace(rest, on_air=swing.on_air, held=swing.held, lead=True)
         return replace(rest, on_air=False, held="no objective" if gain >= self.config.threshold_pts else TOLD_DEFENSE)
+
+    def since_told(self, swing: Swing) -> Swing:
+        """A card never starts before what the last one said, or the two would contradict each other: one that
+        began earlier shows what its team gained since then. It is not lost when little is left. A Rejuvenator recap
+        sums up its buff whatever was told in it."""
+        told_s = self.quiet_since_s
+        if not swing.on_air or told_s is None or swing.start_s > told_s or swing.trigger in ("End of lanes", "Rejuv push"):
+            return swing
+        rest = between([r for r in swing.rows if r["t_s"] >= told_s], swing.trigger, swing.team, swing.lead)
+        if gained(favoured(swing), rest.before, rest.after) <= 0 or self.cause(rest) != self.cause(swing):
+            return swing
+        return swing if swing.lead and not takes_lead(rest.before_row, rest.after_row, self.config.lead_pts) else rest
 
     def rest_of(self, fight: dict[str, Any], swings: list[Swing]) -> Swing | None:
         """What a fight moved since a base defense told during it, when the detector has no swing for it: the

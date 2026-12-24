@@ -99,6 +99,15 @@ def test_a_rift_gets_its_card_10_seconds_later_from_the_start_of_the_fight():
     assert changes(cards(p, events=BUSY, rifts=rift(220, 0))) == [(230, 0.40, 0.60, "Rift", None)]
 
 
+def test_a_rift_secured_after_a_card_of_its_fight_counts_from_that_card():
+    # Sapphire's Walker told from 74 to 61, then Amber took the rift. From the start of the fight it lost points.
+    p = steps((0, 0.74), (212, 0.61), (240, 0.70))
+
+    swings = cards(p, events=BUSY, changes={210: {"walkers_1": 1}}, rifts=rift(252, 0))
+
+    assert changes(swings)[:2] == [(220, 0.74, 0.61, None, None), (262, 0.61, 0.70, "Rift", None)]
+
+
 def test_a_quiet_rift_gets_its_card_10_seconds_later():
     assert told(cards(steps((0, 0.40), (205, 0.50)), rifts=rift(200, 0))) == [(210, "Rift", None)]
 
