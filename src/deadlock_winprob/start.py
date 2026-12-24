@@ -61,11 +61,11 @@ SAMPLE_SPEED = 8
 SAMPLE_MESSAGES = ("tick", "event", "swing", "rejuv", "urn", "gap", "end")
 PANEL_COMMANDS = ("delay", "pick_team", "add_team", "remove_team", "swap_sides", "keep_sides")
 STATUS_EVERY_S = 0.25
-# The tallest card there can be, with a credit and two rows, so that every other one fits where it stands.
+# The tallest card there can be, with a team above its header, a credit and two rows, so that every other one fits where it stands.
 TEST_CARD = {
     "type": "swing", "id": "test", "test": True, "t_s": 1712, "before": 0.42, "after": 0.58, "flat": False, "trigger": None,
     "card": {
-        "team": 0, "header": "Test Card", "cause": "Walker", "icon": "Walker Down", "header_team": None, "credit": {"team": 0, "text": "has this place"},
+        "team": 0, "header": "Test Card", "cause": "Comeback", "icon": "Comeback", "header_team": 0, "credit": {"team": 0, "text": "has this place"},
         "rows": [{"label": "Souls", "text": ["+10.4k", "+9.6k"]}, {"label": "Kills", "text": ["+4", "+2"]}],
     },
 }  # fmt: skip

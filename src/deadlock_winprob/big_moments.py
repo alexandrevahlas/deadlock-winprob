@@ -16,7 +16,8 @@ recap_gap_s only, and nothing waits for them, except a late recap for a base def
 rift under way, which has a card of its own.
 
 Some of the detector's cards change, so that no change is told twice. A Rejuvenator recap counts from the
-Mid Boss card aired during its buff. A fight that would be named after a Mid Boss already told here counts
+Mid Boss card aired during its buff. A rift's card is named after its team when that team came back or
+takes the lead. A fight that would be named after a Mid Boss already told here counts
 from that card, and a fight in which a base defense was told counts from the defense. And an objective's card
 tells the fight just before it too, when that one went the same way without a card.
 """
@@ -149,7 +150,7 @@ class CardDetector:
         self.watch_bases(row)
         out = []
         for swing in swings:
-            kept = self.since_defense(self.without_repeats(swing) if swing.on_air else swing)
+            kept = self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing)
             if swing.on_air and not kept.on_air:
                 self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
             out.append(kept)
@@ -210,6 +211,15 @@ class CardDetector:
         if takes_lead(rest.before_row, rest.after_row, self.config.lead_pts):
             return replace(rest, lead=True)
         return replace(rest, on_air=False, held="no objective")
+
+    def more_than_a_rift(self, swing: Swing, row: Row) -> Swing:
+        """A rift is worth few points: when the team that took it climbed back or takes the lead, that is the news."""
+        if swing.trigger != "Rift":
+            return swing
+        team = favoured(swing)
+        if (card := self.climbed_back(team, row)) is not None:
+            return card
+        return replace(swing, trigger=None, team=None, lead=True) if takes_lead(swing.before_row, row, self.config.lead_pts) else swing
 
     def since_defense(self, swing: Swing) -> Swing:
         """A fight that began before a base defense was told counts from that card. What is left takes the lead,
@@ -368,14 +378,19 @@ class CardDetector:
         for team in (0, 1):
             if gained(team, self.last_fight["base"]["p_team0"], row["p_team0"]) <= 0:
                 continue
-            rows = self.climb(team, row["t_s"] - self.config.comeback_back_s, self.last_told_s())
-            if rows is None or percent(chance(team, rows[0])) >= self.config.comeback_below:
-                continue
-            if self.held_gain(team, rows[0]) < self.config.comeback_pts:
-                continue
-            lead = takes_lead(rows[0], row, self.config.lead_pts)
-            return between(rows, None if lead else "Comeback", team, lead)
+            if (card := self.climbed_back(team, row)) is not None:
+                return card
         return None
+
+    def climbed_back(self, team: int, row: Row) -> Swing | None:
+        """The team's climb since its lowest point, if it was behind and gained enough for a comeback."""
+        rows = self.climb(team, row["t_s"] - self.config.comeback_back_s, self.last_told_s())
+        if rows is None or percent(chance(team, rows[0])) >= self.config.comeback_below:
+            return None
+        if self.held_gain(team, rows[0]) < self.config.comeback_pts:
+            return None
+        lead = takes_lead(rows[0], row, self.config.lead_pts)
+        return between(rows, None if lead else "Comeback", team, lead)
 
     def climb(self, team: int, from_s: int, told_s: int | None) -> list[Row] | None:
         """The seconds since the team's lowest point from from_s on, or from the card of told_s if it came

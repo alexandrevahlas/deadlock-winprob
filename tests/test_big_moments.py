@@ -269,10 +269,10 @@ def test_a_late_recap_waits_15_seconds_and_for_a_walker_about_to_be_decided(seco
 
 
 def test_a_late_recap_leaves_a_rift_its_card_first():
-    p = steps((0, 0.50), (300, 0.42), (396, 0.54))
+    p = steps((0, 0.62), (300, 0.54), (396, 0.66))
     swings = cards(p, stop=450, rifts=rift(395, 0), **BUFF)
 
-    assert named(swings) == [(405, "Rift", 0.42, 0.54), (420, "Rejuv push", 0.50, 0.54)]
+    assert named(swings) == [(405, "Rift", 0.54, 0.66), (420, "Rejuv push", 0.62, 0.66)]
 
 
 def test_no_card_waits_for_a_late_recap():
@@ -728,6 +728,33 @@ def test_a_comeback_is_not_told_while_another_fight_moves_the_odds():
     swings = cards(p, events=(219, 244), changes={200: {"shrines_1": 1}})
 
     assert 250 not in [s.end_s for s in swings]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize(
+    ("jumps", "expected"),
+    [
+        (((0, 0.15), (160, 0.29), (212, 0.58)), ("Takes the lead", 0.15, 0.58)),  # match 159751302
+        (((0, 0.15), (160, 0.29), (212, 0.40)), ("Comeback", 0.15, 0.40)),
+        (((0, 0.46), (212, 0.58)), ("Takes the lead", 0.46, 0.58)),  # not behind enough for a comeback
+        (((0, 0.15), (212, 0.29)), ("Rift", 0.15, 0.29)),
+        (((0, 0.60), (212, 0.72)), ("Rift", 0.60, 0.72)),
+    ],
+)
+def test_a_comeback_or_a_lead_names_the_card_of_its_rift(jumps, expected, team):
+    p = steps(*[(at, flip(value, team)) for at, value in jumps])
+    swings = cards(p, events=(200, 210), rifts=rift(210, team))
+    name, before, after = expected
+
+    assert named(swings) == [(220, name, flip(before, team), flip(after, team))]
+    assert swing_message(swings[-1], MODEL, CONFIG, DEFAULT_NAMES)["card"]["credit"] == {"team": team, "text": "took the rift", "pickups": None}
+
+
+def test_a_comeback_with_a_rift_counts_from_the_last_card():
+    p = steps((0, 0.36), (160, 0.26), (252, 0.58))
+    swings = cards(p, events=(160, 245), changes={160: {"walkers_1": 1}}, rifts=rift(250, 0))
+
+    assert named(swings) == [(170, "Walker", 0.36, 0.26), (260, "Takes the lead", 0.26, 0.58)]
 
 
 # Beside the other cards

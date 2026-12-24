@@ -86,6 +86,8 @@ SCENES = {
     "split recap": scene(recap(0.231, 0.672, [2, 1], 1), shot=True),
     "flat recap": scene(recap(0.52, 0.55, [3, 0], 0), shot=True),
     "rift": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT])),
+    "lead with a rift": scene(message(0.26, 0.58, lead=True, rifts=[RIFT]), shot=True),
+    "comeback with a rift, long names": scene(message(0.11, 0.49, trigger="Comeback", team=0, rifts=[RIFT], names=LONG), team_names=list(LONG)),
     "end of lanes": scene(message(0.50, 0.802, trigger="End of lanes", team=0), shot=True),
     "same printed percent": scene({**message(0.602, 0.604, WALKER), "flat": False}, shot=True),
     "no logos": scene(message(0.787, 0.378, lead=True), team_logos=["", ""]),
