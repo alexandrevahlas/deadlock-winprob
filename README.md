@@ -4,6 +4,8 @@ Live win probability for broadcasts of Night Shift, a tournament series for Dead
 
 A team shown at 70% should win about 70% of the time. On 4,254 ranked matches the model had not seen, the odds were **1.3 points off on average**. It learned from 17,015 others. [All results](#how-good-is-the-).
 
+<img src="docs/images/card-in-motion.webp" width="720" alt="Two swing cards glide in, and the dial and both % count from the odds before to the odds after: Walker Down, 32% to 57%, and Buff Enjoyers Takes the Lead, 18% to 65%">
+
 <img src="docs/images/swing-cards.png" width="720" alt="Eight cards, each a half circle split between the two teams with both win probabilities under it: Walker Down, Takes the Lead, Wins the Fight, Comeback, Holds the Base, Mid Boss Down, Patron Down and Rejuvenator Buff Recap">
 
 - **On stream:** an overlay for OBS, empty until something happens.
