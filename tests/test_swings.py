@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
 from swing_fixtures import rows, step
 
@@ -133,7 +135,7 @@ def test_every_default_comes_from_the_config_file():
 
     assert config == SwingConfig(
         threshold_pts=8, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=40, mid_boss_settle_s=20, objective_settle_s=10,
-        lanes_end_guardians=3, lanes_end_floor_s=540, lanes_end_cap_s=840,
+        lanes_end_guardians=3, lanes_end_floor_s=360, lanes_end_cap_s=840,
     )
 
 
@@ -279,7 +281,7 @@ def test_a_mid_boss_without_rejuvenator_info_fires_after_the_settle_time():
 
 
 def test_a_building_before_the_end_of_lanes_is_held():
-    swings = detect_swings(rows(steps((0, 0.50), (110, 0.60)), changes={110: {"walkers_0": 1}}), LANING)
+    swings = detect_swings(rows(steps((0, 0.50), (110, 0.60)), changes={110: {"walkers_0": 1}}, stop=350), LANING)
 
     assert [(s.end_s, s.on_air, s.held) for s in swings] == [(130, False, "laning")]
 
@@ -431,10 +433,11 @@ def test_lanes_end_when_a_walker_falls_first_and_it_keeps_its_own_card():
     assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [(731, "End of lanes", 0.35, 0.43), (741, None, 0.43, 0.56)]
 
 
-def test_a_walker_before_nine_minutes_ends_the_lanes_at_nine():
-    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 1}, 500: {"walkers_0": 1}}
+@pytest.mark.parametrize(("walker_s", "card_s"), [(350, 360), (500, 500)])
+def test_a_walker_ends_the_lanes_but_not_before_six_minutes(walker_s, card_s):
+    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 1}, walker_s: {"walkers_0": 1}}
 
-    assert lanes(detect_swings(rows(steps((0, 0.60)), changes=changes, stop=700), LANING)) == [(540, 0, 0.60, 0.60)]
+    assert lanes(detect_swings(rows(steps((0, 0.60)), changes=changes, stop=700), LANING)) == [(card_s, 0, 0.60, 0.60)]
 
 
 def test_a_rift_in_the_fight_the_lanes_ended_in_does_not_tell_them_again():
@@ -457,12 +460,19 @@ def test_a_walker_right_after_the_end_of_lanes_does_not_wait():
     assert [(s.end_s, s.before, s.after) for s in swings if s.on_air] == [(711, 0.50, 0.43), (741, 0.43, 0.56)]
 
 
-def test_lanes_end_at_nine_minutes_if_three_guardians_fell_before():
-    changes = {100: NO_GUARDIANS, 300: {"guardians_0": 3}}
+@pytest.mark.parametrize(("third_s", "card_s"), [(300, 360), (480, 480)])
+def test_lanes_end_with_the_third_guardian_but_not_before_six_minutes(third_s, card_s):
+    changes = {100: NO_GUARDIANS, 200: {"guardians_0": 2}, third_s: {"guardians_0": 1}}
 
     swings = detect_swings(rows(steps((0, 0.60)), changes=changes, start=100, stop=700), LANING)
 
-    assert lanes(swings) == [(540, 0, 0.60, 0.60)]
+    assert lanes(swings) == [(card_s, 0, 0.60, 0.60)]
+
+
+def test_a_stream_joined_at_seven_minutes_after_the_third_guardian_has_no_end_of_lanes():
+    swings = detect_swings(rows(steps((0, 0.60)), changes={420: {"guardians_0": 3}}, start=420, stop=700), LANING)
+
+    assert lanes(swings) == []
 
 
 def test_lanes_end_at_fourteen_minutes_at_the_latest_and_never_on_a_late_join():

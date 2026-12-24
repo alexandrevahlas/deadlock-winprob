@@ -65,13 +65,14 @@ class SwingConfig:
     max_fight_s: int
     mid_boss_settle_s: int
     lanes_end_guardians: int = 3
-    lanes_end_floor_s: int = 540
+    lanes_end_floor_s: int = 360
     lanes_end_cap_s: int = 840
     lead_pts: float = 10
     objective_settle_s: int = 10
     # The cards of big_moments.py.
     mid_boss_pts: float = 5
     mid_boss_small_s: int = 30
+    mid_boss_fight_s: int = 60
     mid_boss_card_s: int = 45
     big_fight_pts: float = 12
     comeback_pts: float = 20

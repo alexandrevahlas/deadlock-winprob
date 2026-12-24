@@ -216,8 +216,9 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     won = [cause for cause in taken if gained[cause] > 0]
     if won:
         return max(won, key=lambda cause: (gained[cause], cause))
-    if "Shrine" in taken:
-        return "Shrine"  # both teams lost Shrines, so their points cancel out
+    for cause in ("Shrine", "Walker"):
+        if cause in taken:
+            return cause  # both teams lost one, so their points cancel out
     if after[f"guardians_{team}"] > before[f"guardians_{team}"] and gained["Guardian"] == max(pts for cause, pts in gained.items() if cause != PREGAME_CAUSE):
         return "Guardian"
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0

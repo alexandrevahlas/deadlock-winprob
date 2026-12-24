@@ -32,6 +32,13 @@ FORMAT_VERSION = 2  # 2: hero weights and respawn wait (module 06)
 CLAIM_CAP_S = 600  # "never claimed" counts as a claim this long ago; older claims are clipped to it
 LOG_RATIO_LIMIT = 2.0
 KNOTS_S = (180, 600, 1200, 1800, 2400, 3000)  # time curve of the logistic models
+# Too few training matches lose a Walker before the snapshot at 9:00, or keep a lane Guardian after 30:00, to
+# weigh one there: the curve would run on to 40 points and more. So a Walker keeps its weight of the first of
+# these times before it, and a Guardian its own after 30:00. Snapshots hold the game 2 seconds after their
+# stamp (training_data.py). Between the two times of WALKERS_LINE_S, 9:00 and 12:00, no snapshot shows how the
+# weight of a Walker moves: a straight line, where the curve bends to almost nothing at 10:00.
+WALKERS_LINE_S = (542, 722)
+GUARDIANS_LAST_S = 1802
 
 # Inputs that flip sign when the teams are swapped. The logistic models use only these.
 DIFF_INPUTS = (
@@ -186,12 +193,29 @@ def time_basis(t_s: np.ndarray) -> np.ndarray:
     return basis
 
 
+def input_basis(name: str, t_s: np.ndarray) -> np.ndarray:
+    """time_basis for one input: see WALKERS_LINE_S and GUARDIANS_LAST_S."""
+    t = np.asarray(t_s, dtype=float)
+    if name == "guardians_diff":
+        return time_basis(np.minimum(t, GUARDIANS_LAST_S))
+    if name != "walkers_diff":
+        return time_basis(t)
+    first, last = WALKERS_LINE_S
+    at_first, at_last = time_basis(np.array([first, last]))
+    share = np.clip((t - first) / (last - first), 0, 1)[:, None]
+    return np.where((t < last)[:, None], (1 - share) * at_first + share * at_last, time_basis(t))
+
+
 def _logistic_design(rows: list[FeatureRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> np.ndarray:
-    """Each sign-flipping input, then each hero sign, times each time-basis weight. Flips sign
+    """Each sign-flipping input, then each hero sign, times each of its time-basis weights. Flips sign
     exactly under a team swap."""
     diffs = np.hstack([_matrix(rows, inputs), _hero_matrix(rows, heroes)])
-    basis = time_basis(np.array([r["t_s"] for r in rows]))
-    return (diffs[:, :, None] * basis[:, None, :]).reshape(len(rows), -1)
+    t_s = np.array([r["t_s"] for r in rows])
+    design = diffs[:, :, None] * time_basis(t_s)[:, None, :]
+    for i, name in enumerate(inputs):
+        if name in ("walkers_diff", "guardians_diff"):
+            design[:, i] = diffs[:, i, None] * input_basis(name, t_s)
+    return design.reshape(len(rows), -1)
 
 
 def _fit_logistic(rows: list[TrainingRow], inputs: tuple[str, ...], heroes: tuple[int, ...] = ()) -> dict[str, Any]:

@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from deadlock_winprob.model import LOG_RATIO_LIMIT, Model, calibrated, hero_signs, model_inputs, time_basis
+from deadlock_winprob.model import KNOTS_S, LOG_RATIO_LIMIT, Model, calibrated, hero_signs, input_basis, model_inputs
 
 # Model input -> the cause viewers see.
 CAUSE_OF_INPUT = {
@@ -46,11 +46,10 @@ def input_weights(model: Model, t_s: int) -> dict[str, float]:
     if model.kind not in ("logistic", "game_state_logistic"):
         raise ValueError(f"an exact split needs the logistic model, not {model.kind}")
     names = [*model.fitted["inputs"], *(f"hero_{hero_id}" for hero_id in model.fitted["heroes"])]
-    basis = time_basis(np.array([t_s]))[0]
-    w = np.array(model.fitted["weights"]).reshape(len(names), len(basis))
-    s = np.array(model.fitted["scale"]).reshape(len(names), len(basis))
+    w = np.array(model.fitted["weights"]).reshape(len(names), len(KNOTS_S))
+    s = np.array(model.fitted["scale"]).reshape(len(names), len(KNOTS_S))
     slope = model.slope_at(t_s)
-    return {name: slope * float((w[i] * basis / s[i]).sum()) for i, name in enumerate(names)}
+    return {name: slope * float((w[i] * input_basis(name, np.array([t_s]))[0] / s[i]).sum()) for i, name in enumerate(names)}
 
 
 def _even_game_p(model: Model, logits: list[float]) -> list[float]:
