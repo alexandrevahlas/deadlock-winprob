@@ -538,7 +538,7 @@ def test_a_match_without_a_cut_says_the_same_as_before(files, live, monkeypatch)
         expected = list(pipeline(events, MODEL, LOOSE))
         for page in (panel, overlay):
             await page.until(lambda m: m["type"] == "end")
-            assert [m for m in page.seen if m["type"] not in ("settings", "teams", "status")] == expected
+            assert [m for m in page.seen if m["type"] not in ("pages", "settings", "teams", "status")] == expected
         assert not [m for m in panel.of("status") if "why" in m["feed"]]
         assert {m["why"] for m in start.of("match")} == {""}
 

@@ -277,7 +277,7 @@ def test_an_overlay_refreshed_before_the_next_match_starts_shows_nothing_of_the_
         await overlay.switched()
         refreshed = await desk.page("overlay")
         await asyncio.sleep(0.5)
-        assert [m["type"] for m in refreshed.seen] == ["settings"]
+        assert [m["type"] for m in refreshed.seen] == ["pages", "settings"]
 
     evening(files, api, play)
 

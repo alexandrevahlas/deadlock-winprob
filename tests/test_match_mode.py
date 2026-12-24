@@ -184,5 +184,6 @@ def test_the_live_server_asks_again_for_the_same_piece_and_never_takes_a_cut_for
 
     assert "+            .connect_timeout(Duration::from_secs(3))\n+            .read_timeout(Duration::from_secs(5))" in patch
     assert "+const MAX_TRANSIENT_RETRIES: u32 = 300;" in patch and "+const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);" in patch
-    assert "+const MAX_DELTAFRAME_RETRIES: u32 = 20;" in patch
+    assert "+const MAX_DELTAFRAME_RETRIES: u32 = 120;" in patch  # 60 s for a piece that is not there yet
+    assert "+const DELTAFRAME_RETRY_DELAY: Duration = Duration::from_millis(500);" in patch
     assert "-                    BroadcastHttpClientError::StatusCode(http::StatusCode::NOT_FOUND) => None," in patch

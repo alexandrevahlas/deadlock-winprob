@@ -463,7 +463,7 @@ def test_an_overlay_opened_during_a_stall_hears_that_it_is_late_before_any_perce
     asyncio.run(at.server.handler(page))
 
     kinds = [m["type"] for m in page.got]
-    assert kinds == (["settings", "late", "tick"] if late else ["settings", "tick"])
+    assert kinds == ["pages", "settings", *(["late"] if late else []), "tick"]
 
 
 # The sync
