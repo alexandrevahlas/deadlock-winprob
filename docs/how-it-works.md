@@ -1,6 +1,18 @@
 # How it works
 
-The short version and the diagram are in the [README](../README.md#how-it-works).
+The short version is in the [README](../README.md).
+
+```
+training:  deadlock-api match dumps ─────────────────────> GameState ─┐
+                                                                      ├─> features() ─> model ─> P(Team0 wins)
+live:      spectator feed ─> patched live-events server ─> GameState ─┘                            │
+                                                                                                   v
+           Night Shift history ─> player ratings ─> pre-game edge (first 10 min) ──────────> shown %
+                                                                                                   │
+                                           swing detector (game-state %), causes ─> overlay.html, panel.html
+```
+
+One feature function serves training, live and replay, and a parity check compares live states with the official match data second by second.
 
 ## Model
 
@@ -27,6 +39,26 @@ The logistic's change in logit between two moments splits exactly into one term 
 - The card names the event or its team, with the picture of the objective or the logo of the team in its middle, or the emblem of its side when it has no logo. It shows both teams' probability, what it was before, and the kills and souls of the fight; the caster panel shows the three largest causes in the team's favour with their points; causes against it are not listed, so they can add up to more than the swing. It also has a timeline of every kill and objective.
 
 Thresholds, hold and cooldown times are in `config/swings.toml`; how long a card stays on screen (8 seconds) and where it stands are in `config/stream.toml`.
+
+## The numbers
+
+All of them come from the reports in this folder, with 95% intervals.
+
+| | |
+|---|---|
+| Training data | 17,015 Ascendant+ ranked matches since the newest big patch (134,063 game-state rows); test is the newest 4,254 matches |
+| Test log loss | 0.550 [0.543, 0.558], vs 0.693 for 50/50 and 0.575 for net worth alone |
+| Test calibration (ECE) | 0.013 [0.009, 0.024] |
+| Fresh matches (1,441, newer than any used) | log loss 0.562 [0.548, 0.575], ECE 0.021, AUC 0.769 |
+| Favourite wins | 61% of the time at 0 to 10 min, 69% at 10 to 20, 78% at 20 to 30, 83% after 30 |
+| Night Shift games (56) | log loss 0.512 [0.451, 0.577], favourite wins 77% |
+| Pre-game odds (111 Night Shift games after 2026-10-01) | favourite wins 68.5% with player ratings vs 53.2% from heroes alone; log loss gain 0.095 [0.008, 0.175] |
+| Swing cards (8 recorded matches) | 50 of the 51 causes the match data can check match it (58 cards on air, 22 held back); 3.6 cards on air per 10 minutes, up to 8 |
+| Live parity (8 recorded matches) | at most 2.3 points of probability between live and official states at stats snapshots; winner right in 8 of 8 |
+
+Calibration error (ECE) is how far the % shown is, on average, from how often teams really won: 0.013 is 1.3 points.
+
+Two weights were changed after these numbers were measured, for an early Walker and for a lane Guardian still up after 30:00. That touches 11 of the 134,063 rows, and the loss on validation matches went from 0.5639 to 0.5637. The test matches were not opened again.
 
 ## Night Shift odds
 

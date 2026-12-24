@@ -5,7 +5,7 @@ Usage:
   uv run python -m deadlock_winprob.live_runner live <match_id> [--broadcast-url URL] [--model PATH] [--out FILE]
   uv run python -m deadlock_winprob.live_runner replay <recording> [--model PATH] [--out FILE] [--speed N | --fast]
 
-The server is the deadlock-live-events image built with server/live-events.patch (see the README).
+The server is the deadlock-live-events image built with server/live-events.patch (see docs/developing.md).
 The match is spectated once for its broadcast URL, unless --broadcast-url gives it; the stream and
 every reconnect then go through that URL.
 """
