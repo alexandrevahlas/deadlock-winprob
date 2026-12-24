@@ -180,6 +180,7 @@ SCENES = {
     "joined at 2:06": scene(*seconds(126, 700), status()),
     "a hole before 1:00": scene(*seconds(0, 20), gap(20, 50), *seconds(50, 700), status()),
     "a hole before 10:00": scene(*seconds(0, 200), gap(200, 300), *seconds(300, 700), status()),
+    "urn out of time": scene(*seconds(1000, 1300), {**URN, "team": None, "souls": 0}, status()),
     "carried into a hole": scene(*seconds(1000, 1250), CARRIED, steps=[
         {"at": 1}, {"at": 2, "messages": [gap(1250, 1320), *seconds(1320, 1330)]}, {"at": 3, "messages": [{**URN, "returned_s": 1331}]},
     ]),
@@ -575,6 +576,12 @@ def test_a_mid_boss_and_an_urn_that_were_seen_are_said_as_always(name):
 
     assert "seen since" not in seen["page"]
     assert "revive left" in seen["rejuv"]["text"] and "Leviathan returned it at 21:40, +2814 souls" in seen["page"]
+
+
+def test_an_urn_nobody_returned_is_said_to_have_run_out_of_time():
+    page = view("urn out of time")["page"]
+
+    assert "the urn ran out of time at 21:40, no souls" in page and "returned it" not in page
 
 
 @pytest.mark.parametrize("name", ["next match after a hole", "next match in the same program"])
