@@ -1,5 +1,5 @@
 import { Chart, delayedText, eventAction, favourite, heroText, matchText, minuteAgo, nightShiftNote } from "/chart.js";
-/* global changeText, clock, isStill, listTitle, liveDial, percents, showNow, swingDial -- from dial.js */
+/* global changeText, clock, isStill, listTitle, liveDial, loadNewPages, percents, showNow, swingDial -- from dial.js */
 
 const SIDES = ["Amber", "Sapphire"];
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,6 @@ let match = null; // {header, ticks, events, swings, gaps, players, end, ...}
 let teams = {}; // the teams that can be picked for a side: name -> logo file, "" without one
 let icons = {}; // what fell -> its picture, for the small dials
 let drawing = false;
-let updated = false; // the program was updated: this page loads its new files once it is back
 let delay = 0; // the spoiler delay in use, in seconds
 
 const teamName = (side) => match.header.teams?.[side] || SIDES[side];
@@ -33,14 +32,14 @@ const send = (cmd, fields = {}) => {
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}/ws`);
-  socket.onopen = () => { if (updated) location.reload(); $("offline").hidden = true; send("home"); };
+  socket.onopen = () => { $("offline").hidden = true; send("home"); };
   socket.onclose = () => { $("offline").hidden = false; setTimeout(connect, 2000); };
   socket.onmessage = (event) => receive(JSON.parse(event.data));
 }
 
 function receive(message) {
   if (message.type === "home") drawHome(message);
-  else if (message.type === "updated") updated = true;
+  else if (message.type === "pages") loadNewPages(message);
   else if (message.type === "teams" && match) { match.header.teams = message.names; closeHero(); scheduleDraw(); }
   else if (message.type === "delay") showDelay(message.delay_s);
   else if (message.type === "heroes" && match) showHeroes(message);

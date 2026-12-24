@@ -36,7 +36,7 @@ from deadlock_winprob.model import Model
 from deadlock_winprob.live_runner import Players
 from deadlock_winprob.pregame import LIST_UNREADABLE, MIN_RATED, NightShiftRatings, Ratings, night_shift_ratings, read_history
 from deadlock_winprob.sides import last_teams
-from deadlock_winprob.stream_server import ASSETS, FRONTEND, MAX_MESSAGE_BYTES, StreamServer, allowed_origins, feed, static_page
+from deadlock_winprob.stream_server import ASSETS, FRONTEND, MAX_MESSAGE_BYTES, PAGES_MESSAGE, StreamServer, allowed_origins, feed, static_page
 from deadlock_winprob.teams import STARTING_TEAMS, clean_name
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import Files, Viewer, load_model
@@ -232,8 +232,6 @@ class Start:
                     traceback.print_exc()
                     lines = self.setup_message["lines"] if self.setup_message else []
                 if self.setup.updated:
-                    pages = self.server.starts | self.server.panels | self.server.overlays | self.viewer.clients
-                    broadcast(pages, encode({"type": "updated"}))
                     raise Updated
                 if self.setup_message is None or lines != self.setup_message["lines"]:
                     self.setup_message = {"type": "setup", "lines": lines}
@@ -507,6 +505,7 @@ class Start:
         if client.request.path != "/start":
             await self.server.handler(client)
             return
+        await client.send(PAGES_MESSAGE)
         self.server.starts.add(client)
         try:
             await client.send(encode(self.server.settings_message()))

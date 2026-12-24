@@ -514,8 +514,6 @@ function offline(yes) {
     document.body.classList.toggle("offline", yes);
 }
 
-let updated = false, reload = false;  // after an update this page loads its new files, once the program is back
-
 function connect() {
     socket = new WebSocket("ws://" + location.host + "/panel");
     socket.onopen = () => {
@@ -523,10 +521,9 @@ function connect() {
         clearGame();  // the server sends the whole game again, or knows only the next one
     };
     socket.onmessage = (event) => {
-        if (reload) return location.reload();
         const message = JSON.parse(event.data);
         if (message.type === "settings") { settings = message; renderSettings(); }
-        else if (message.type === "updated") updated = true;
+        else if (message.type === "pages") loadNewPages(message);
         else if (message.type === "tick") {
             ticks.push(message); renderProb(); renderRejuv(); renderUrn(); drawCurve();
             document.getElementById("pregame").textContent = message.pregame ? "Night Shift odds on" : "Night Shift odds off";
@@ -552,7 +549,6 @@ function connect() {
         else if (message.type === "end") { feedError = message.error || ""; renderFeed({state: "ended"}, feedError); }
     };
     socket.onclose = () => {
-        reload = updated;
         offline(true);
         setTimeout(connect, 1000);
     };

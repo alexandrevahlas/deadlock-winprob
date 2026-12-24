@@ -7,7 +7,6 @@ const LINK = "http://localhost:" + location.port + "/overlay.html";
 let socket = null, last = null;
 let settings = null, match = null, status = null, teams = {};
 let next = null;  // the teams picked for the next match, null as long as they stay
-let updated = false, reload = false;  // after an update this page loads its new files, once the program is back
 let form = null;  // the open team form: {pick, side, from, saving}
 
 function send(message) {
@@ -312,7 +311,7 @@ function heard(m) {
         byId("sides").querySelector("span").textContent = rest.length ? " " + rest.join(" ") : "";
     }
     else if (m.type === "setup") showSetup(m.lines);
-    else if (m.type === "updated") updated = true;
+    else if (m.type === "pages") loadNewPages(m);
     else if (m.type === "public") showPublic(m);
     else if (m.type === "clock_matched") clockMatched(m);
     else if (m.type === "refused") say("refused", m.text);
@@ -322,12 +321,10 @@ function heard(m) {
 function connect() {
     socket = new WebSocket("ws://" + location.host + "/start");
     socket.onmessage = (event) => {
-        if (reload) return location.reload();
         byId("offline").hidden = true;
         heard(JSON.parse(event.data));
     };
     socket.onclose = () => {
-        reload = updated;
         byId("offline").hidden = false;
         setTimeout(connect, 1000);
     };

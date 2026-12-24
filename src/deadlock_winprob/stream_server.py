@@ -13,6 +13,7 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 import argparse
 import asyncio
 import errno
+import hashlib
 import json
 import math
 import os
@@ -76,6 +77,16 @@ RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
+
+
+def pages_version(folder: Path) -> str:
+    files = [path for path in sorted(folder.rglob("*")) if path.suffix in CONTENT_TYPES]
+    return hashlib.sha256(b"".join(path.read_bytes() for path in files)).hexdigest()[:12]
+
+
+# The first message of every connection. A page left open while the program was updated and started again
+# finds another version than its own, and loads its new files.
+PAGES_MESSAGE = json.dumps({"type": "pages", "version": pages_version(FRONTEND)})
 
 
 def sync_offset(stream_clock_s: float, feed_clock_s: float) -> dict[str, float]:
@@ -497,6 +508,7 @@ class StreamServer:
     async def handler(self, connection: ServerConnection) -> None:
         path = connection.request.path if connection.request else ""
         if path == "/panel":
+            await connection.send(PAGES_MESSAGE)
             self.panels.add(connection)
             await connection.send(encode(self.settings_message()))
             await connection.send(encode(self.teams_message()))
@@ -517,6 +529,7 @@ class StreamServer:
             finally:
                 self.panels.discard(connection)
         elif path == "/overlay":
+            await connection.send(PAGES_MESSAGE)
             self.overlays.add(connection)
             await connection.send(encode(self.settings.public()))
             if self.test_card:
