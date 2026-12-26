@@ -24,10 +24,11 @@ tells the fight just before it too, when that one went the same way without a ca
 
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
 
 from deadlock_winprob.swings import (
     OBJECTIVES,
+    Fight,
+    Row,
     Swing,
     SwingConfig,
     SwingDetector,
@@ -44,8 +45,6 @@ TOLD_DEFENSE = "told by the base defense card"
 BASE = ("barrack_bosses", "shrines", "patrons")  # the buildings of a base, as features
 DEFENSE_LATE_S = 30  # after the last death of a defense, its card says nothing new
 LATE = ("small change", "cooldown", "pre-game edge")  # why the detector holds back a recap that airs later all the same
-
-Row = dict[str, Any]
 
 
 def chance(team: int, row: Row) -> float:
@@ -65,20 +64,8 @@ def shown_gain(team: int, before: Row, after: Row) -> float:
     )
 
 
-def between(rows: list[Row], trigger: str | None, team: int | None, lead: bool = False) -> Swing:
-    before, after = rows[0], rows[-1]
-    return Swing(
-        start_s=before["t_s"] + 1,
-        end_s=after["t_s"],
-        before=before["p_team0"],
-        after=after["p_team0"],
-        trigger=trigger,
-        team=team,
-        lead=lead,
-        before_row=before,
-        after_row=after,
-        rows=rows,
-    )
+def swing_over(rows: list[Row], trigger: str | None = None, team: int | None = None, lead: bool = False) -> Swing:
+    return Swing.between(rows[0], rows[-1], trigger=trigger, team=team, lead=lead, rows=rows)
 
 
 class CardDetector:
@@ -99,7 +86,7 @@ class CardDetector:
         """Nothing is measured across seconds that were not seen."""
         self.rows: list[Row] = []
         self.boss_s: int | None = None  # when the last Mid Boss died, while it has no card
-        self.last_fight: dict[str, Any] | None = None  # the last one that ended
+        self.last_fight: Fight | None = None  # the last one that ended
         self.untold: Swing | None = None  # the last fight with no objective, until a card airs
         self.base_fell: list[tuple[int, int]] = []  # (second, team that lost it) of the buildings of a base
         # (second, team) of each death, as the heroes alive tell it and as the kills do.
@@ -125,7 +112,7 @@ class CardDetector:
         elif self.recap_can_air(row):
             recap, self.recap = self.recap, None
             rows = [*recap.rows, *(r for r in self.rows if r["t_s"] > recap.end_s)]
-            out.append(replace(between(rows, recap.trigger, recap.team), extra=True))
+            out.append(replace(swing_over(rows, recap.trigger, recap.team), extra=True))
             self.quiet_since_s = row["t_s"]
         return out
 
@@ -140,9 +127,9 @@ class CardDetector:
         if self.recap is None:
             return False
         fight, rift = self.detector.fight, self.detector.rift
-        if fight is not None and fight["building"] is not None:
+        if fight is not None and fight.building is not None:
             return False
-        if rift is not None and not rift["early"]:
+        if rift is not None and not rift.early:
             return False
         return self.quiet(row)
 
@@ -161,29 +148,16 @@ class CardDetector:
         self.rows = [*self.rows, row][-KEPT_S:]
         self.watch_mid_boss(row)
         self.watch_bases(row)
-        out = []
-        for swing in swings:
-            kept = self.since_told(
-                self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing)
-            )
-            if swing.on_air and not kept.on_air:
-                self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
-            out.append(kept)
+        out = [self.told_once(swing, row) for swing in swings]
+        if any(swing.on_air and not kept.on_air for swing, kept in zip(swings, out)):
+            self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
         if fight_over and (rest := self.rest_of(fight, swings)) is not None:
             out.append(rest)
         on_air = [s for s in out if s.on_air]
         if self.detector.lanes_done and all(s.extra for s in on_air):
             if fight_over:
                 self.last_fight = fight
-            wait_over = self.last_card_s == row["t_s"] - self.config.cooldown_s and not self.moving(row)
-            card = self.mid_boss_card(row) or self.base_defense(row)
-            if card is None and (fight_over or wait_over):
-                card = self.comeback(row) or self.big_fight(out, row)
-            if card is not None:
-                card = self.since_told(card)
-                self.aired(card, row)
-                if card.trigger == "Mid Boss":
-                    self.boss_card_s = row["t_s"]
+            if (card := self.added_card(out, row, fight_over)) is not None:
                 told = "Mid Boss" if card.trigger == "Mid Boss" else None  # not listed a second time as held
                 kept = [replace(s, on_air=False, held="cooldown") if s.on_air else s for s in out if s.trigger != told]
                 return [*kept, card]
@@ -193,6 +167,26 @@ class CardDetector:
             if swing.held == "no objective":
                 self.untold = swing
         return out
+
+    def told_once(self, swing: Swing, row: Row) -> Swing:
+        """The detector's swing without what another card has told."""
+        if swing.on_air:
+            swing = self.without_repeats(self.more_than_a_rift(swing, row))
+        return self.since_told(self.since_defense(swing))
+
+    def added_card(self, swings: list[Swing], row: Row, fight_over: bool) -> Swing | None:
+        """The card this second gets when the detector has none for it."""
+        wait_over = self.last_card_s == row["t_s"] - self.config.cooldown_s and not self.moving(row)
+        card = self.mid_boss_card(row) or self.base_defense(row)
+        if card is None and (fight_over or wait_over):
+            card = self.comeback(row) or self.big_fight(swings, row)
+        if card is None:
+            return None
+        card = self.since_told(card)
+        self.aired(card, row)
+        if card.trigger == "Mid Boss":
+            self.boss_card_s = row["t_s"]
+        return card
 
     def names_mid_boss(self, swing: Swing) -> bool:
         return swing.trigger == "Mid Boss" or (
@@ -221,7 +215,7 @@ class CardDetector:
         told_s = self.boss_card_s
         if told_s is None or swing.start_s > told_s or not self.names_mid_boss(swing):
             return self.with_untold_fight(swing)
-        rest = between([r for r in swing.rows if r["t_s"] >= told_s], None, None)
+        rest = swing_over([r for r in swing.rows if r["t_s"] >= told_s])
         if self.held_gain(favoured(rest), rest.before_row) < self.config.threshold_pts:
             return replace(rest, on_air=False, held=TOLD)
         if self.cause(rest) in OBJECTIVES and not self.names_mid_boss(rest):
@@ -237,11 +231,9 @@ class CardDetector:
         team = favoured(swing)
         if (card := self.climbed_back(team, row)) is not None:
             return card
-        return (
-            replace(swing, trigger=None, team=None, lead=True)
-            if takes_lead(swing.before_row, row, self.config.lead_pts)
-            else swing
-        )
+        if takes_lead(swing.before_row, row, self.config.lead_pts):
+            return replace(swing, trigger=None, team=None, lead=True)
+        return swing
 
     def since_defense(self, swing: Swing) -> Swing:
         """A fight that began before a base defense was told counts from that card. What is left takes the lead,
@@ -251,7 +243,7 @@ class CardDetector:
             return swing
         if not swing.on_air and swing.held != "no objective":
             return swing
-        rest = between([r for r in swing.rows if r["t_s"] >= told.end_s], None, None)
+        rest = swing_over([r for r in swing.rows if r["t_s"] >= told.end_s])
         gain = self.held_gain(favoured(rest), rest.before_row)
         if gain >= self.config.lead_pts and takes_lead(rest.before_row, rest.after_row, self.config.lead_pts):
             return replace(rest, on_air=swing.on_air, held=swing.held, lead=True)
@@ -269,25 +261,22 @@ class CardDetector:
             or swing.trigger in ("End of lanes", "Rejuv push")
         ):
             return swing
-        rest = between([r for r in swing.rows if r["t_s"] >= told_s], swing.trigger, swing.team, swing.lead)
+        rest = swing_over([r for r in swing.rows if r["t_s"] >= told_s], swing.trigger, swing.team, swing.lead)
         if gained(favoured(swing), rest.before, rest.after) <= 0 or self.cause(rest) != self.cause(swing):
             return swing
         return swing if swing.lead and not takes_lead(rest.before_row, rest.after_row, self.config.lead_pts) else rest
 
-    def rest_of(self, fight: dict[str, Any], swings: list[Swing]) -> Swing | None:
+    def rest_of(self, fight: Fight, swings: list[Swing]) -> Swing | None:
         """What a fight moved since a base defense told during it, when the detector has no swing for it: the
         points lost before the defense can hide those gained after it."""
-        if self.defense is None or fight["base"]["t_s"] >= self.defense.end_s or any(s.trigger is None for s in swings):
+        if self.defense is None or fight.base["t_s"] >= self.defense.end_s or any(s.trigger is None for s in swings):
             return None
         rows = self.since(self.defense.end_s)
-        rest = (
-            None
-            if rows is None
-            else self.since_defense(
-                replace(between(rows, None, None), start_s=self.defense.end_s, on_air=False, held="no objective")
-            )
-        )
-        return rest if rest is not None and rest.held == "no objective" else None
+        if rows is None:
+            return None
+        rest = replace(swing_over(rows), start_s=self.defense.end_s, on_air=False, held="no objective")
+        rest = self.since_defense(rest)
+        return rest if rest.held == "no objective" else None
 
     def with_untold_fight(self, swing: Swing) -> Swing:
         """A fight's card, from the start of the fight just before it if that one had no card and went the
@@ -302,7 +291,7 @@ class CardDetector:
         rows, team = self.since(untold.start_s - 1), favoured(swing)
         if rows is None or shown_gain(team, rows[0], rows[-1]) < shown_gain(team, swing.before_row, swing.after_row):
             return swing
-        longer = between(rows, None, swing.team, swing.lead)
+        longer = swing_over(rows, None, swing.team, swing.lead)
         return longer if swing.lead or self.cause(longer) == self.cause(swing) else swing
 
     # The added cards
@@ -345,14 +334,14 @@ class CardDetector:
         if team is None or rows is None or not self.free(row):
             return None
         if fight is not None and (
-            fight["mid_boss_s"] is not None or fight["building"] is not None or took_building(team, fight["base"], row)
+            fight.mid_boss_s is not None or fight.building is not None or took_building(team, fight.base, row)
         ):
             return None
         gain = self.held_gain(team, rows[0])
         if gain >= self.config.threshold_pts or (
             gain >= self.config.mid_boss_pts and waited >= self.config.mid_boss_small_s
         ):
-            return between(rows, "Mid Boss", team)
+            return swing_over(rows, "Mid Boss", team)
         if waited < self.config.mid_boss_small_s:
             return None
         rows = self.climb(team, self.boss_s - self.config.mid_boss_fight_s, self.last_told_s())
@@ -361,7 +350,7 @@ class CardDetector:
             and rows[0]["t_s"] < self.boss_s
             and self.held_gain(team, rows[0]) >= self.config.threshold_pts
         ):
-            return between(rows, "Mid Boss", team)
+            return swing_over(rows, "Mid Boss", team)
         return None
 
     def watch_bases(self, row: Row) -> None:
@@ -405,14 +394,14 @@ class CardDetector:
             ):
                 continue
             lead = takes_lead(rows[0], row, self.config.lead_pts)
-            self.defense = between(rows, None if lead else "Holds the base", team, lead)
+            self.defense = swing_over(rows, None if lead else "Holds the base", team, lead)
             return self.defense
         return None
 
     def moving(self, row: Row) -> bool:
         """Whether the fight going on has moved the odds enough for a card of its own."""
         fight = self.detector.fight
-        return fight is not None and abs(points(fight["base"]["p_team0"], row["p_team0"])) >= self.config.threshold_pts
+        return fight is not None and abs(points(fight.base["p_team0"], row["p_team0"])) >= self.config.threshold_pts
 
     def in_recap(self) -> bool:
         """Whether a Rejuvenator buff or a rift is under way: its own card will tell what happens."""
@@ -442,7 +431,7 @@ class CardDetector:
         if self.last_fight is None or self.in_recap() or not self.free(row):
             return None
         for team in (0, 1):
-            if gained(team, self.last_fight["base"]["p_team0"], row["p_team0"]) <= 0:
+            if gained(team, self.last_fight.base["p_team0"], row["p_team0"]) <= 0:
                 continue
             if (card := self.climbed_back(team, row)) is not None:
                 return card
@@ -456,7 +445,7 @@ class CardDetector:
         if self.held_gain(team, rows[0]) < self.config.comeback_pts:
             return None
         lead = takes_lead(rows[0], row, self.config.lead_pts)
-        return between(rows, None if lead else "Comeback", team, lead)
+        return swing_over(rows, None if lead else "Comeback", team, lead)
 
     def climb(self, team: int, from_s: int, told_s: int | None) -> list[Row] | None:
         """The seconds since the team's lowest point from from_s on, or from the card of told_s if it came
