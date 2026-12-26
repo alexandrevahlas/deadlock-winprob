@@ -106,9 +106,8 @@ class Swing:
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
-    trigger: str | None = (
-        None  # "Mid Boss", "Patron", a recap, "Wins the fight", "Holds the base" or "Comeback"; None at a fight's end
-    )
+    # "Mid Boss", "Patron", a recap, "Wins the fight", "Holds the base" or "Comeback"; None at a fight's end.
+    trigger: str | None = None
     team: int | None = None  # the team that took the trigger
     lead: bool = False  # a fight or a comeback that names no objective and changes the favourite: see takes_lead
     extra: bool = False  # a recap that big_moments.py adds or counts again: it takes no other card's place
