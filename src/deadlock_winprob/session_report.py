@@ -30,7 +30,7 @@ def official(match_id: int, saved: Path, get: Callable[[str], bytes] = fetch) ->
         except (urllib.error.URLError, OSError):
             return None
         saved.write_bytes(body)
-    return json.loads(saved.read_text())["match_info"]
+    return json.loads(saved.read_text(encoding="utf-8"))["match_info"]
 
 
 def later_parts(recording: Path) -> list[Path]:
@@ -61,7 +61,9 @@ def report(
     messages = [m for part in parts for m in part]
     swings = [m for m in messages if m["type"] == "swing"]
     end = next((m for m in messages if m["type"] == "end" and m.get("winner") is not None), {})
-    saved_notes = [json.loads(line) for line in notes.read_text().splitlines()] if notes.exists() else []
+    saved_notes = (
+        [json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines()] if notes.exists() else []
+    )
     syncs = [n for n in saved_notes if n["kind"] == "sync"]
     players = metadata_players(info) if info else None
     lines = [f"# Session {match_id}", ""]

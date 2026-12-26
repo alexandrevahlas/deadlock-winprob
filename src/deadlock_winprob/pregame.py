@@ -113,7 +113,7 @@ def parse_page(page: dict[str, Any]) -> list[DlnsGame]:
 
 def read_history(path: Path = DEFAULT_HISTORY) -> list[DlnsGame]:
     """Games of a saved history, oldest first, one per match id."""
-    games = {g.match_id: g for page in json.loads(path.read_text()) for g in parse_page(page)}
+    games = {g.match_id: g for page in json.loads(path.read_text(encoding="utf-8")) for g in parse_page(page)}
     return sorted(games.values(), key=lambda g: (g.start_time, g.match_id))
 
 
@@ -129,7 +129,7 @@ def fetch_history(path: Path = DEFAULT_HISTORY, pause_s: float = 1.0) -> int:
         if page <= total_pages:
             time.sleep(pause_s)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(pages))
+    path.write_text(json.dumps(pages), encoding="utf-8")
     return sum(len(p["matches"]) for p in pages)
 
 
@@ -342,12 +342,12 @@ def live_night_shift_ratings(
 
 def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(ratings.to_json()))
+    path.write_text(json.dumps(ratings.to_json()), encoding="utf-8")
 
 
 def load_ratings(path: Path = DEFAULT_RATINGS) -> Ratings | None:
     """The saved ratings, or None when there is no ratings file (the prior then adds nothing)."""
-    return Ratings.from_json(json.loads(path.read_text())) if path.exists() else None
+    return Ratings.from_json(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
 
 def main() -> None:

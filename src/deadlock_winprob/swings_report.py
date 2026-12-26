@@ -170,10 +170,12 @@ def main() -> None:
     results = {}
     for recording in sorted(args.recordings):
         match_id = int(recording.name.split(".")[0])
-        players = metadata_players(json.loads((args.metadata_dir / f"{match_id}.json").read_text())["match_info"])
+        players = metadata_players(
+            json.loads((args.metadata_dir / f"{match_id}.json").read_text(encoding="utf-8"))["match_info"]
+        )
         results[match_id] = match_cards(recording, players, model, config)
-    args.out.write_text(report(results, config))
-    print(args.out.read_text())
+    args.out.write_text(report(results, config), encoding="utf-8")
+    print(args.out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

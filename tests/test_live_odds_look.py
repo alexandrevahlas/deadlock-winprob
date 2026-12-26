@@ -38,13 +38,13 @@ LOOK = """(() => {
 })()"""
 
 
-def scene(*messages, steps=({"at": 1},), missing=(), **changes):
+def scene(*messages, steps=None, missing=(), **changes):
     return {
         "page": "overlay.html",
         "look": LOOK,
         "settings": settings(**changes),
         "messages": messages,
-        "steps": list(steps),
+        "steps": steps or [{"at": 1}],
         "missing": list(missing),
     }
 

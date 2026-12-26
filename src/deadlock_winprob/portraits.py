@@ -41,7 +41,8 @@ class Portraits:
                     self.folder.mkdir(parents=True, exist_ok=True)
                     write_whole(index, json.dumps(urls, indent=1).encode())
                 self.urls = {
-                    name: (int(hero_id), url) for name, (hero_id, url) in json.loads(index.read_text()).items()
+                    name: (int(hero_id), url)
+                    for name, (hero_id, url) in json.loads(index.read_text(encoding="utf-8")).items()
                 }
             return self.urls
 

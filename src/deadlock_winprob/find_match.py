@@ -85,8 +85,10 @@ def hero_names(get: Fetch = fetch, cache: Path = HEROES_CACHE) -> dict[int, str]
     if not cache.exists():
         heroes = json.loads(get(HEROES_URL))
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({str(h["id"]): h["name"] for h in heroes}, indent=1, sort_keys=True))
-    return {int(k): v for k, v in json.loads(cache.read_text()).items()}
+        cache.write_text(
+            json.dumps({str(h["id"]): h["name"] for h in heroes}, indent=1, sort_keys=True), encoding="utf-8"
+        )
+    return {int(k): v for k, v in json.loads(cache.read_text(encoding="utf-8")).items()}
 
 
 def active_matches(get: Fetch = fetch, account_ids: list[int] | None = None) -> list[dict[str, Any]]:

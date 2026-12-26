@@ -103,7 +103,7 @@ def write_parquet(con: duckdb.DuckDBPyConnection, rows: list[dict[str, Any]], pa
     for row in rows:
         if set(row) != set(OUTPUT_COLUMNS):
             raise ValueError(f"row columns differ from OUTPUT_COLUMNS: {sorted(set(row) ^ set(OUTPUT_COLUMNS))}")
-    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, default=str) + "\n")
     columns = ", ".join(f"'{name}': '{kind}'" for name, kind in OUTPUT_COLUMNS.items())
@@ -267,7 +267,7 @@ def main() -> None:
         level_counts=level_counts,
         splits=splits,
     )
-    (data_dir / "report.md").write_text(text)
+    (data_dir / "report.md").write_text(text, encoding="utf-8")
     print(text)
 
 
