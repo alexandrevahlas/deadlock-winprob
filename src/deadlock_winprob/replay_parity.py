@@ -115,7 +115,7 @@ def read_match(match_id: int, url: str, dump_rows: list[Row], replay_dir: Path, 
 def dropped_matches(replay_dir: Path) -> dict[int, str]:
     """Matches that could not be compared, with the reason. A match's last line counts."""
     log = replay_dir / "matches.jsonl"
-    records = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     latest = {r["match_id"]: r["dropped"] for r in records}
     return {match_id: reason for match_id, reason in latest.items() if reason}
 
@@ -135,7 +135,7 @@ def add_matches(dump_rows: list[Row], count: int, replay_dir: Path, server: str)
     salts = read_salts(con, salt_urls(dump.fetch_manifest()), unread)
     (replay_dir / "files").mkdir(parents=True, exist_ok=True)
     (replay_dir / "rows").mkdir(parents=True, exist_ok=True)
-    with (replay_dir / "matches.jsonl").open("a") as log:
+    with (replay_dir / "matches.jsonl").open("a", encoding="utf-8") as log:
         for match_id in newest({m: rows_by_match[m] for m in salts}, count):
             try:
                 reason = read_match(
@@ -281,8 +281,10 @@ def main() -> None:
     if not list((replay_dir / "rows").glob("*.parquet")):
         raise SystemExit("no replay rows yet: run with --new N")
     pairs, left_out = paired_rows(con, str(replay_dir / "rows" / "*.parquet"), dump_files)
-    args.out.write_text(report(compare(pairs, load(args.model)), left_out, dropped_matches(replay_dir)))
-    print(args.out.read_text())
+    args.out.write_text(
+        report(compare(pairs, load(args.model)), left_out, dropped_matches(replay_dir)), encoding="utf-8"
+    )
+    print(args.out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -510,11 +510,11 @@ def _to_json(model: Model) -> dict[str, Any]:
 
 def save(model: Model, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_to_json(model)))
+    path.write_text(json.dumps(_to_json(model)), encoding="utf-8")
 
 
 def load(path: Path) -> Model:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     saved_with = (data["format_version"], data["claim_cap_s"], data.get("log_ratio_limit"), data.get("knots_s"))
     if saved_with != (FORMAT_VERSION, CLAIM_CAP_S, LOG_RATIO_LIMIT, list(KNOTS_S)):
         raise ValueError(f"{path} was saved by an incompatible version")

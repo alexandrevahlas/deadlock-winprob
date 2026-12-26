@@ -20,7 +20,7 @@ def spectates_last_hour(now: float, log: Path = SPECTATE_LOG) -> list[float]:
     if not log.exists():
         return []
     times = []
-    for line in log.read_text().splitlines():
+    for line in log.read_text(encoding="utf-8").splitlines():
         try:
             times.append(json.loads(line)["time"])
         except ValueError:

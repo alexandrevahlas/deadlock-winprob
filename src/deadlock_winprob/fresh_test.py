@@ -117,7 +117,7 @@ def main() -> None:
         for bucket in ("all", *TIME_BUCKETS):
             lines += [f"### {'All times' if bucket == 'all' else bucket}", "", *score_table(table[bucket]), ""]
         lines += update_section(rows, load(args.models_dir / "model.json"), updates)
-    (args.docs_dir / "fresh-test.md").write_text("\n".join(lines))
+    (args.docs_dir / "fresh-test.md").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
 
 

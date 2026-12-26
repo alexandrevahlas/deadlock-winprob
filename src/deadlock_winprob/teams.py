@@ -25,11 +25,11 @@ def clean_name(name: object) -> str:
 def load_teams(path: Path, starting: Path | None = None) -> dict[str, str]:
     """The registered teams, or the starting ones if no list was saved yet. A damaged file is set
     aside: it must not stop the stream from starting."""
-    first = json.loads(starting.read_text()) if starting else {}
+    first = json.loads(starting.read_text(encoding="utf-8")) if starting else {}
     if not path.is_file():
         return first
     try:
-        return {str(name): str(logo) for name, logo in json.loads(path.read_text()).items()}
+        return {str(name): str(logo) for name, logo in json.loads(path.read_text(encoding="utf-8")).items()}
     except (ValueError, AttributeError):
         aside = path.with_suffix(".damaged.json")
         path.replace(aside)

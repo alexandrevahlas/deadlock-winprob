@@ -278,7 +278,7 @@ def score_table(table: dict[str, dict[str, Interval]]) -> list[str]:
 
 
 def dlns_ids(path: Path) -> set[int]:
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         return {int(row["match_id"]) for row in csv.DictReader(f)}
 
 
@@ -532,7 +532,7 @@ def write_report(
         *checks(report, worth),
         "",
     ]
-    path.write_text("\n".join(lines))
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def main() -> None:
@@ -580,7 +580,11 @@ def main() -> None:
     }
     updates = by_update(train_rows, test_rows, picked)
     groups = report["validation"]["group_gains"]
-    names = {int(k): v for k, v in json.loads(args.heroes.read_text()).items()} if args.heroes.exists() else {}
+    names = (
+        {int(k): v for k, v in json.loads(args.heroes.read_text(encoding="utf-8")).items()}
+        if args.heroes.exists()
+        else {}
+    )
     heroes = hero_curves(picked, names) if picked.kind == "logistic" else None
     write_report(
         args.docs_dir / "model-report.md",
@@ -594,7 +598,7 @@ def main() -> None:
         groups,
         heroes,
     )
-    print((args.docs_dir / "model-report.md").read_text())
+    print((args.docs_dir / "model-report.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

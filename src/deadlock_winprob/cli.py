@@ -107,7 +107,7 @@ def cmd_session_report(args: argparse.Namespace) -> int:
     text = report(args.match_id, recording, notes, load(args.model), load_config(), info, later)
     out = args.out or RECORDINGS / f"session-{args.match_id}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text)
+    out.write_text(text, encoding="utf-8")
     print(text)
     print(f"written to {out}")
     return 0

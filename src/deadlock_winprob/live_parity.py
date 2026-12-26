@@ -295,7 +295,7 @@ def main() -> None:
         match_id = int(recording.name.split(".")[0])
         saved = args.metadata_dir / f"{match_id}.json" if args.metadata_dir else None
         if saved and saved.exists():
-            players = metadata_players(json.loads(saved.read_text())["match_info"])
+            players = metadata_players(json.loads(saved.read_text(encoding="utf-8"))["match_info"])
         else:
             if manifest is None:  # only needed for a match without saved metadata
                 manifest = dump.fetch_manifest()
@@ -305,8 +305,8 @@ def main() -> None:
             print(f"{match_id}: {len(players)} player rows in the dump, skipped")
             continue
         results[match_id] = compare(recording, players, model)
-    args.out.write_text(report(results))
-    print(args.out.read_text())
+    args.out.write_text(report(results), encoding="utf-8")
+    print(args.out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

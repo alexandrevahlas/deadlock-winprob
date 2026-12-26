@@ -292,7 +292,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("docs/pregame-report.md"))
     args = parser.parse_args()
     text = report(args.history, args.model, args.lobbies)
-    args.out.write_text(text)
+    args.out.write_text(text, encoding="utf-8")
     print(text)
 
 

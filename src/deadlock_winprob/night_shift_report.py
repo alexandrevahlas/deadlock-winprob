@@ -65,7 +65,7 @@ Slopes = dict[str, np.ndarray]  # bucket -> the slope on all rows, then on each 
 def night_shift_series(history: Path, listed: Path) -> dict[int, str]:
     """Series of every known Night Shift game: dlns-stats, then the games only edl.gg lists."""
     series = {g.match_id: g.series for g in read_history(history)}
-    with listed.open() as f:
+    with listed.open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
             series.setdefault(int(row["match_id"]), row["series"])
     return series
@@ -136,8 +136,8 @@ def fetch(out: Path, match_ids: list[int]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     plan = out / "files.json"
     if not plan.exists():
-        plan.write_text(json.dumps(files_with(dump.fetch_manifest(), match_ids)))
-    files = json.loads(plan.read_text())
+        plan.write_text(json.dumps(files_with(dump.fetch_manifest(), match_ids)), encoding="utf-8")
+    files = json.loads(plan.read_text(encoding="utf-8"))
     with ProcessPoolExecutor(6) as pool:
         for job in [pool.submit(fetch_file, out / f"{i:03d}.parquet", *f) for i, f in enumerate(files)]:
             job.result()
@@ -443,8 +443,8 @@ def main() -> None:
     fetch(folder, sorted(series))
     drops = build(folder, sorted(series))
     known = {r["match_id"] for r in read_rows(args.data_dir / "private_lobby.parquet")} & set(series)
-    args.out.write_text(report(folder, series, known, load(args.model), args.history, drops))
-    print(args.out.read_text())
+    args.out.write_text(report(folder, series, known, load(args.model), args.history, drops), encoding="utf-8")
+    print(args.out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

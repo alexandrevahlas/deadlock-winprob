@@ -302,7 +302,7 @@ def test_neither_watch_nor_the_viewer_ever_stops_the_container(files):
     viewer.stop()
     assert [c[1] for c in commands] == ["inspect", "start"]
     for module in (container, watch, viewer_module):
-        source = Path(module.__file__).read_text()
+        source = Path(module.__file__).read_text(encoding="utf-8")
         assert not re.search(r"[\"'](stop|kill|rm|restart|down)[\"']\s*,\s*CONTAINER", source)
         assert source.count('"docker"') == (3 if module is container else 0)  # inspect, start and run
 
