@@ -105,7 +105,13 @@ def causes(model: Model, before: dict[str, Any], after: dict[str, Any]) -> dict[
 def cause_points(model: Model, before: dict[str, Any], after: dict[str, Any]) -> dict[str, float]:
     """Each cause's share of the change in P(Team0 wins), in percentage points. The shares add up
     to the change and keep the sign of their logit term."""
-    grouped = causes(model, before, after)
+    return in_points(model, before, after, causes(model, before, after))
+
+
+def in_points(
+    model: Model, before: dict[str, Any], after: dict[str, Any], grouped: dict[str, float]
+) -> dict[str, float]:
+    """A logit change by cause, as shares of the change in P(Team0 wins)."""
     total = sum(grouped.values())
     change = 100 * (model.predict(after) - model.predict(before))
     if total == 0:
@@ -147,7 +153,7 @@ def team_worth(row: dict[str, Any]) -> tuple[float, float] | None:
     return (team1 * ratio, team1)
 
 
-def second_events(previous: dict[str, Any], current: dict[str, Any], team: int, gain: float) -> list[str]:
+def events_behind(previous: dict[str, Any], current: dict[str, Any], team: int, gain: float) -> list[str]:
     """Causes of a team's soul change in one second."""
     if gain < 0 and current[f"heroes_alive_{team}"] < previous[f"heroes_alive_{team}"]:
         return ["Team fight"]  # souls lost with its own hero
@@ -163,44 +169,34 @@ def second_events(previous: dict[str, Any], current: dict[str, Any], team: int, 
     return out
 
 
-def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
-    """The logit change from the first to the last runner row, by cause, with the souls and heroes
-    of each second credited to that second's events. Adds up to the change like causes()."""
-    before, after = rows[0]["features"], rows[-1]["features"]
-    terms = split_logit(model, before, after)
-    weights = input_weights(model, after["t_s"])
-    grouped = dict.fromkeys(FIGHT_CAUSES, 0.0)
-    for name, term in terms.items():
-        grouped[CAUSE_OF_INPUT.get(name, "Time")] += term
-    soul_parts = dict.fromkeys(FIGHT_CAUSES, 0.0)
-    gains: list[dict[str, float]] = [{}, {}]
+def move(grouped: dict[str, float], cause: str, other: str, part: float) -> None:
+    grouped[cause] -= part
+    grouped[other] += part
+
+
+def heroes_back(weights: dict[str, float], previous: dict[str, Any], current: dict[str, Any]) -> float:
+    """The part of one second's logit change that comes from respawns and from the wait of the dead."""
+    part = 0.0
+    for team, sign in ((0, 1), (1, -1)):
+        alive = current[f"heroes_alive_{team}"] - previous[f"heroes_alive_{team}"]
+        wait = current.get(f"respawn_wait_s_{team}", 0) - previous.get(f"respawn_wait_s_{team}", 0)
+        part += weights.get("heroes_alive_diff", 0.0) * sign * max(alive, 0)
+        part += weights.get("respawn_wait_diff_100s", 0.0) * -sign * min(wait, 0) / 100
+    return part
+
+
+def soul_gains(rows: list[dict[str, Any]]) -> tuple[dict[str, float], dict[str, float]]:
+    """Each team's souls gained over the rows, by cause."""
+    gains: tuple[dict[str, float], dict[str, float]] = ({}, {})
     rift_left = [0.0, 0.0]  # rift souls not yet seen in a team's net worth
     rift_until = -1
     for previous, current in zip(rows, rows[1:]):
         for rift in current.get("rifts") or []:
-            if (
-                rift["secured_s"] is not None
-                and rift["secured_s"] == current["t_s"]
-                and previous["t_s"] < current["t_s"]
-            ):
+            if rift["secured_s"] == current["t_s"] and previous["t_s"] < current["t_s"]:
                 rift_left = [rift_left[team] + rift["souls"][team] for team in (0, 1)]
                 rift_until = current["t_s"] + RIFT_SOULS_S - 1
         if current["t_s"] > rift_until:
             rift_left = [0.0, 0.0]
-        p, c = previous["features"], current["features"]
-        for team, sign in ((0, 1), (1, -1)):
-            # Heroes alive: a death of this team's hero, or its respawn.
-            change = c[f"heroes_alive_{team}"] - p[f"heroes_alive_{team}"]
-            if change:
-                part = weights.get("heroes_alive_diff", 0.0) * sign * change
-                grouped["Team fight"] -= part
-                grouped["Team fight" if change < 0 else RESPAWNS] += part
-            # Respawn wait: up with a death of this team's hero (Team fight), down as it waits (Respawns).
-            wait_change = c.get(f"respawn_wait_s_{team}", 0) - p.get(f"respawn_wait_s_{team}", 0)
-            if wait_change < 0:
-                part = weights.get("respawn_wait_diff_100s", 0.0) * -sign * wait_change / 100
-                grouped["Team fight"] -= part
-                grouped[RESPAWNS] += part
         worth_before, worth_after = team_worth(previous), team_worth(current)
         if worth_before is None or worth_after is None:
             continue
@@ -213,36 +209,40 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
                 gain -= rift_gain
                 if gain == 0:
                     continue
-            events = second_events(p, c, team, gain) or ["Soul lead"]
+            events = events_behind(previous["features"], current["features"], team, gain) or ["Soul lead"]
             for cause in events:
                 gains[team][cause] = gains[team].get(cause, 0.0) + gain / len(events)
+    return gains
+
+
+def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
+    """The logit change from the first to the last runner row, by cause, with the souls and heroes
+    of each second credited to that second's events. Adds up to the change like causes()."""
+    before, after = rows[0]["features"], rows[-1]["features"]
+    weights = input_weights(model, after["t_s"])
+    grouped = dict.fromkeys(FIGHT_CAUSES, 0.0) | causes(model, before, after)
+    for previous, current in zip(rows, rows[1:]):
+        move(grouped, "Team fight", RESPAWNS, heroes_back(weights, previous["features"], current["features"]))
     start, end = team_worth(rows[0]), team_worth(rows[-1])
+    if start is None or end is None:
+        return grouped
     # The log ratio part splits only when the model saw the whole change: not at its clip.
     log_ratios = (model_inputs(before)["log_net_worth_ratio"], model_inputs(after)["log_net_worth_ratio"])
     unclipped = all(abs(x) < LOG_RATIO_LIMIT for x in log_ratios)
-    if start is not None and end is not None:
-        for team, sign in ((0, 1), (1, -1)):
-            total = end[team] - start[team]
-            splits = unclipped and start[team] > 0 and end[team] > 0
-            log_change = math.log(end[team] / start[team]) if splits else 0.0
-            for cause, gain in gains[team].items():
-                if cause == "Soul lead":
-                    continue
-                part = weights["net_worth_diff_k"] * sign * gain / 1000
-                if total != 0:  # the shares add up to 1 whatever their signs
-                    part += weights["log_net_worth_ratio"] * sign * log_change * gain / total
-                soul_parts[cause] += part
-    for cause, part in soul_parts.items():
-        grouped[cause] += part
-        grouped["Soul lead"] -= part
+    for team, sign, gains in zip((0, 1), (1, -1), soul_gains(rows)):
+        total = end[team] - start[team]
+        splits = unclipped and start[team] > 0 and end[team] > 0
+        log_change = math.log(end[team] / start[team]) if splits else 0.0
+        for cause, gain in gains.items():
+            if cause == "Soul lead":
+                continue
+            part = weights["net_worth_diff_k"] * sign * gain / 1000
+            if total != 0:  # the shares add up to 1 whatever their signs
+                part += weights["log_net_worth_ratio"] * sign * log_change * gain / total
+            move(grouped, "Soul lead", cause, part)
     return grouped
 
 
 def fight_points(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
     """fight_causes in percentage points of P(Team0 wins); they add up to the change."""
-    grouped = fight_causes(model, rows)
-    total = sum(grouped.values())
-    change = 100 * (model.predict(rows[-1]["features"]) - model.predict(rows[0]["features"]))
-    if total == 0:
-        return dict.fromkeys(grouped, 0.0)
-    return {cause: change * term / total for cause, term in grouped.items()}
+    return in_points(model, rows[0]["features"], rows[-1]["features"], fight_causes(model, rows))
