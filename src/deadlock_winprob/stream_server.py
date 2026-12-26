@@ -12,11 +12,9 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 
 import argparse
 import asyncio
-import errno
 import hashlib
 import json
 import math
-import os
 import re
 import threading
 import time
@@ -46,6 +44,7 @@ from deadlock_winprob.delivery import (
     save_settings,
 )
 from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, clock_of_same_match, noted
+from deadlock_winprob.files import ROOT, append_line, reason
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
@@ -73,7 +72,7 @@ from deadlock_winprob.teams import (
     save_teams,
 )
 
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+FRONTEND = ROOT / "frontend"
 PAGES = {
     f"/{name}": name
     for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")
@@ -91,6 +90,7 @@ ASSET_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
     "X-Content-Type-Options": "nosniff",
 }
+PORT = 8765
 RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
@@ -128,24 +128,6 @@ def parse_clock(text: str) -> float:
 
 
 GAME_CLOCK = re.compile(r"([0-9]{1,3}):([0-5][0-9])")
-
-
-def reason(error: Exception) -> str:
-    """Why a file could not be written, in words: "No space left on device"."""
-    return (error.strerror if isinstance(error, OSError) else None) or str(error)
-
-
-def append_line(path: Path, line: str) -> None:
-    """Add a line to a file, whole or not at all: half of one, left by a full disk, would damage the next."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    old = path.read_bytes() if path.exists() else b""
-    cut = bool(old) and not old.endswith(b"\n")  # a crash left half a line
-    data = (("\n" if cut else "") + line + "\n").encode()
-    with path.open("ab", buffering=0) as f:
-        size = f.tell()
-        if f.write(data) < len(data):
-            f.truncate(size)
-            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
 class StreamServer:
@@ -738,7 +720,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame"
     )
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
     if args.from_s and not args.recording:
         parser.error("--from needs --recording")

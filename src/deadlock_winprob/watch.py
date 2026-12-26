@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
+from deadlock_winprob.files import ROOT, append_line, reason
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     NO_DOCKER,
@@ -43,14 +44,12 @@ from deadlock_winprob.pregame import (
     live_night_shift_ratings,
     save_ratings,
 )
-from deadlock_winprob.stream_server import WARNING, append_line, reason, serve_match
+from deadlock_winprob.stream_server import PORT, WARNING, serve_match
 from deadlock_winprob.swings import SwingConfig, load_config
 
 CONTAINER = "live-events-patched"
 IMAGE = "live-events-patched:local"
-RECORDINGS = (
-    Path(__file__).resolve().parents[2] / "recordings"
-)  # the same from any folder, so spectates are counted once
+RECORDINGS = ROOT / "recordings"  # the same from any folder, so spectates are counted once
 SPECTATE_LOG = RECORDINGS / "spectates.jsonl"
 SPECTATES_PER_HOUR = 6
 STOP_WAIT_S = 10
@@ -278,7 +277,7 @@ def watch(
     match_id: int,
     model_path: Path = DEFAULT_MODEL,
     server: str = DEFAULT_SERVER,
-    port: int = 8765,
+    port: int = PORT,
     open_pages: bool = True,
     pregame: bool = False,
 ) -> Path:

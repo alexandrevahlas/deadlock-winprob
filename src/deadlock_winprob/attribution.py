@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from deadlock_winprob.model import KNOTS_S, LOG_RATIO_LIMIT, Model, calibrated, hero_signs, input_basis, model_inputs
+from deadlock_winprob.swings import BUILDING_CAUSES
 
 # Model input -> the cause viewers see.
 CAUSE_OF_INPUT = {
@@ -130,13 +131,6 @@ RESPAWNS = "Respawns"
 RIFT = "Rift"
 RIFT_SOULS_S = 3
 FIGHT_CAUSES = (*CAUSES, RESPAWNS, RIFT)
-BUILDING_CAUSE = {
-    "guardians": "Guardian",
-    "walkers": "Walker",
-    "barrack_bosses": "Base Guardians",
-    "shrines": "Shrine",
-    "patrons": "Patron",
-}
 
 
 def team_worth(row: dict[str, Any]) -> tuple[float, float] | None:
@@ -159,7 +153,7 @@ def second_events(previous: dict[str, Any], current: dict[str, Any], team: int, 
         return ["Team fight"]  # souls lost with its own hero
     out = [
         cause
-        for feature, cause in BUILDING_CAUSE.items()
+        for feature, cause in BUILDING_CAUSES.items()
         if current[f"{feature}_{team}"] > previous[f"{feature}_{team}"]
     ]
     if any(current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"] for kind in ("kills", "claims")):

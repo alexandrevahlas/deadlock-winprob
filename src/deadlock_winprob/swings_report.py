@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.big_moments import detect_cards
-from deadlock_winprob.cards import DEFAULT_NAMES, make_card, swing_cause
+from deadlock_winprob.cards import BUILDING_FEATURE, DEFAULT_NAMES, make_card, swing_cause
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import PlayerRow, metadata_players
 from deadlock_winprob.live_runner import DEFAULT_MODEL, run
@@ -29,13 +29,6 @@ from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.training_data import objective_tier
 
 TEAM_INDEX = {"Team0": 0, "Team1": 1}
-CAUSE_BUILDING = {
-    "Guardian": "guardians",
-    "Walker": "walkers",
-    "Base Guardians": "barrack_bosses",
-    "Shrine": "shrines",
-    "Patron": "patrons",
-}
 
 
 def clock(t_s: int) -> str:
@@ -79,8 +72,8 @@ def cause_matches(card: dict[str, Any], facts: dict[str, Any]) -> bool | None:
     claimed = [m for m in facts["mid_bosses"] if m["claimed_by"] == team]
     if cause == "Mid Boss":
         return any(m["killed_by"] != team or not card["stolen"] for m in claimed)
-    if cause in CAUSE_BUILDING:
-        return facts["buildings"][team][CAUSE_BUILDING[cause]] > 0
+    if cause in BUILDING_FEATURE:
+        return facts["buildings"][team][BUILDING_FEATURE[cause]] > 0
     if cause == "Team fight":
         return kills_won
     if cause == "Soul lead":

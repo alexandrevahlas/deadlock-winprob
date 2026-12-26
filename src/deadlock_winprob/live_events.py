@@ -16,6 +16,8 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
+from deadlock_winprob.web import fetch
+
 DEFAULT_SERVER = "http://localhost:3000"
 TICKS_PER_S = 64  # of nearly every match: see TickRate
 # Spectating is limited to 6 matches an hour per IP, so the client spectates once and connects
@@ -101,10 +103,7 @@ def parse_sse(lines: Iterable[str], clock: Callable[[], float] = time.time) -> I
 
 def spectate(match_id: int) -> str:
     """The broadcast URL of a live match. Each call spectates the match, which is rate limited."""
-    url = SPECTATE_URL.format(match_id=match_id)
-    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)["broadcast_url"]
+    return json.loads(fetch(SPECTATE_URL.format(match_id=match_id), timeout_s=60))["broadcast_url"]
 
 
 def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> str:

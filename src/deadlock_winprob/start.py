@@ -29,7 +29,7 @@ from websockets.http11 import Request, Response
 from deadlock_winprob import first_run
 from deadlock_winprob.broadcasts import ConfirmSpectate
 from deadlock_winprob.delivery import encode, load_saved_settings
-from deadlock_winprob.find_match import OTHER_GAME, Fetch, active_matches, fetch, hero_names, public_modes, top
+from deadlock_winprob.find_match import OTHER_GAME, active_matches, hero_names, public_modes, top
 from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
 from deadlock_winprob.live_runner import Players
@@ -48,6 +48,7 @@ from deadlock_winprob.stream_server import (
     FRONTEND,
     MAX_MESSAGE_BYTES,
     PAGES_MESSAGE,
+    PORT,
     StreamServer,
     allowed_origins,
     feed,
@@ -67,8 +68,8 @@ from deadlock_winprob.watch import (
     recorded,
     spectates_left,
 )
+from deadlock_winprob.web import Fetch, fetch
 
-PORT = 8765
 PUBLIC_MATCH = "Off: public match"
 MARK = "X-Winprob"  # on the start page's answer, so a second start knows the first
 PROBE_TIMEOUT_S = 2

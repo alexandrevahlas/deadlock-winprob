@@ -34,7 +34,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "swings.toml"
+from deadlock_winprob.files import ROOT
+
+DEFAULT_CONFIG = ROOT / "config" / "swings.toml"
 
 # Building feature -> the cause it counts as.
 BUILDING_CAUSES = {
@@ -51,7 +53,7 @@ REJUVENATORS = 3
 # Feature changes that make a second part of a fight: kills, deaths, buildings and the Mid Boss.
 EVENT_FEATURES = (
     "kill_diff",
-    *(f"{name}_{team}" for name in ("guardians", "walkers", "barrack_bosses", "shrines", "patrons") for team in (0, 1)),
+    *(f"{name}_{team}" for name in BUILDING_CAUSES for team in (0, 1)),
     *(f"mid_boss_{kind}_{team}" for kind in ("kills", "claims") for team in (0, 1)),
 )
 

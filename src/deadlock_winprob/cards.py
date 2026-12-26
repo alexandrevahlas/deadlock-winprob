@@ -12,7 +12,7 @@ from typing import Any
 
 from deadlock_winprob.attribution import cause_points, fight_points, team_worth
 from deadlock_winprob.model import Model
-from deadlock_winprob.swings import Swing, percent
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, percent
 
 DEFAULT_NAMES = ("Amber", "Sapphire")  # Team0 is Hidden King (amber), Team1 Archmother (sapphire)
 
@@ -78,16 +78,9 @@ LOST_ICONS = {
     "Patron": ("Hidden King Down", "Archmother Down"),
     "Shrine": ("Hidden King Shrine Down", "Archmother Shrine Down"),
 }
-BUILDING_FEATURE = {
-    "Shrine": "shrines",
-    "Walker": "walkers",
-    "Guardian": "guardians",
-    "Base Guardians": "barrack_bosses",
-    "Patron": "patrons",
-}
+BUILDING_FEATURE = {cause: feature for feature, cause in BUILDING_CAUSES.items()}
 TOP_CAUSES = 3
 NOT_NAMED = {"Guardian"}  # lane Guardians barely move a game: named only as the biggest cause
-BUILDINGS = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons")
 
 
 def stat(label: str, values: list[float], text: list[str]) -> dict[str, Any]:
@@ -127,7 +120,8 @@ def card_stats(
         gained = [max(0.0, s1[team] - s0[team]) for team in (0, 1)]
         out.append(stat("souls gained", gained, [thousands(v, sign=True) for v in gained]))
     taken = [
-        sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDINGS) for team in (0, 1)
+        sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDING_CAUSES)
+        for team in (0, 1)
     ]
     if cause == "Rift":
         rift_souls = [0, 0]

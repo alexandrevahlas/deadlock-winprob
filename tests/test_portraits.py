@@ -62,7 +62,6 @@ def test_portraits_asked_for_together_on_the_first_run_all_come_whole(tmp_path, 
         return write(path, body)
 
     monkeypatch.setattr(Path, "write_bytes", slow)
-    monkeypatch.setattr(Path, "write_text", lambda path, text: slow(path, text.encode()))
     body = b"RIFF0000WEBPimage"
     lists = []
 

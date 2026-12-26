@@ -21,28 +21,6 @@ LAST_STAND_CUT_S = 20
 LAST_STAND_FLOOR_S = 10
 OTHER_TEAM = {"Team0": "Team1", "Team1": "Team0"}
 
-# Columns game_state_at and match_rows read.
-PLAYER_COLUMNS = (
-    "match_id",
-    "start_time",
-    "duration_s",
-    "winning_team",
-    "team",
-    "player_slot",
-    "hero_id",
-    "objectives.team_objective",
-    "objectives.team",
-    "objectives.destroyed_time_s",
-    "mid_boss.team_killed",
-    "mid_boss.team_claimed",
-    "mid_boss.destroyed_time_s",
-    "death_details.game_time_s",
-    "death_details.death_duration_s",
-    "stats.time_stamp_s",
-    "stats.net_worth",
-    "stats.kills",
-)
-
 
 def objective_tier(team_objective: str) -> str | None:
     """Feature name for a building in objectives.team_objective. Core ends the game and is no feature."""

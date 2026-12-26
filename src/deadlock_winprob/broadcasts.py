@@ -7,9 +7,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from deadlock_winprob.find_match import Fetch, fetch
 from deadlock_winprob.live_events import spectate
 from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
+from deadlock_winprob.web import Fetch, fetch
 
 BROADCASTS_URL = "https://api.deadlock-api.com/v1/matches/live/urls"
 BROADCAST_MAX_AGE_S = 3600

@@ -126,14 +126,14 @@ def test_a_team_list_that_cannot_be_saved_changes_nothing_and_says_why(tmp_path,
 
 
 def test_a_write_cut_midway_leaves_the_old_team_list_whole(tmp_path, monkeypatch):
-    s, write = server(tmp_path), Path.write_text
+    s, write = server(tmp_path), Path.write_bytes
     add(s, "Évol")
 
-    def cut(path: Path, text: str) -> None:
-        write(path, text[:5])
+    def cut(path: Path, content: bytes) -> None:
+        write(path, content[:5])
         raise OSError("disk full")
 
-    monkeypatch.setattr(Path, "write_text", cut)
+    monkeypatch.setattr(Path, "write_bytes", cut)
     add(s, "Another", logo=None)
 
     assert list(load_teams(tmp_path / "teams.json")) == ["Évol"]

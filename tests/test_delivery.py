@@ -81,7 +81,8 @@ def test_in_manual_mode_a_dropped_card_is_never_sent():
     gate = Gate(mode="manual")
     gate.offer(swing_message(1))
 
-    assert gate.drop("swing-1") == []
+    gate.drop("swing-1")
+
     assert gate.send("swing-1") == []
 
 

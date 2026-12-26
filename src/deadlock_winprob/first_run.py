@@ -14,12 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.doctor import PATCH, build_command, image_state
+from deadlock_winprob.files import ROOT, reason
 from deadlock_winprob.pregame import build_ratings, fetch_history, read_history, save_ratings
-from deadlock_winprob.stream_server import reason
 from deadlock_winprob.viewer import Files
 from deadlock_winprob.watch import CONTAINER, Run, container_state, run_command
 
-ROOT = Path(__file__).resolve().parents[2]
 GET_DOCKER = "https://www.docker.com/products/docker-desktop/"
 UPDATED = 75  # the exit code after an update: the Start file then starts the program again
 CHECK_EVERY_S = 2

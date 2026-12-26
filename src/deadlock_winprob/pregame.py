@@ -21,7 +21,6 @@ import json
 import math
 import re
 import time
-import urllib.request
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -30,8 +29,10 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.features import TEAM_SIZE
+from deadlock_winprob.files import ROOT
 from deadlock_winprob.find_match import public_modes
 from deadlock_winprob.model import Model
+from deadlock_winprob.web import fetch
 
 # RATING_K and HALF_LIFE_DAYS: chosen by pregame_report on DLNS games before CUTOFF (walk-forward log
 # loss), scored on games after it; see docs/pregame-report.md.
@@ -44,7 +45,7 @@ FADE_S = 600  # the rating edge falls linearly from full at 0:00 to nothing at 1
 CUTOFF = "2026-10-01"  # games before it choose RATING_K and HALF_LIFE_DAYS; games after score them
 
 DLNS_STATS_PAGE = "https://dlns-stats.co.uk/db/matches/latest/paged?page={page}&per_page=20&include_players=1"
-PREGAME = Path(__file__).resolve().parents[2] / "data" / "pregame"
+PREGAME = ROOT / "data" / "pregame"
 DEFAULT_HISTORY = PREGAME / "dlns_games.json"
 DEFAULT_RATINGS = PREGAME / "ratings.json"
 # 148 of the last 150 Night Shift games had at least 7 rated players of 12. No number tells the two
@@ -121,9 +122,7 @@ def fetch_history(path: Path = DEFAULT_HISTORY, pause_s: float = 1.0) -> int:
     pages: list[dict[str, Any]] = []
     page, total_pages = 1, 1
     while page <= total_pages:
-        request = urllib.request.Request(DLNS_STATS_PAGE.format(page=page), headers={"User-Agent": "deadlock-winprob"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            body = json.load(response)
+        body = json.loads(fetch(DLNS_STATS_PAGE.format(page=page)))
         pages.append(body)
         total_pages = int(body["total_pages"])
         page += 1

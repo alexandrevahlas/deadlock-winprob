@@ -22,13 +22,14 @@ from typing import Any
 
 from deadlock_winprob.big_moments import CardDetector
 from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line, swing_cause
+from deadlock_winprob.files import ROOT, write_whole
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_runner import Players, run
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import Ratings, night_shift_model
 from deadlock_winprob.swings import BUILDING_CAUSES, Swing, SwingConfig, is_flat, pregame_outweighs
 
-STREAM_CONFIG = Path(__file__).resolve().parents[2] / "config" / "stream.toml"
+STREAM_CONFIG = ROOT / "config" / "stream.toml"
 MODES = ("auto", "manual")
 NO_CARDS = {"odds": "odds line", "dial": "small dial"}  # what the overlay can show instead, as the panel calls it
 DISPLAYS = ("cards", *NO_CARDS)
@@ -70,15 +71,12 @@ def load_stream_settings(path: Path = STREAM_CONFIG) -> StreamSettings:
 
 
 def save_settings(settings: StreamSettings, path: Path, delay_known: bool = True) -> None:
-    """Write the choices in one step: a crash leaves the old file or the new one. A delay that was lost
-    and not set again is saved as null, so that the next start still asks for it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".part")
+    """Save the choices. A delay that was lost and not set again is saved as null, so that the next start
+    still asks for it."""
     saved = {key: getattr(settings, key) for key in SAVED}
     if not delay_known:
         saved["delay_s"] = None
-    part.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
-    os.replace(part, path)
+    write_whole(path, json.dumps(saved, ensure_ascii=False).encode())
 
 
 def load_saved_settings(path: Path, config: Path = STREAM_CONFIG) -> tuple[StreamSettings, str]:
@@ -302,6 +300,5 @@ class Gate:
         message = self.waiting.pop(swing_id, None)
         return [] if message is None else [message]
 
-    def drop(self, swing_id: str) -> list[dict[str, Any]]:
+    def drop(self, swing_id: str) -> None:
         self.waiting.pop(swing_id, None)
-        return []

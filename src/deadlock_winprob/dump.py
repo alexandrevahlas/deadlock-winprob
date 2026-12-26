@@ -2,12 +2,13 @@
 
 import json
 import re
-import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import duckdb
+
+from deadlock_winprob.web import fetch
 
 MANIFEST_URL = "https://data.deadlock-api.com/v2/manifest.json"
 FILE_URL = re.compile(r"https://data\.deadlock-api\.com/[\w./-]+")
@@ -58,9 +59,7 @@ PLAYER_COLUMNS = (
 
 
 def fetch_json(url: str) -> Any:
-    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)
+    return json.loads(fetch(url, timeout_s=60))
 
 
 def fetch_manifest() -> dict[str, Any]:

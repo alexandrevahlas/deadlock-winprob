@@ -10,7 +10,6 @@ from typing import Any
 
 from deadlock_winprob.cards import DEFAULT_NAMES
 from deadlock_winprob.delivery import pipeline
-from deadlock_winprob.find_match import fetch
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import metadata_players
 from deadlock_winprob.model import Model
@@ -18,6 +17,7 @@ from deadlock_winprob.pregame import aired_ratings
 from deadlock_winprob.stream_server import describe_offset
 from deadlock_winprob.swings import SwingConfig
 from deadlock_winprob.swings_report import cause_matches, clock, fight_facts
+from deadlock_winprob.web import fetch
 
 METADATA_URL = "https://api.deadlock-api.com/v1/matches/{match_id}/metadata"
 

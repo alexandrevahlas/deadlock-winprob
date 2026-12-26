@@ -2,7 +2,6 @@
 spoiler delay."""
 
 import json
-import os
 import sys
 import threading
 import time
@@ -13,12 +12,13 @@ from typing import Any
 
 from deadlock_winprob.delivery import DelayBuffer, pipeline
 from deadlock_winprob.feed_clock import FeedClock, Shown
+from deadlock_winprob.files import write_whole
 from deadlock_winprob.live_events import TROUBLE, GaveUp, NotBack, RawEvent, trying_again
+from deadlock_winprob.live_state import TEAM_INDEX
 from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import PRIVATE_LOBBY, NightShiftRatings
 from deadlock_winprob.swings import SwingConfig
 
-STREAM_TEAMS = {2: 0, 3: 1}
 PLAYERS = 12
 MODES = {1: "Unranked", PRIVATE_LOBBY: "Private lobby", 4: "Ranked"}  # ECitadelMatchMode
 MAX_DELAY_S = 600
@@ -39,7 +39,7 @@ class Roster:
         if len(self.players) >= PLAYERS or not event.name.startswith("player_controller_entity_"):
             return False
         data = json.loads(event.data)
-        account, team, hero = data.get("steam_id"), STREAM_TEAMS.get(data.get("team")), data.get("hero_id")
+        account, team, hero = data.get("steam_id"), TEAM_INDEX.get(data.get("team")), data.get("hero_id")
         if not account or team is None or not hero or account in self.players:
             return False
         self.players[account] = {
@@ -226,13 +226,10 @@ def load_settings(folder: Path) -> tuple[float, dict[Path, float]]:
 
 
 def save_settings(folder: Path, delay_s: float, closed: dict[Path, float]) -> None:
-    """Write the settings in one step, without the matches whose file was deleted."""
+    """Save the settings, without the matches whose file was deleted."""
     kept = {path.name: at for path, at in closed.items() if path.exists()}
-    part = folder / f"{SETTINGS}.part"
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        part.write_text(json.dumps({"delay_s": delay_s, "closed": kept}, ensure_ascii=False), encoding="utf-8")
-        os.replace(part, folder / SETTINGS)
+        write_whole(folder / SETTINGS, json.dumps({"delay_s": delay_s, "closed": kept}, ensure_ascii=False).encode())
     except OSError as error:
         print(f"the spoiler delay is not saved: {error}", file=sys.stderr)
 

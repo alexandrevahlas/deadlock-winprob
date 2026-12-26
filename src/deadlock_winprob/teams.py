@@ -8,7 +8,8 @@ import hashlib
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from deadlock_winprob.files import ROOT, write_whole
+
 TEAMS_FILE = ROOT / "data" / "teams.json"
 STARTING_TEAMS = ROOT / "config" / "teams.json"
 IMAGE_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg"}
@@ -37,10 +38,7 @@ def load_teams(path: Path, starting: Path | None = None) -> dict[str, str]:
 
 
 def save_teams(teams: dict[str, str], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_suffix(".new.json")  # then renamed, so a failed write leaves the old list whole
-    new.write_text(json.dumps(teams, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
-    new.replace(path)
+    write_whole(path, (json.dumps(teams, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode())
 
 
 def save_logo(file_name: str, data: str, folder: Path) -> str:

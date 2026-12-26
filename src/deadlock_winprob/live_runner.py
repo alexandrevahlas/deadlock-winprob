@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from deadlock_winprob.features import GameState, features
+from deadlock_winprob.files import ROOT
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
@@ -44,7 +45,7 @@ from deadlock_winprob.pregame import (
     ratings_for_recording,
 )
 
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "model.json"
+DEFAULT_MODEL = ROOT / "models" / "model.json"
 
 
 Players = tuple[tuple[int, ...], tuple[int, ...]]  # the account ids of Team0 and Team1

@@ -2,24 +2,18 @@
 each is fetched once, when a match shows the hero, and kept in data/portraits/, outside git."""
 
 import json
-import os
 import threading
 import time
 from http.client import HTTPException
 from pathlib import Path
 
-from deadlock_winprob.find_match import HEROES_URL, Fetch, fetch
+from deadlock_winprob.files import ROOT, write_whole
+from deadlock_winprob.find_match import HEROES_URL
+from deadlock_winprob.web import Fetch, fetch
 
-PORTRAITS = Path(__file__).resolve().parents[2] / "data" / "portraits"
+PORTRAITS = ROOT / "data" / "portraits"
 PORTRAIT_HOST = "https://assets-bucket.deadlock-api.com/"
 RETRY_S = 60
-
-
-def write_whole(path: Path, body: bytes) -> None:
-    """The page asks for twelve portraits at once: nobody may read a file that is still being written."""
-    part = path.with_name(f"{path.name}.{threading.get_ident()}.part")
-    part.write_bytes(body)
-    os.replace(part, path)
 
 
 class Portraits:
