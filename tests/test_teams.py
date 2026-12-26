@@ -258,7 +258,7 @@ def test_the_panel_page_lists_the_teams_and_sends_a_pick():
         pytest.skip("node is not installed")
     messages = [StreamSettings(team_names=["Évol", "Typed"]).public(), teams_message("Évol", "Zed")]
     run = subprocess.run(
-        [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend" / "panel.html"],
+        [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend"],
         input=json.dumps({"messages": messages, "pick": [1, "Zed"]}),
         capture_output=True,
         text=True,

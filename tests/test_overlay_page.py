@@ -13,7 +13,7 @@ from deadlock_winprob.cards import odds_line
 from deadlock_winprob.delivery import StreamSettings
 
 TESTS = Path(__file__).parent
-OVERLAY = TESTS.parent / "frontend" / "overlay.html"
+FRONTEND = TESTS.parent / "frontend"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -26,7 +26,7 @@ def play(*messages: dict, **settings) -> dict:
     """What the overlay shows after the settings and these messages."""
     script = json.dumps([StreamSettings(**settings).public(), *messages])
     run = subprocess.run(
-        [NODE, TESTS / "overlay_page.js", OVERLAY], input=script, capture_output=True, text=True, check=True
+        [NODE, TESTS / "overlay_page.js", FRONTEND], input=script, capture_output=True, text=True, check=True
     )
     return json.loads(run.stdout)
 
@@ -140,7 +140,7 @@ def test_a_card_on_air_when_the_game_ends_stays_for_its_time():
 
 
 def test_the_panel_calls_the_teams_by_name_and_keeps_a_logo_space_for_each():
-    panel = (OVERLAY.parent / "panel.html").read_text().split("<script>")[0]
+    panel = (FRONTEND / "panel.html").read_text()
 
     assert "Team0" not in panel and "Team1" not in panel
     assert panel.count('class="logo" data-team="0"') == panel.count('class="logo" data-team="1"') == 2

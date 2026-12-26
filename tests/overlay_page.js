@@ -1,5 +1,5 @@
-// Runs the overlay page's own script against a stand-in page and socket, plays the messages given
-// on stdin, and prints what the page shows. Used by test_overlay_page.py; needs only node.
+// Runs the overlay page's own scripts, from the frontend folder given, against a stand-in page and socket: plays the
+// messages given on stdin and prints what the page shows. Used by test_overlay_page.py; needs only node.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -28,7 +28,7 @@ class Element {
     get clientHeight() { return 28; }
 }
 
-const [page, messages] = [fs.readFileSync(process.argv[2], "utf8"), JSON.parse(fs.readFileSync(0, "utf8"))];
+const messages = JSON.parse(fs.readFileSync(0, "utf8"));
 const byId = {};
 let now = 0;
 let socket = null;
@@ -46,8 +46,7 @@ const context = vm.createContext({
     performance: { now: () => now },
     requestAnimationFrame: (run) => run((now += 1000)),  // a second a frame: every movement is over at once
 });
-vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
-vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
+for (const script of ["dial.js", "overlay.js"]) vm.runInContext(fs.readFileSync(path.join(process.argv[2], script), "utf8"), context);
 
 setImmediate(() => {
     for (const message of messages) {

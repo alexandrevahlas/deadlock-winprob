@@ -1,5 +1,5 @@
-// Runs the panel page's own script against a stand-in page and socket: plays the messages given on
-// stdin, picks a team, and prints the team controls, the commands sent and the notes. Used by
+// Runs the panel page's own scripts, from the frontend folder given, against a stand-in page and socket: plays the
+// messages given on stdin, picks a team, and prints the team controls, the commands sent and the notes. Used by
 // test_teams.py and test_disk_failures.py; needs only node.
 const fs = require("fs");
 const path = require("path");
@@ -16,7 +16,7 @@ class Element {
     setAttribute() {}
 }
 
-const [page, input] = [fs.readFileSync(process.argv[2], "utf8"), JSON.parse(fs.readFileSync(0, "utf8"))];
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const byId = {}, sent = [];
 const get = (id) => (byId[id] ??= new Element());
 const picks = [0, 1].map((team) => Object.assign(new Element(), {dataset: {team}}));
@@ -39,8 +39,7 @@ const context = vm.createContext({
     window: {addEventListener() {}},
     requestAnimationFrame() {},
 });
-vm.runInContext(fs.readFileSync(path.join(path.dirname(process.argv[2]), "dial.js"), "utf8"), context);
-vm.runInContext(page.match(/<script>([\s\S]*)<\/script>/)[1], context);
+for (const script of ["dial.js", "panel.js"]) vm.runInContext(fs.readFileSync(path.join(process.argv[2], script), "utf8"), context);
 
 for (const message of input.messages) socket.onmessage({data: JSON.stringify(message)});
 const [options, selected] = [picks.map((p) => p.children.map((o) => o.value)), picks.map((p) => p.value)];

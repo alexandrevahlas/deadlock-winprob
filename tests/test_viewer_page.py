@@ -18,7 +18,7 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 def call(*calls: tuple) -> list:
     run = subprocess.run(
-        [NODE, TESTS / "viewer_page.mjs", PAGE / "chart.js"],
+        [NODE, TESTS / "viewer_page.mjs", PAGE.parent],
         input=json.dumps(calls),
         capture_output=True,
         text=True,
@@ -122,7 +122,7 @@ def test_a_delay_typed_without_pressing_set_is_sent_before_the_match_is_opened()
 
 
 def test_the_pages_use_the_night_shift_flag_of_each_second():
-    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.html").read_text()
+    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.js").read_text()
     assert "p: m.p_team0, nightShift: m.pregame === true })" in app
     assert "const before = minuteAgo(ticks);" in app
     assert "match.ratings = m.applied;" in app and "match.notPrivate = m.public === true;" in app

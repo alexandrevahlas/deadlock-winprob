@@ -74,10 +74,10 @@ from deadlock_winprob.teams import (
 )
 
 FRONTEND = ROOT / "frontend"
-PAGES = {
-    f"/{name}": name
-    for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")
-}
+PAGE_FILES = (
+    "overlay.html", "overlay.js", "panel.html", "panel.js", "style.css", "start.css", "start.js", "dial.css", "dial.js",
+)  # fmt: skip
+PAGES = {f"/{name}": name for name in PAGE_FILES}
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
