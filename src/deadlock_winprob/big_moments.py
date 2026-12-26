@@ -12,8 +12,8 @@
 SwingDetector (swings.py) decides everything else and never sees these cards: they do not start its
 cooldown and do not move the start of its fights, so they cannot cost a Walker or a Shrine its card. They
 come only after the end of lanes, cooldown_s after the last card. A base defense and a late recap wait
-recap_gap_s only, and nothing waits for them, except a late recap for a base defense. A big fight and a comeback wait for a Rejuvenator buff or a
-rift under way, which has a card of its own.
+recap_gap_s only, and nothing waits for them, except a late recap for a base defense. A big fight and a
+comeback wait for a Rejuvenator buff or a rift under way, which has a card of its own.
 
 Some of the detector's cards change, so that no change is told twice. A Rejuvenator recap counts from the
 Mid Boss card aired during its buff. A rift's card is named after its team when that team came back or
@@ -331,9 +331,9 @@ class CardDetector:
     def mid_boss_card(self, row: Row) -> Swing | None:
         """The card of the last Mid Boss, for the team holding it once its Rejuvenators are picked up: at
         threshold_pts at once, at mid_boss_pts from mid_boss_small_s on. From then on the fight that won it can
-        count too, from the team's lowest point in the mid_boss_fight_s before the kill. It waits while a Walker's or a Shrine's
-        card is about to be decided, and while the fight has one of that team to tell: that card would show
-        the same change again seconds later."""
+        count too, from the team's lowest point in the mid_boss_fight_s before the kill. It waits while a
+        Walker's or a Shrine's card is about to be decided, and while the fight has one of that team to tell:
+        that card would show the same change again seconds later."""
         if self.boss_s is None:
             return None
         waited = row["t_s"] - self.boss_s

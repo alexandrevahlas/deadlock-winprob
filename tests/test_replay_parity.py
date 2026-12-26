@@ -11,6 +11,8 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pytest
+from live_fixtures import as_replay, building, buildings, stream
+from model_fixtures import even_state, synthetic_rows
 
 from deadlock_winprob import replay_parity
 from deadlock_winprob.build_training_data import write_parquet
@@ -28,8 +30,6 @@ from deadlock_winprob.replay_parity import (
     report,
 )
 from deadlock_winprob.replays import ZSTD_MAGIC, ReplayStates
-from live_fixtures import as_replay, building, buildings, stream
-from model_fixtures import even_state, synthetic_rows
 
 IDS = {
     "match_id": 5, "start_time": datetime(2026, 12, 1), "patch": None, "game_update": None,
@@ -156,7 +156,7 @@ def test_a_match_is_read_once_and_one_cut_short_is_tried_again(
     monkeypatch.setattr(replay_parity.dump, "fetch_manifest", dict)
     monkeypatch.setattr(replay_parity.dump, "load_extensions", lambda con: None)
     monkeypatch.setattr(replay_parity, "salt_urls", lambda manifest: [])
-    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: {m: (390, 7) for m in ids})
+    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: dict.fromkeys(ids, (390, 7)))
     server = f"http://127.0.0.1:{replay_server.server_port}"
     log, rows_file = tmp_path / "matches.jsonl", tmp_path / "rows" / "5.parquet"
 
@@ -183,7 +183,7 @@ def test_a_corrupt_replay_does_not_stop_the_run(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(replay_parity.dump, "fetch_manifest", dict)
     monkeypatch.setattr(replay_parity.dump, "load_extensions", lambda con: None)
     monkeypatch.setattr(replay_parity, "salt_urls", lambda manifest: [])
-    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: {m: (390, 7) for m in ids})
+    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: dict.fromkeys(ids, (390, 7)))
 
     replay_parity.add_matches([row(3), row(3, match_id=6)], 2, tmp_path, "")
 

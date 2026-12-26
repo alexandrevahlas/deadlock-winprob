@@ -116,13 +116,13 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             continue
         counts[OTHER_TEAM[owner]][tier] += 1
 
-    claims = {team: 0 for team in TEAMS}
-    last_claim: dict[str, int | None] = {team: None for team in TEAMS}
+    claims = dict.fromkeys(TEAMS, 0)
+    last_claim: dict[str, int | None] = dict.fromkeys(TEAMS)
     for team, claimed_s in zip(match["mid_boss.team_claimed"], match["mid_boss.destroyed_time_s"]):
         if team in claims and claimed_s <= t_s:
             claims[team] += 1
             last_claim[team] = max(claimed_s, last_claim[team] or 0)
-    kills = {team: 0 for team in TEAMS}
+    kills = dict.fromkeys(TEAMS, 0)
     for team, killed_s in zip(match["mid_boss.team_killed"], match["mid_boss.destroyed_time_s"]):
         if team in kills and killed_s <= t_s:
             kills[team] += 1

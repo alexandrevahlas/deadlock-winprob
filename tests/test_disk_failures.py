@@ -9,6 +9,9 @@ import threading
 from pathlib import Path
 
 import pytest
+from live_fixtures import stream
+from test_delivery import KILL, LOOSE, MODEL, NowLoop
+from test_overlay_page import NODE
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
@@ -20,9 +23,6 @@ from deadlock_winprob.pregame import Ratings, aired_ratings, aired_ratings_file
 from deadlock_winprob.session_report import report
 from deadlock_winprob.stream_server import StreamServer, feed, static_page
 from deadlock_winprob.watch import keep_ratings, recorded, spectate_logged, spectates_left
-from live_fixtures import stream
-from test_delivery import KILL, LOOSE, MODEL, NowLoop
-from test_overlay_page import NODE
 
 resource = pytest.importorskip("resource")  # not on Windows
 

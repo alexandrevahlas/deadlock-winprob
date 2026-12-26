@@ -4,12 +4,12 @@ import math
 from pathlib import Path
 
 import pytest
+from model_fixtures import even_state
 from scipy.special import logit
+from swing_fixtures import fitted_model, with_change
 
 from deadlock_winprob.attribution import CAUSES, cause_points, causes, input_weights, split_logit
 from deadlock_winprob.model import load, swap_features
-from model_fixtures import even_state
-from swing_fixtures import fitted_model, with_change
 
 MODEL = fitted_model()
 OBJECTIVES = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons", "mid_boss_claims", "mid_boss_kills")

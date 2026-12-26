@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from dial_fixtures import START_S, message, mid_boss
 
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from dial_fixtures import START_S, message, mid_boss
 
 ASSETS = Path(__file__).parent.parent / "frontend" / "assets"
 

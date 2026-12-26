@@ -29,8 +29,8 @@ from websockets.http11 import Request, Response
 from deadlock_winprob.attribution import HERO_TIMES_S, draft_odds, hero_curves
 from deadlock_winprob.broadcasts import BROADCAST_MAX_AGE_S, ConfirmSpectate, broadcast_for, open_broadcasts
 from deadlock_winprob.delivery import STREAM_CONFIG, load_stream_settings
-from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.feed_clock import clock_of_same_match, noted
+from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.live_events import (
     RawEvent,
     broadcast_events_url,
@@ -514,7 +514,5 @@ def run_viewer(
             viewer.open(int(found.group()) if found else 0, pregame, recording=recording, speed=speed)
         await viewer.serve(port, ready)
 
-    try:
+    with suppress(KeyboardInterrupt):
         asyncio.run(run())
-    except KeyboardInterrupt:
-        pass

@@ -10,12 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from live_fixtures import tick_end, tick_of, ticks
 
 from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.feed_clock import FeedClock, noted
 from deadlock_winprob.stream_server import StreamServer
-from live_fixtures import tick_end, tick_of, ticks
 
 TICKS_PER_S = 64
 GAME_S = 1000  # the game clock at the first second
@@ -190,7 +190,8 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
 
     def events():
         nonlocal now
-        for now, event in [*in_time[:117], early, *in_time[117:]]:
+        for at, event in [*in_time[:117], early, *in_time[117:]]:
+            now = at
             yield event
 
     now = 0.0

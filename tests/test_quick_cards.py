@@ -3,10 +3,10 @@
 from dataclasses import replace
 
 import pytest
-
-from deadlock_winprob.swings import SwingConfig, detect_swings
 from swing_fixtures import rows
 from test_what_airs import buff, cause, rift, steps, told
+
+from deadlock_winprob.swings import SwingConfig, detect_swings
 
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
 CONFIG = SwingConfig(

@@ -4,12 +4,12 @@ from datetime import datetime
 
 import numpy as np
 import pytest
+from model_fixtures import even_state
+from test_night_shift_correction import SHIPPED
 
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.night_shift_report import DECIDES, Sample, files_with, reliability, with_interval
 from deadlock_winprob.pregame import NIGHT_SHIFT_SLOPES, logit, night_shift_model
-from model_fixtures import even_state
-from test_night_shift_correction import SHIPPED
 
 MODEL = load(SHIPPED)
 

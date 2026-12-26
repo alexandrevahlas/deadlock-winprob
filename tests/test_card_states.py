@@ -5,14 +5,14 @@ import os
 from pathlib import Path
 
 import pytest
+from live_fixtures import rules, stream, tick_end, tick_of
+from swing_fixtures import fitted_model
+from test_delivery import LOOSE, NowLoop
 
 from deadlock_winprob import stream_server
 from deadlock_winprob.delivery import NO_CARDS, StreamSettings
 from deadlock_winprob.live_events import RawEvent, read_recording
 from deadlock_winprob.stream_server import WARNING, StreamServer
-from live_fixtures import rules, stream, tick_end, tick_of
-from swing_fixtures import fitted_model
-from test_delivery import LOOSE, NowLoop
 
 GAME_S = 1700  # the game clock when a test starts
 RECORDINGS = Path(__file__).parent.parent / "recordings"

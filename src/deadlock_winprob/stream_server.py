@@ -763,7 +763,7 @@ def main() -> None:
             events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
         except urllib.error.URLError as error:
             raise SystemExit(f"match {args.match_id}: {error}") from error
-    try:
+    with suppress(KeyboardInterrupt):
         asyncio.run(
             serve_match(
                 events,
@@ -775,8 +775,6 @@ def main() -> None:
                 from_s=args.from_s,
             )
         )
-    except KeyboardInterrupt:
-        pass
 
 
 if __name__ == "__main__":

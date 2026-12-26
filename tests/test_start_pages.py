@@ -3,7 +3,7 @@
 from functools import cache
 
 from dial_fixtures import NAMES
-from pages import LOOK, needs_browser, play
+from pages import needs_browser, play
 from test_dial_page import WALKER
 from test_panel_page import GAME, NOW_S, SPLIT, STATES, SWINGS, WARNING, rejuv, scene, status, swing, tick
 

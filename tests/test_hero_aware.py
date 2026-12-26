@@ -4,6 +4,9 @@ import dataclasses
 
 import numpy as np
 import pytest
+from live_fixtures import entity, hero_killed, pawn, stream
+from match_fixtures import make_match
+from model_fixtures import even_state, synthetic_rows
 from scipy.special import logit
 
 from deadlock_winprob.attribution import RESPAWNS, fight_causes, split_logit
@@ -21,9 +24,6 @@ from deadlock_winprob.model import Model, fit_and_select, hero_signs, model_inpu
 from deadlock_winprob.respawn_table import fit_deaths, respawn_table
 from deadlock_winprob.train_model import train_and_evaluate
 from deadlock_winprob.training_data import game_state_at
-from live_fixtures import entity, hero_killed, pawn, stream
-from match_fixtures import make_match
-from model_fixtures import even_state, synthetic_rows
 
 T = 540
 

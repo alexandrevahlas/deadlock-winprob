@@ -38,12 +38,18 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["B", "C4", "C90", "E", "F", "I", "PIE", "RET", "RUF100", "SIM", "UP"]
-ignore = ["B905"]  # zip(strict=...): the lists zipped here are built side by side
+ignore = [
+    "B905",  # zip(strict=...): the lists zipped here are built side by side
+    "SIM102",  # two nested ifs can read better than one long condition
+]
 mccabe.max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
+"src/deadlock_winprob/*_{report,parity,table}.py" = ["E501"]  # a sentence or a table row of a report stays on one line
 "tests/*" = [
     "C901",
+    "SIM117",
+    "E501",  # what the browser tests run in a page stays on one line
     "E731",  # short curves of the odds are named lambdas
     "F811",  # a fixture is imported by name, then asked for as an argument
 ]

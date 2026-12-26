@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from swing_fixtures import rows
 
 from deadlock_winprob import delivery
 from deadlock_winprob.cards import make_card, swing_cause
@@ -11,7 +12,6 @@ from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.pregame import night_shift_model
 from deadlock_winprob.swings import OBJECTIVES, Swing, SwingConfig, detect_swings, load_config
-from swing_fixtures import rows
 
 MODEL = load(DEFAULT_MODEL)
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.

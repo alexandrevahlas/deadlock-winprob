@@ -4,17 +4,30 @@ since when a hero is dead, so each second carries "unsure" until every hero dead
 import json
 
 import pytest
+from live_fixtures import (
+    BASE_POSITION,
+    boss_killed,
+    building,
+    buildings,
+    end,
+    entity,
+    hero_killed,
+    pawn,
+    rejuv,
+    rules,
+    snapshot,
+    stream,
+    tick_end,
+    tick_of,
+    ticks,
+)  # fmt: skip
+from test_delivery import LOOSE, MODEL
+from test_late_feed import Broadcast
 
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.feed_clock import UNSURE, noted
 from deadlock_winprob.live_events import TROUBLE, RawEvent
 from deadlock_winprob.stream_server import only_the_match
-from live_fixtures import (
-    BASE_POSITION, boss_killed, building, buildings, end, entity, hero_killed, pawn, rejuv, rules, snapshot, stream, tick_end,
-    tick_of, ticks,
-)  # fmt: skip
-from test_delivery import LOOSE, MODEL
-from test_late_feed import Broadcast
 
 HERO, OTHER, ENEMY = 101, 102, 107
 CUT, BACK = 130.0, 190.0

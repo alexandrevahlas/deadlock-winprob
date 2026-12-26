@@ -18,24 +18,43 @@ import urllib.parse
 from types import SimpleNamespace
 
 import pytest
+from live_fixtures import boss_killed, building, buildings, end, pawn, rejuv, stream, tick_end, ticks
+from live_server import LiveServer
+from test_after_a_cut import HERO, rejoined
+from test_delivery import LOOSE, MODEL
+from test_start import (  # noqa: F401
+    CARD,
+    FIRST,
+    SECOND,
+    WALKER_DOWN,
+    Api,
+    Desk,
+    card,
+    card_is,
+    files,
+    match_is,
+    status,
+    tick_at,
+)
+from test_viewer import free_port
 
 from deadlock_winprob import (
     feed_clock,
-    live_events as live_module,
     stream_server,
+)
+from deadlock_winprob import (
+    live_events as live_module,
+)
+from deadlock_winprob import (
     viewer as viewer_module,
+)
+from deadlock_winprob import (
     watch as watch_module,
 )
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.start import MatchScreen, Start
 from deadlock_winprob.watch import WatchError
-from live_fixtures import boss_killed, building, buildings, end, pawn, rejuv, stream, tick_end, ticks
-from live_server import LiveServer
-from test_after_a_cut import HERO, rejoined
-from test_delivery import LOOSE, MODEL
-from test_start import CARD, FIRST, SECOND, WALKER_DOWN, Api, Desk, card, card_is, files, match_is, status, tick_at  # noqa: F401
-from test_viewer import free_port
 
 GAME = stream({130.0: WALKER_DOWN}, until=200.0)[:-1]  # one card at 2:20, still live
 TRYING = ", trying again by itself"

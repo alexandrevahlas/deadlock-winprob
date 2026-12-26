@@ -4,13 +4,13 @@ import random
 from dataclasses import replace
 
 import pytest
+from swing_fixtures import rows
+from test_what_airs import MODEL, buff, cause, rift, steps
 
 from deadlock_winprob.big_moments import TOLD, TOLD_DEFENSE, detect_cards
 from deadlock_winprob.cards import DEFAULT_NAMES
 from deadlock_winprob.delivery import swing_message
 from deadlock_winprob.swings import Swing, detect_swings, load_config
-from swing_fixtures import rows
-from test_what_airs import MODEL, buff, cause, rift, steps
 
 CONFIG = replace(load_config(), lanes_end_cap_s=0)  # joined after the end of lanes: nothing is held as laning
 

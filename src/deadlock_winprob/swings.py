@@ -22,10 +22,10 @@ rift_swing). The rest of a fight going on at the end of lanes is measured from t
 
 Not every swing goes on air; the others stay on the caster panel with the reason (see held). Nothing
 airs before the end of lanes, what starts during a Rejuvenator buff waits for its recap unless its
-card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a fight airs only if its
-card names an objective or its team takes the lead (see takes_lead), and a rift or Rejuvenator recap
-only if it moved the probability by threshold_pts, a rift for the team that took it. End of lanes
-has no minimum. big_moments.py adds cards beside these, and airs the Rejuvenator recaps held here.
+card names a Walker or a Shrine, two cards are at least cooldown_s apart, except after End of lanes, a
+fight airs only if its card names an objective or its team takes the lead (see takes_lead), and a rift
+or Rejuvenator recap only if it moved the probability by threshold_pts, a rift for the team that took
+it. End of lanes has no minimum. big_moments.py adds cards beside these, and airs the Rejuvenator recaps held here.
 """
 
 import tomllib

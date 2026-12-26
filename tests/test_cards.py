@@ -3,13 +3,13 @@
 import copy
 
 import pytest
+from live_fixtures import boss_killed, rejuv, stream
+from model_fixtures import even_state
+from swing_fixtures import fitted_model, with_change
 
 from deadlock_winprob import live_runner
 from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause, odds_line, percent
 from deadlock_winprob.model import swap_features
-from live_fixtures import boss_killed, rejuv, stream
-from model_fixtures import even_state
-from swing_fixtures import fitted_model, with_change
 
 MODEL = fitted_model()
 NAMES = ("Amber", "Sapphire")

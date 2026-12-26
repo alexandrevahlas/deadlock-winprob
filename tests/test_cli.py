@@ -6,12 +6,12 @@ import sys
 import urllib.error
 
 import pytest
+from live_fixtures import stream
+from test_delivery import MODEL
 
 from deadlock_winprob import cli
 from deadlock_winprob.live_events import recording_line
 from deadlock_winprob.model import save
-from live_fixtures import stream
-from test_delivery import MODEL
 
 
 @pytest.mark.parametrize(

@@ -1,9 +1,10 @@
 """Rift and Soul Urn information on runner rows: shown on stream, never a model input."""
 
-from deadlock_winprob import live_runner
-from deadlock_winprob.swings import load_config, detect_swings
 from live_fixtures import hud_announcement, stream, team_msg
 from swing_fixtures import fitted_model
+
+from deadlock_winprob import live_runner
+from deadlock_winprob.swings import detect_swings, load_config
 
 MODEL = fitted_model()
 RIFT_WARNING = "#Citadel_HUD_Koth_Warning"

@@ -2,11 +2,11 @@ from datetime import datetime
 from pathlib import Path
 
 import duckdb
+from match_fixtures import make_match
 
 from deadlock_winprob import dump
 from deadlock_winprob.build_training_data import OUTPUT_COLUMNS, flat_row, write_parquet
 from deadlock_winprob.training_data import match_rows
-from match_fixtures import make_match
 
 BIG_DAYS = [datetime(2026, 9, 29, 20, 25)]
 

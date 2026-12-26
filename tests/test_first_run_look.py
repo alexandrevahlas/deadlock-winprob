@@ -3,7 +3,6 @@
 from functools import cache
 
 import pytest
-
 from dial_fixtures import settings
 from pages import needs_browser, play
 from test_panel_page import scene

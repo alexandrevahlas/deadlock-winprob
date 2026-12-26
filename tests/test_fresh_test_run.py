@@ -7,6 +7,9 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from match_fixtures import make_match
+from model_fixtures import synthetic_rows
+from test_dump import COLUMN_TYPES
 
 from deadlock_winprob import dump, fresh_test
 from deadlock_winprob.build_training_data import flat_row, write_parquet
@@ -14,9 +17,6 @@ from deadlock_winprob.metrics import TIME_BUCKETS
 from deadlock_winprob.model import read_rows, save, train
 from deadlock_winprob.train_model import METRICS
 from deadlock_winprob.training_data import match_rows
-from match_fixtures import make_match
-from model_fixtures import synthetic_rows
-from test_dump import COLUMN_TYPES
 
 PATCH = datetime(2026, 9, 29, 20, 25)
 UPDATE = datetime(2026, 12, 13, 1, 0)
@@ -66,7 +66,7 @@ def docs_dir(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(dump, "big_patch_days", lambda: [PATCH])
     monkeypatch.setattr(dump, "game_updates", lambda big_days: [*big_days, UPDATE])
     # Two short matches are too few to score; test_fresh_test.py covers score_saved.
-    table = {bucket: {"picked": {name: (0.5, 0.4, 0.6) for name in METRICS}} for bucket in ("all", *TIME_BUCKETS)}
+    table = {bucket: {"picked": dict.fromkeys(METRICS, (0.5, 0.4, 0.6))} for bucket in ("all", *TIME_BUCKETS)}
     monkeypatch.setattr(fresh_test, "score_saved", lambda models_dir, rows: table)
     monkeypatch.setattr(
         sys,

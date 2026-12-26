@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 
 import pytest
+from test_start import FIRST, Broadcasts, evening, files, long_match, tick_at
+from test_start_page import Nothing, of
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake
 
@@ -25,8 +27,6 @@ from deadlock_winprob.doctor import PATCH, checks
 from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.stream_server import FRONTEND, pages_version
 from deadlock_winprob.watch import WatchError, ensure_container, run_command
-from test_start import FIRST, Broadcasts, evening, files, long_match, tick_at
-from test_start_page import Nothing, of
 
 assert files  # the fixture, used by name
 ROOT = Path(__file__).resolve().parents[1]

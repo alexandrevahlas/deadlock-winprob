@@ -5,11 +5,11 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from model_fixtures import synthetic_rows
 
 from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.model import Model, fit_and_select, load, read_rows, save, swap_features, train
 from deadlock_winprob.train_model import train_and_evaluate
-from model_fixtures import synthetic_rows
 
 TRAIN = synthetic_rows(400, seed=1)
 TEST = synthetic_rows(100, seed=2, first_match_id=10_000)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from model_fixtures import even_state, synthetic_rows
 
 from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.model import (
@@ -19,7 +20,6 @@ from deadlock_winprob.model import (
     swap_features,
     train,
 )
-from model_fixtures import even_state, synthetic_rows
 
 TRAIN = synthetic_rows(300, seed=1)
 VALIDATION = synthetic_rows(100, seed=2, first_match_id=5_000)

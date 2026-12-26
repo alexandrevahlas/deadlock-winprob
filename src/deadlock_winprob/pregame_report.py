@@ -21,16 +21,15 @@ from pathlib import Path
 import numpy as np
 
 from deadlock_winprob.features import GameState, PlayerState, TeamState, features
-from deadlock_winprob.metrics import bootstrap_indices, brier, favourite_wins, log_loss, time_bucket, TIME_BUCKETS
+from deadlock_winprob.metrics import TIME_BUCKETS, bootstrap_indices, brier, favourite_wins, log_loss, time_bucket
 from deadlock_winprob.model import Model, load, read_rows
-from deadlock_winprob.train_model import dlns_ids
 from deadlock_winprob.pregame import (
     CUTOFF,
+    DAY_S,
     DEFAULT_HISTORY,
     FADE_S,
     HALF_LIFE_DAYS,
     RATING_K,
-    DAY_S,
     DlnsGame,
     add_prior,
     combine,
@@ -39,6 +38,7 @@ from deadlock_winprob.pregame import (
     sigmoid,
     walk_forward,
 )
+from deadlock_winprob.train_model import dlns_ids
 
 SELECT_FROM = "2026-03-01"
 K_GRID = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4)
@@ -93,11 +93,10 @@ def hero_adjustments(games: list[DlnsGame], shrink: float, window_days: float) -
                 for h in heroes:
                     played[h] = played.get(h, 0) + 1
                     wins[h] = wins.get(h, 0.0) + won
-
-        def side(heroes: tuple[int, ...]) -> float:
-            return sum(logit((wins.get(h, 0.0) + shrink / 2) / (played.get(h, 0) + shrink)) for h in heroes)
-
-        out.append(side(game.heroes0) - side(game.heroes1))
+        edge = {
+            h: logit((wins.get(h, 0.0) + shrink / 2) / (played.get(h, 0) + shrink)) for h in game.heroes0 + game.heroes1
+        }
+        out.append(sum(edge[h] for h in game.heroes0) - sum(edge[h] for h in game.heroes1))
     return out
 
 

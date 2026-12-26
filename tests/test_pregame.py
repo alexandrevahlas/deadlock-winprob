@@ -5,6 +5,9 @@ import math
 from pathlib import Path
 
 import pytest
+from live_fixtures import controllers, entity, stream
+from swing_fixtures import fitted_model
+from test_delivery import LOOSE, fight_stream
 
 from deadlock_winprob import live_runner
 from deadlock_winprob.cards import PREGAME_CAUSE, card_causes, percent
@@ -25,9 +28,6 @@ from deadlock_winprob.pregame import (
     sigmoid,
     walk_forward,
 )
-from live_fixtures import controllers, entity, stream
-from swing_fixtures import fitted_model
-from test_delivery import LOOSE, fight_stream
 
 FIXTURE = Path(__file__).parent / "fixtures" / "dlns_stats_page.json"
 MODEL = fitted_model()
@@ -351,8 +351,9 @@ def test_ratings_are_read_at_the_streams_first_receive_time():
 def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     from dataclasses import replace
 
-    from deadlock_winprob.delivery import Gate
     from live_fixtures import building, buildings, controller, hero_killed, pawn
+
+    from deadlock_winprob.delivery import Gate
 
     kind, index, lane = buildings(3)[0]
     events = with_accounts(
@@ -371,7 +372,7 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     )
     config = replace(LOOSE, threshold_pts=6.0)
     favourite = Ratings()
-    favourite.players = {a: (3.0, 0) for a in TEAM_A}  # Amber far ahead before the game: its edge fades fast
+    favourite.players = dict.fromkeys(TEAM_A, (3.0, 0))  # Amber far ahead before the game: its edge fades fast
 
     plain = [m for m in pipeline(events, MODEL, config) if m["type"] == "swing"]
     with_prior = [m for m in pipeline(events, MODEL, config, ratings=favourite) if m["type"] == "swing"]
@@ -414,7 +415,7 @@ def test_a_flat_rejuv_recap_airs_without_its_change(killed_s):
 
 def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_change():
     favourite = Ratings()
-    favourite.players = {a: (3.0, 0) for a in TEAM_A}
+    favourite.players = dict.fromkeys(TEAM_A, (3.0, 0))
     recap = rejuv_recap(150, favourite)
 
     assert (percent(recap["before"]), percent(recap["after"])) == (90, 79)

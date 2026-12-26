@@ -39,8 +39,11 @@ def docker_desktop() -> Path | None:
     if sys.platform == "darwin":
         return Path("/Applications/Docker.app")
     if sys.platform == "win32":
-        return Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+        return Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
     return None
+
+
+DOCKER_DESKTOP = docker_desktop()
 
 
 def open_app(app: Path) -> None:
@@ -69,7 +72,7 @@ class Setup:
         self,
         files: Files,
         run: Run = run_command,
-        docker_app: Path | None = docker_desktop(),
+        docker_app: Path | None = DOCKER_DESKTOP,
         open_app: Callable[[Path], None] = open_app,
         free_bytes: Callable[[], int] = lambda: shutil.disk_usage(ROOT).free,
         download: Callable[[Path], int] = fetch_history,

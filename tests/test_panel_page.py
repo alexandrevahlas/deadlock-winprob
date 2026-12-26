@@ -8,7 +8,6 @@ from functools import cache
 
 import matplotlib.image
 import pytest
-
 from dial_fixtures import START_S, message, mid_boss, settings
 from pages import LOOK, needs_browser, play
 from test_dial_page import AMBER, SAPPHIRE, WALKER, WHITE, hue
@@ -252,7 +251,7 @@ def test_the_dial_at_the_top_shows_the_live_percent_of_both_teams_in_white():
 @pytest.mark.parametrize(("name", "share"), [("live", 0.562), ("certain", 0.999)])
 def test_the_band_is_true_to_scale_with_a_white_marker_where_the_colours_meet(name, share):
     seen = view(name)
-    at = lambda degrees: hue(pixel_at(name, seen, seen["dial"], BAND, degrees))  # noqa: E731
+    at = lambda degrees: hue(pixel_at(name, seen, seen["dial"], BAND, degrees))
 
     assert at(180 * share) == WHITE or share > 0.99
     assert at(180 * share - 6) == AMBER and at(5) == AMBER
@@ -462,7 +461,7 @@ def test_the_small_dials_have_the_pictures_of_the_stream_card():
 def test_a_small_dial_is_the_big_one_with_the_part_that_moved_in_a_lighter_tone():
     seen = view("kinds")
     boss = seen["swings"][0]["dial"]
-    at = lambda degrees: pixel_at("kinds", seen, boss, BAND, degrees)  # noqa: E731
+    at = lambda degrees: pixel_at("kinds", seen, boss, BAND, degrees)
 
     assert (boss["share"], boss["low"], boss["high"]) == pytest.approx((0.337, 0.337, 0.445))
     assert hue(at(180 * 0.337)) == WHITE and hue(at(30)) == AMBER and hue(at(120)) == SAPPHIRE

@@ -1,9 +1,10 @@
 from datetime import datetime
 
+from match_fixtures import make_match
+
 from deadlock_winprob.build_training_data import flat_row
 from deadlock_winprob.dump import update_times
 from deadlock_winprob.training_data import match_rows, update_for
-from match_fixtures import make_match
 
 UPDATES = [datetime(2026, 9, 29, 20, 25, 11), datetime(2026, 11, 30, 2, 4, 28), datetime(2026, 11, 30, 15, 23, 43)]
 

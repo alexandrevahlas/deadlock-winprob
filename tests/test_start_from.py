@@ -6,13 +6,13 @@ import threading
 from pathlib import Path
 
 import pytest
+from live_fixtures import building, buildings, stream, tick_end
+from test_delivery import LOOSE, MODEL
 
 from deadlock_winprob import live_runner, stream_server
 from deadlock_winprob.live_events import RawEvent, write_recording
 from deadlock_winprob.live_runner import paced
 from deadlock_winprob.stream_server import feed
-from live_fixtures import building, buildings, stream, tick_end
-from test_delivery import LOOSE, MODEL
 
 
 def two_walkers() -> list[RawEvent]:

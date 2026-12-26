@@ -5,11 +5,11 @@ import time
 from http.client import IncompleteRead
 
 import pytest
+from live_fixtures import boss_killed, building, buildings, controller, hero_killed, pawn, rejuv, stream, team_msg
+from swing_fixtures import fitted_model
 
 from deadlock_winprob.delivery import DelayBuffer, Gate, StreamSettings, encode, load_stream_settings, pipeline
 from deadlock_winprob.swings import SwingConfig
-from live_fixtures import boss_killed, building, buildings, controller, hero_killed, pawn, rejuv, stream, team_msg
-from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
 LOOSE = SwingConfig(

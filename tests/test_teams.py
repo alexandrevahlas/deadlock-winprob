@@ -250,7 +250,7 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
 
 
 def teams_message(*names: str, error: str = "") -> dict:
-    return {"type": "teams", "teams": {name: "" for name in names}, "error": error}
+    return {"type": "teams", "teams": dict.fromkeys(names, ""), "error": error}
 
 
 def test_the_panel_page_lists_the_teams_and_sends_a_pick():

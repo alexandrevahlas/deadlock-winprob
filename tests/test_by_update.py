@@ -1,8 +1,9 @@
 from datetime import datetime
 
+from model_fixtures import synthetic_rows
+
 from deadlock_winprob.model import train
 from deadlock_winprob.train_model import by_update
-from model_fixtures import synthetic_rows
 
 NOV_26, NOV_30 = datetime(2026, 11, 26, 17, 21, 48), datetime(2026, 11, 30, 15, 23, 43)
 

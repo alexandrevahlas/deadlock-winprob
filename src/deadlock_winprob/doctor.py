@@ -50,7 +50,7 @@ def build_command(patch: Path = PATCH) -> list[str]:
 
 
 def image_state(run: Run, patch: Path = PATCH) -> str:
-    """ "current", "missing", "unlabelled", "another patch", or "no docker"."""
+    """One of "current", "missing", "unlabelled", "another patch", or "no docker"."""
     try:
         result = run(["docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{PATCH_LABEL}"}}}}', IMAGE])
     except (OSError, subprocess.TimeoutExpired):
@@ -83,7 +83,10 @@ def check_file(name: str, path: Path, fix: str) -> Check:
 def check_heroes(path: Path) -> Check:
     if path.exists():
         return Check("heroes", True, f"{path} present")
-    message = f"{path} missing: the viewer and `winprob find` fetch it; run `winprob find --top` to have it before you are offline"
+    message = (
+        f"{path} missing: the viewer and `winprob find` fetch it; "
+        "run `winprob find --top` to have it before you are offline"
+    )
     return Check("heroes", True, message, note=True)
 
 

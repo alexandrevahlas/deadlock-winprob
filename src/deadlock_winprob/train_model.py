@@ -15,12 +15,12 @@ from typing import Any
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
-from deadlock_winprob.features import HERO_SLOTS, NO_HERO, PER_TEAM_COUNTS  # noqa: E402
-from deadlock_winprob.training_data import STATS_DELAY_S  # noqa: E402
-from deadlock_winprob.metrics import (  # noqa: E402
+from deadlock_winprob.attribution import HERO_TIMES_S, hero_curves
+from deadlock_winprob.features import HERO_SLOTS, NO_HERO, PER_TEAM_COUNTS
+from deadlock_winprob.metrics import (
     TIME_BUCKETS,
     auc,
     bootstrap_indices,
@@ -30,8 +30,7 @@ from deadlock_winprob.metrics import (  # noqa: E402
     log_loss,
     time_bucket,
 )
-from deadlock_winprob.attribution import HERO_TIMES_S, hero_curves  # noqa: E402
-from deadlock_winprob.model import (  # noqa: E402
+from deadlock_winprob.model import (
     KINDS,
     VALIDATION_FRACTION,
     Model,
@@ -42,6 +41,7 @@ from deadlock_winprob.model import (  # noqa: E402
     split_by_match,
     train,
 )
+from deadlock_winprob.training_data import STATS_DELAY_S
 
 METRICS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
     "log loss": log_loss,
@@ -152,11 +152,10 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
         }
         for name, value in typical.items():
             even[f"{name}_0"] = even[f"{name}_1"] = value
-
-        def seen(name: str) -> int:
-            need = typical[name] + 1
-            return sum(max(r[f"{name}_0"], r[f"{name}_1"]) >= need for r in at_t)
-
+        # In how many states a team has one more than the typical number.
+        one_more = {
+            name: sum(max(r[f"{name}_0"], r[f"{name}_1"]) > typical[name] for r in at_t) for name in PER_TEAM_COUNTS
+        }
         # A team with more claims than kills stole at least one Mid Boss.
         steals = sum(r["mid_boss_claims_0"] != r["mid_boss_kills_0"] for r in at_t)
         events = {
@@ -166,7 +165,7 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
                     "mid_boss_claims_0": typical["mid_boss_claims"] + 1,
                     "since_mid_boss_claim_s_0": 0,
                 },
-                seen("mid_boss_claims"),
+                one_more["mid_boss_claims"],
             ),
             "Mid Boss steal vs enemy claim": (
                 {
@@ -176,9 +175,9 @@ def worth_table(model: Model, rows: list[TrainingRow]) -> list[dict[str, Any]]:
                 },
                 steals,
             ),
-            "Guardian": ({"guardians_0": typical["guardians"] + 1}, seen("guardians")),
-            "Walker": ({"walkers_0": typical["walkers"] + 1}, seen("walkers")),
-            "Shrine": ({"shrines_0": typical["shrines"] + 1}, seen("shrines")),
+            "Guardian": ({"guardians_0": typical["guardians"] + 1}, one_more["guardians"]),
+            "Walker": ({"walkers_0": typical["walkers"] + 1}, one_more["walkers"]),
+            "Shrine": ({"shrines_0": typical["shrines"] + 1}, one_more["shrines"]),
             "5k soul lead": (
                 {
                     "net_worth_diff": 5000,
@@ -289,7 +288,8 @@ def checks(report: dict[str, Any], worth: list[dict[str, Any]]) -> list[str]:
     gain, low, high = report["validation"]["lightgbm_gain"]
     clear = report["validation"]["picked"] == "lightgbm"
     lines.append(
-        f"- {'OK' if clear else 'STOP'}: LightGBM gain over the logistic on validation log loss {gain:.4f} [{low:.4f}, {high:.4f}]."
+        f"- {'OK' if clear else 'STOP'}: LightGBM gain over the logistic on validation log loss "
+        f"{gain:.4f} [{low:.4f}, {high:.4f}]."
     )
     overall = report["test"]["all"]["picked"]["ECE"][0]
     lines.append(

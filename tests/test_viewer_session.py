@@ -2,15 +2,16 @@
 
 import json
 import threading
+from contextlib import suppress
 
 import pytest
+from live_fixtures import building, buildings, stream
+from test_delivery import KILL, LOOSE, MODEL
+from viewer_feed import match_feed
 
 from deadlock_winprob.model import Model
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.viewer_session import Roster, Session, load_session, read_lines, run_feed, saved_sessions
-from live_fixtures import building, buildings, stream
-from test_delivery import KILL, LOOSE, MODEL
-from viewer_feed import match_feed
 
 HEADER = {"type": "match", "match_id": 5, "opened_at": 1.0, "state": "live", "teams": ["", ""]}
 
@@ -96,10 +97,8 @@ def test_a_feed_that_breaks_ends_the_match_instead_of_freezing_it(failure, text)
         raise failure
 
     seen = []
-    try:
+    with suppress(KeyError):  # a bug still reaches the terminal, after the page was told
         run_feed(broken(), Model("constant"), load_config(), None, Roster({}), threading.Event(), seen.append)
-    except KeyError:
-        pass  # a bug still reaches the terminal, after the page was told
     assert seen[-2]["type"] == "tick"
     assert seen[-1]["type"] == "end" and text in seen[-1]["error"]
 

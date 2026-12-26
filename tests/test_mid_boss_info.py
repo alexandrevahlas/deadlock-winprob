@@ -1,8 +1,9 @@
 """Rejuvenator information on runner rows: shown on stream, never a model input."""
 
-from deadlock_winprob import live_runner
 from live_fixtures import boss_killed, rejuv, stream
 from swing_fixtures import fitted_model
+
+from deadlock_winprob import live_runner
 
 MODEL = fitted_model()
 REVIVE, WINDOW_END = 5, 6

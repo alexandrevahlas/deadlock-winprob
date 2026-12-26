@@ -1,6 +1,7 @@
+from match_fixtures import make_match
+
 from deadlock_winprob.features import features
 from deadlock_winprob.training_data import game_state_at, match_rows
-from match_fixtures import make_match
 
 
 def test_a_snapshot_counts_from_the_second_it_describes():

@@ -13,9 +13,9 @@ from pathlib import Path
 
 import matplotlib.image
 import pytest
+from dial_fixtures import START_S, message, mid_boss, mirrored, settings
 
 from deadlock_winprob.delivery import load_stream_settings
-from dial_fixtures import START_S, message, mid_boss, mirrored, settings
 
 TESTS = Path(__file__).parent
 FRONTEND = TESTS.parent / "frontend"

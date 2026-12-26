@@ -336,7 +336,8 @@ def live_night_shift_ratings(
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return (
             None,
-            f"Night Shift odds stay off: {ratings} cannot be read, make it again (docs/developing.md, Pre-game ratings).",
+            f"Night Shift odds stay off: {ratings} cannot be read, "
+            "make it again (docs/developing.md, Pre-game ratings).",
         )
 
 

@@ -9,14 +9,14 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from deadlock_winprob.attribution import HERO_TIMES_S, draft_odds, hero_curves
-from deadlock_winprob.model import load
 from model_fixtures import even_state
 from pages import needs_browser, play
 from test_viewer import Api, files, viewer_for, with_pages  # noqa: F401 -- files is a fixture
 from test_viewer_dial import NOW_S, feed, more, scene, session, tick
 from test_viewer_page import call, needs_node
+
+from deadlock_winprob.attribution import HERO_TIMES_S, draft_odds, hero_curves
+from deadlock_winprob.model import load
 
 ROOT = Path(__file__).parents[1]
 MODEL = load(ROOT / "models" / "model.json")
@@ -77,7 +77,7 @@ TEAMS = [[NAMES[hero] for hero in team] for team in DRAFT]
 
 
 @pytest.fixture
-def real(files):  # noqa: F811
+def real(files):
     """The viewer's files with the shipped model and a name for each of its heroes."""
     shutil.copy(ROOT / "models" / "model.json", files.model)
     files.heroes.write_text(json.dumps({**NAMES, 9999: "Newcomer"}))
@@ -118,7 +118,7 @@ def test_a_hero_the_model_does_not_know_has_no_points_and_then_there_is_no_total
     assert answer["together"] is None
 
 
-def test_without_a_model_that_can_say_it_nothing_is_told(files):  # noqa: F811
+def test_without_a_model_that_can_say_it_nothing_is_told(files):
     assert told(viewer_for(files, Api()), TEAMS) == []  # the fixture's model knows no heroes
     files.model.unlink()
     assert told(viewer_for(files, Api()), TEAMS) == []

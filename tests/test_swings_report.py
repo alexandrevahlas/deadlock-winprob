@@ -3,13 +3,13 @@
 from pathlib import Path
 
 import pytest
+from swing_fixtures import rows
 
 from deadlock_winprob import swings_report
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.swings import SwingConfig
 from deadlock_winprob.swings_report import cause_matches, match_cards
-from swing_fixtures import rows
 
 
 @pytest.mark.parametrize(

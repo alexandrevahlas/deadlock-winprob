@@ -9,7 +9,6 @@ The start page sends {"cmd": "match_clock", "value": "12:34"} and the page that 
 import json
 
 import pytest
-
 from test_late_feed import ARRIVALS, GAME_S, STALL, broadcast, steady
 from test_start import FIRST, Broadcasts, evening, files, long_match, tick_at
 from test_start_page import Nothing, of, sample

@@ -26,12 +26,6 @@ import time
 from types import SimpleNamespace
 
 import pytest
-
-from deadlock_winprob import start as start_module
-from deadlock_winprob.live_events import GaveUp
-from deadlock_winprob.pregame import night_shift_ratings
-from deadlock_winprob.start import Match, Start
-from deadlock_winprob.watch import log_spectate
 from dial_fixtures import message
 from live_fixtures import end
 from test_match_mode import with_mode
@@ -50,6 +44,12 @@ from test_start import (
     tick_at,
 )
 from viewer_feed import match_feed
+
+from deadlock_winprob import start as start_module
+from deadlock_winprob.live_events import GaveUp
+from deadlock_winprob.pregame import night_shift_ratings
+from deadlock_winprob.start import Match, Start
+from deadlock_winprob.watch import log_spectate
 
 assert files  # the fixture, used by name
 SAMPLE = 157337251
@@ -257,7 +257,7 @@ def test_the_page_says_that_the_feed_calls_the_match_public(files, mode, at, say
     api.active = []
 
     async def play(desk):
-        start, panel = await desk.page("start"), await desk.page("panel")
+        start = await desk.page("start")
         await desk.open(start, FIRST)
         await start.until(lambda m: m["type"] == "clock" and m["t_s"] >= 50)
         assert start.of("match")[-1]["night_shift"] == says
@@ -594,7 +594,7 @@ def test_the_players_of_the_last_match_say_nothing_about_the_next_one(files):
         place = await panel.switched()
         for name in ("Cloud9", "Leviathan"):
             await start.send("pick_team", value={"side": 0, "name": name})
-            await panel.until(lambda m: m["type"] == "settings" and m["team_names"][0] == name, after=place)
+            await panel.until(lambda m, name=name: m["type"] == "settings" and m["team_names"][0] == name, after=place)
         await asyncio.sleep(0.3)
         assert not [m for m in panel.of("sides", after=place) if m["text"]]
 

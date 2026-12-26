@@ -1,7 +1,8 @@
 import math
 
-from deadlock_winprob.train_model import worth_table
 from model_fixtures import synthetic_rows
+
+from deadlock_winprob.train_model import worth_table
 
 ROWS = synthetic_rows(300, seed=1)
 

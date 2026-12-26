@@ -26,10 +26,17 @@ from contextlib import suppress
 from unittest.mock import Mock
 
 import pytest
+from live_fixtures import building, buildings, end, rules, stream, ticks
+from test_delivery import LOOSE, MODEL
+from test_viewer import Api, free_port
+from viewer_feed import match_feed
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from deadlock_winprob import cli, feed_clock, start as start_module, viewer as viewer_module, watch as watch_module
+from deadlock_winprob import cli, feed_clock
+from deadlock_winprob import start as start_module
+from deadlock_winprob import viewer as viewer_module
+from deadlock_winprob import watch as watch_module
 from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import GaveUp, read_recording
 from deadlock_winprob.model import save
@@ -37,10 +44,6 @@ from deadlock_winprob.pregame import aired_ratings_file
 from deadlock_winprob.start import MatchScreen, Start
 from deadlock_winprob.viewer import Files
 from deadlock_winprob.watch import SPECTATES_PER_HOUR, WatchError, log_spectate
-from live_fixtures import building, buildings, end, rules, stream, ticks
-from test_delivery import LOOSE, MODEL
-from test_viewer import Api, free_port
-from viewer_feed import match_feed
 
 FIRST, SECOND = 158000001, 158000002
 WALKER = next(index for kind, index, lane in buildings(3) if kind == "boss_tier2")
@@ -805,7 +808,7 @@ def test_what_else_cannot_be_saved_is_told_on_the_start_page_and_the_match_start
     api = Broadcasts({FIRST: night_shift_feed(), SECOND: short_match()})
 
     async def play(desk):
-        start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
+        start, overlay = await desk.page("start"), await desk.page("overlay")
         await desk.open(start, FIRST)
         await start.until(lambda m: m["type"] == "match" and len(m["warnings"]) == 2)
         late = await desk.page("start")

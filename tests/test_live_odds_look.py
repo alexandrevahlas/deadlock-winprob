@@ -4,7 +4,6 @@ from functools import cache
 from itertools import product
 
 import pytest
-
 from dial_fixtures import NAMES, settings
 from pages import needs_browser, play
 from test_dial_page import LONG, MINIMAP_TOP, ONE_WORD
@@ -175,13 +174,13 @@ def test_the_line_is_between_the_prize_pool_and_the_kills():
     [seen] = played()["logos", "odds"]
 
     assert PRIZE_POOL_BOTTOM <= seen["title"]["box"]["top"] < seen["box"]["top"] and seen["box"]["bottom"] < KILLS_TOP
-    assert 0 < seen["box"]["left"] and seen["box"]["right"] <= FIRST_HERO_LEFT
+    assert seen["box"]["left"] > 0 and seen["box"]["right"] <= FIRST_HERO_LEFT
 
 
 def test_the_small_dial_is_between_the_alerts_and_the_minimap():
     [seen] = played()["logos", "dial"]
 
-    assert ALERTS_BOTTOM < seen["box"]["top"] and seen["box"]["bottom"] < MINIMAP_TOP
+    assert seen["box"]["top"] > ALERTS_BOTTOM and seen["box"]["bottom"] < MINIMAP_TOP
 
 
 def test_the_small_dial_moves_with_the_place_of_the_cards():

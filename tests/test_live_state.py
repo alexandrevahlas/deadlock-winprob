@@ -1,10 +1,6 @@
 import json
 
 import pytest
-
-from deadlock_winprob.features import GameState
-from deadlock_winprob.live_events import RawEvent
-from deadlock_winprob.live_state import End, Gap, timeline
 from live_fixtures import (
     BASE_GUARDIAN_OBJECTIVES,
     BASE_POSITION,
@@ -16,8 +12,8 @@ from live_fixtures import (
     building,
     buildings,
     controller,
-    entity,
     end,
+    entity,
     event,
     hero_killed,
     mid_boss,
@@ -30,6 +26,10 @@ from live_fixtures import (
     tick_of,
     ticks,
 )
+
+from deadlock_winprob.features import GameState
+from deadlock_winprob.live_events import RawEvent
+from deadlock_winprob.live_state import End, Gap, timeline
 
 
 def entity_with_max_health(
@@ -57,7 +57,7 @@ def guardian_of(team: int) -> tuple[str, int, int]:
 def test_one_state_per_second_from_the_first_tick():
     result = states(stream(until=60.0))
 
-    assert sorted(result) == list(range(0, 61))
+    assert sorted(result) == list(range(61))
     assert result[0].team0.net_worth == 6000 and result[0].team1.net_worth == 6000
     assert result[0].team0.heroes_alive == 6 and result[0].team1.heroes_alive == 6
 
@@ -302,7 +302,7 @@ def test_a_pause_does_not_advance_game_time():
     events.append(end())
     items = list(timeline(events))
 
-    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(0, 61))
+    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(61))
     assert not any(isinstance(item, Gap) for item in items)
 
 
@@ -323,7 +323,7 @@ def test_a_pause_does_not_advance_game_time_when_the_server_clock_runs_on_and_ju
     items = list(timeline(events))
     result = {s.t_s: s for s in items if isinstance(s, GameState)}
 
-    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(0, 61))
+    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(61))
     assert [result[t].team0.heroes_alive for t in (50, 54, 55, 60)] == [6, 6, 5, 5]
 
 
@@ -379,14 +379,14 @@ def test_a_reconnect_during_a_pause_goes_on_from_the_second_the_pause_began(earl
         paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True)
     )
 
-    assert seconds == list(range(0, 61))
+    assert seconds == list(range(61))
     assert gaps == [Gap(from_s=50, to_s=50)]
 
 
 def test_a_feed_cut_before_a_pause_and_back_during_it_misses_only_the_seconds_played():
     seconds, gaps = seconds_and_gaps(paused_match(0, 40, joined=True) + paused_match(200, 360, joined=True))
 
-    assert seconds == [*range(0, 41), *range(50, 61)]
+    assert seconds == [*range(41), *range(50, 61)]
     assert gaps == [Gap(from_s=40, to_s=50)]
 
 
@@ -396,7 +396,7 @@ def test_a_pause_that_ends_while_disconnected_leaves_a_gap_of_the_seconds_played
         paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True)
     )
 
-    assert seconds == [*range(0, 51), *range(55, 61)]
+    assert seconds == [*range(51), *range(55, 61)]
     assert gaps == [Gap(from_s=50, to_s=55)]
 
 
@@ -480,7 +480,7 @@ def test_a_gap_is_reported_and_its_seconds_are_not_filled_in():
     seconds = [s.t_s for s in items if isinstance(s, GameState)]
 
     assert Gap(from_s=20, to_s=31) in items
-    assert seconds == list(range(0, 21)) + list(range(31, 41))
+    assert seconds == list(range(21)) + list(range(31, 41))
 
 
 def test_a_tick_end_arriving_late_does_not_report_a_gap():
@@ -516,7 +516,7 @@ def test_events_with_unexpected_types_are_skipped():
         event("tick_end", tick=tick_of(5.0), game_time="5.0"),
     ]
 
-    assert sorted(states(stream({5.0: bad}))) == list(range(0, 61))
+    assert sorted(states(stream({5.0: bad}))) == list(range(61))
 
 
 def test_a_reconnect_rebuilds_the_state_from_the_new_snapshot():
@@ -531,7 +531,7 @@ def test_a_reconnect_rebuilds_the_state_from_the_new_snapshot():
     result = states(events)
 
     assert Gap(from_s=20, to_s=30) in items
-    assert sorted(result) == list(range(0, 21)) + list(range(30, 41))
+    assert sorted(result) == list(range(21)) + list(range(30, 41))
     assert (result[20].team0.guardians, result[20].team0.heroes_alive) == (0, 6)
     assert (result[35].team0.guardians, result[35].team0.heroes_alive) == (1, 5)
 

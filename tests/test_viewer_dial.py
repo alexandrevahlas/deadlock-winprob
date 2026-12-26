@@ -4,12 +4,12 @@ import json
 from functools import cache
 
 import pytest
-
-from deadlock_winprob.cards import TEAM_CAUSES
-from deadlock_winprob.delivery import load_stream_settings
 from dial_fixtures import message
 from pages import FRONTEND, LOOK, needs_browser, play
 from test_dial_page import WALKER
+
+from deadlock_winprob.cards import TEAM_CAUSES
+from deadlock_winprob.delivery import load_stream_settings
 
 pytestmark = needs_browser
 SAMPLE = FRONTEND.parent / "samples" / "157337251.jsonl"

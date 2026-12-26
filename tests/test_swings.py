@@ -3,9 +3,9 @@
 from dataclasses import replace
 
 import pytest
+from swing_fixtures import rows, step
 
 from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
-from swing_fixtures import rows, step
 
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
 # objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.

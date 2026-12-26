@@ -5,13 +5,13 @@ import os
 from pathlib import Path
 
 import pytest
+from live_fixtures import boss_killed, rejuv, stream
+from swing_fixtures import fitted_model
+from test_delivery import LOOSE
 
 from deadlock_winprob import live_runner
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import read_recording
-from live_fixtures import boss_killed, rejuv, stream
-from swing_fixtures import fitted_model
-from test_delivery import LOOSE
 
 MODEL = fitted_model()
 REVIVE, WINDOW_END = 5, 6

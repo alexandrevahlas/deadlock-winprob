@@ -16,17 +16,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from viewer_feed import match_feed
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from deadlock_winprob import cli, doctor, viewer as viewer_module, watch
+from deadlock_winprob import cli, doctor, watch
+from deadlock_winprob import viewer as viewer_module
 from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.model import Model, save
 from deadlock_winprob.pregame import aired_ratings_file
 from deadlock_winprob.stream_server import ASSETS
 from deadlock_winprob.viewer import SAMPLES, Files, Viewer
 from deadlock_winprob.watch import WatchError, spectates_left
-from viewer_feed import match_feed
 
 
 class Api:

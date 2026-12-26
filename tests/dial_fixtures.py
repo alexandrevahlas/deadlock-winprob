@@ -3,12 +3,13 @@
 import copy
 from typing import Any
 
+from model_fixtures import even_state
+from swing_fixtures import with_change
+
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings, swing_message
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.swings import Swing, load_config
-from model_fixtures import even_state
-from swing_fixtures import with_change
 
 MODEL = load(DEFAULT_MODEL)
 CONFIG = load_config()

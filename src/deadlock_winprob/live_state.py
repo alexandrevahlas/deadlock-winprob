@@ -125,7 +125,8 @@ class MidBoss:
         }
 
     def info(self, t_s: int) -> dict[str, Any]:
-        """What viewers may see about this Mid Boss at second t_s, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
+        """What viewers may see about this Mid Boss at second t_s, with teams as 0 (Team0) and 1 (Team1). Never a
+        model input."""
         window_end = None if self.first_pickup_s is None else self.first_pickup_s + REJUV_WINDOW_S
         if self.window_ended_s is not None and window_end is not None:
             window_end = min(window_end, self.window_ended_s)

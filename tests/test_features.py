@@ -2,9 +2,10 @@ import copy
 import math
 from datetime import datetime
 
+from match_fixtures import make_match, swap_teams
+
 from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.training_data import game_state_at, match_rows, patch_for
-from match_fixtures import make_match, swap_teams
 
 T = 540  # a snapshot time with events exactly at it
 

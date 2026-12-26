@@ -9,16 +9,17 @@ import urllib.error
 import urllib.request
 
 import pytest
+from live_fixtures import hero_killed, pawn, stream
+from swing_fixtures import fitted_model
+from test_delivery import LOOSE
 
-from deadlock_winprob import doctor, watch as watch_module
+from deadlock_winprob import doctor
+from deadlock_winprob import watch as watch_module
 from deadlock_winprob.delivery import encode, pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.model import Model, save
 from deadlock_winprob.pregame import NightShiftRatings, Ratings, aired_ratings, aired_ratings_file
 from deadlock_winprob.watch import WatchError, ensure_container, recorded, spectate_logged, spectates_left
-from live_fixtures import hero_killed, pawn, stream
-from swing_fixtures import fitted_model
-from test_delivery import LOOSE
 
 MODEL = fitted_model()
 

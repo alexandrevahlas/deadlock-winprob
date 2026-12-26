@@ -67,7 +67,7 @@ class WatchError(RuntimeError):
 
 
 def container_state(run: Run = run_command) -> str:
-    """ "running", "stopped", "missing", or "no docker"."""
+    """One of "running", "stopped", "missing", or "no docker"."""
     try:
         result = run(["docker", "inspect", "-f", "{{.State.Running}}", CONTAINER])
     except (FileNotFoundError, subprocess.TimeoutExpired):

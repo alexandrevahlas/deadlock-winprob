@@ -3,7 +3,6 @@
 from functools import cache
 
 import pytest
-
 from pages import needs_browser, play
 from test_panel_page import GAME, NOW_S, rejuv, scene, status, tick
 from test_start_pages import MATCH, RESET, click, start_scene

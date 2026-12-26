@@ -4,14 +4,14 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-
-from deadlock_winprob.live_events import NOT_SENT
-from deadlock_winprob.start import TEST_CARD
 from dial_fixtures import NAMES, settings
 from pages import needs_browser, play
 from test_dial_page import SCENES as CARDS
 from test_panel_page import GAME, NOW_S, SPLIT, rejuv, scene, swing, tick
 from test_start_pages import ID, MATCH, OPEN, WALKER, YES, click
+
+from deadlock_winprob.live_events import NOT_SENT
+from deadlock_winprob.start import TEST_CARD
 
 pytestmark = needs_browser
 START_LOOK = (Path(__file__).parent / "start_look.js").read_text()

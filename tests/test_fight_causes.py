@@ -2,12 +2,12 @@
 
 import math
 
+from model_fixtures import even_state
 from scipy.special import logit
+from swing_fixtures import fitted_model
 
 from deadlock_winprob.attribution import RESPAWNS, fight_causes, fight_points
 from deadlock_winprob.model import LOG_RATIO_LIMIT, model_inputs, swap_features
-from model_fixtures import even_state
-from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
 

@@ -32,8 +32,8 @@ from deadlock_winprob.delivery import encode, load_saved_settings
 from deadlock_winprob.find_match import OTHER_GAME, Fetch, active_matches, fetch, hero_names, public_modes, top
 from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
-from deadlock_winprob.model import Model
 from deadlock_winprob.live_runner import Players
+from deadlock_winprob.model import Model
 from deadlock_winprob.pregame import (
     LIST_UNREADABLE,
     MIN_RATED,
@@ -62,10 +62,10 @@ from deadlock_winprob.watch import (
     check_port_number,
     ensure_container,
     keep_ratings,
-    spectates_left,
     port_problem,
     read_configs,
     recorded,
+    spectates_left,
 )
 
 PORT = 8765
@@ -77,11 +77,14 @@ SAMPLE_SPEED = 8
 SAMPLE_MESSAGES = ("tick", "event", "swing", "rejuv", "urn", "gap", "end")
 PANEL_COMMANDS = ("delay", "pick_team", "add_team", "remove_team", "swap_sides", "keep_sides")
 STATUS_EVERY_S = 0.25
-# The tallest card there can be, with a team above its header, a credit and two rows, so that every other one fits where it stands.
+# The tallest card there can be, with a team above its header, a credit and two rows, so that every other one fits
+# where it stands.
 TEST_CARD = {
-    "type": "swing", "id": "test", "test": True, "t_s": 1712, "before": 0.42, "after": 0.58, "flat": False, "trigger": None,
+    "type": "swing", "id": "test", "test": True, "t_s": 1712,
+    "before": 0.42, "after": 0.58, "flat": False, "trigger": None,
     "card": {
-        "team": 0, "header": "Test Card", "cause": "Comeback", "icon": "Comeback", "header_team": 0, "credit": {"team": 0, "text": "has this place"},
+        "team": 0, "header": "Test Card", "cause": "Comeback", "icon": "Comeback", "header_team": 0,
+        "credit": {"team": 0, "text": "has this place"},
         "rows": [{"label": "Souls", "text": ["+10.4k", "+9.6k"]}, {"label": "Kills", "text": ["+4", "+2"]}],
     },
 }  # fmt: skip
@@ -279,7 +282,8 @@ class Start:
         if self.match.state != "live" and behind > 0 and not confirmed & {"live", "delay"}:
             raise Ask(
                 "delay",
-                f"The stream is still {round(behind)} s behind match {self.match.match_id}. Its last cards would not show.",
+                f"The stream is still {round(behind)} s behind match {self.match.match_id}. "
+                "Its last cards would not show.",
             )
 
     def open(self, client: ServerConnection, new: Match) -> None:
@@ -628,7 +632,9 @@ class Start:
             await self.viewer.serve(port, started)
         except Exception as error:
             if not self.viewer_on:
-                raise PortTaken(port, "--viewer-port", error) if isinstance(error, OSError) else error
+                if isinstance(error, OSError):
+                    raise PortTaken(port, "--viewer-port", error) from error
+                raise
             traceback.print_exc()
             print("warning: the viewer stopped; the overlay and the panel go on. Start again to get it back.")
             self.viewer_on = False

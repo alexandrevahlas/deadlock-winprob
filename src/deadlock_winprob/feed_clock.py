@@ -86,7 +86,8 @@ class FeedClock:
     def second_at(self, t_s: int) -> float | None:
         """When this second of the game comes at the earliest, also one that has not come yet. The feed is uneven:
         a delay counted from the quickest of the last seconds shows no % before its picture, and is the same for
-        any second. None if the feed missed it, or if a pause made it longer: the stream shows it for the whole pause."""
+        any second. None if the feed missed it, or if a pause made it longer: the stream shows it for the
+        whole pause."""
         if self.last_came and t_s > self.last_came[0]:
             tick_s = self.last_came[1] + t_s - self.last_came[0]
         else:

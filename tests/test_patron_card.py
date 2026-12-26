@@ -1,14 +1,14 @@
 """A Patron that falls always gets its card on air, in that second: the match can end right after."""
 
 import pytest
-
-from deadlock_winprob.cards import make_card
-from deadlock_winprob.delivery import pipeline, swing_message
-from deadlock_winprob.swings import detect_swings, load_config
 from live_fixtures import building, buildings, stream
 from swing_fixtures import rows
 from test_delivery import LOOSE, MODEL
 from test_what_airs import CONFIG, buff, cause, rift, steps, told
+
+from deadlock_winprob.cards import make_card
+from deadlock_winprob.delivery import pipeline, swing_message
+from deadlock_winprob.swings import detect_swings, load_config
 
 NAMES = ("Amber", "Sapphire")
 

@@ -7,6 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 import zstandard
+from live_fixtures import GAME_START_S, as_replay, building, buildings, controller, hero_killed, pawn, stream
 
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
@@ -20,7 +21,6 @@ from deadlock_winprob.replays import (
     replay_url,
     salt_urls,
 )
-from live_fixtures import GAME_START_S, as_replay, building, buildings, controller, hero_killed, pawn, stream
 
 
 def live_seconds(events: list[RawEvent]) -> dict[int, dict]:
@@ -89,7 +89,7 @@ def test_states_up_to_t_are_unchanged_when_everything_after_t_is_cut_or_changed(
     )
     changed = replay_states(later).seconds
 
-    for t_s in range(0, 21):
+    for t_s in range(21):
         assert cut[t_s] == full[t_s]
         assert changed[t_s] == full[t_s]
 

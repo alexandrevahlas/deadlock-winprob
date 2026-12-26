@@ -56,12 +56,12 @@ def run(
     ratings: Ratings | None = None,
     seen: Callable[[Players], None] = lambda players: None,
 ) -> Iterator[dict[str, Any]]:
-    """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
-    (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
-    Rejuvenator pickups, the rifts and Soul Urns seen, and each team's souls and kills (information for the cards, never a model
-    input); a row per gap; a last row {"end": true} with the winner once a Core falls, or the error if the
-    stream stopped early. After missed seconds, "unsure" marks the rows whose p_team0 cannot be trusted
-    yet: a hero is dead, and nobody saw since when.
+    """Rows for every second: its features, P(Team0 wins), the second the stream was joined at (Mid Boss and
+    Base Guardian kills before it are unknown), and what only the cards need, never the model: the Mid
+    Bosses seen, with their Rejuvenator pickups, the rifts and Soul Urns, and each team's souls and kills.
+    A row per gap. A last row {"end": true} with the winner once a Core falls, or the error if the stream
+    stopped early. After missed seconds, "unsure" marks the rows whose p_team0 cannot be trusted yet: a
+    hero is dead, and nobody saw since when.
 
     With ratings that apply to the match, p_team0 also carries the pre-game edge of the two rosters,
     fading out by pregame.FADE_S; the row then keeps the game-state model's own probability in p_model

@@ -22,7 +22,6 @@ from deadlock_winprob.model import KINDS, Model, TrainingRow, load, read_rows
 from deadlock_winprob.train_model import Interval, by_update, dlns_ids, score_table, scores_by_bucket
 from deadlock_winprob.training_data import select_matches
 
-
 MIN_MATCHES = 30  # fewer matches than this are not scored: the intervals would say nothing
 
 

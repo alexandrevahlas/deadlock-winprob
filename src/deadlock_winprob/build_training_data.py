@@ -177,7 +177,8 @@ def report(
             for name, rows in splits.items()
         ),
         "",
-        f"## Matches per game update (big patch days and Steam announcements, {dump.STEAM_ANNOUNCEMENTS_URL.split('?')[0]})",
+        "## Matches per game update (big patch days and Steam announcements, "
+        f"{dump.STEAM_ANNOUNCEMENTS_URL.split('?')[0]})",
         "",
         "| game update (UTC) | train | test |",
         "|---|---|---|",

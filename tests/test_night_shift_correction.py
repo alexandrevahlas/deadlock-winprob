@@ -10,6 +10,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from live_fixtures import controllers, end, entity, event, hero_killed, snapshot, stream, ticks
+from swing_fixtures import rows as rows_of
+from swing_fixtures import step
+from test_delivery import LOOSE, fight_stream
 
 from deadlock_winprob import live_runner, session_report, stream_server
 from deadlock_winprob.attribution import causes
@@ -29,10 +33,6 @@ from deadlock_winprob.pregame import (
     sigmoid,
 )
 from deadlock_winprob.swings import SwingConfig, SwingDetector, detect_swings
-from live_fixtures import controllers, end, entity, event, hero_killed, snapshot, stream, ticks
-from swing_fixtures import rows as rows_of
-from swing_fixtures import step
-from test_delivery import LOOSE, fight_stream
 
 SHIPPED = Path(__file__).resolve().parents[1] / "models" / "model.json"
 MODEL = load(SHIPPED)

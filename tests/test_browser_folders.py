@@ -6,7 +6,6 @@ import subprocess
 import time
 
 import pytest
-
 from pages import CHROME, FRONTEND, NODE, TESTS, needs_browser
 from test_viewer_dial import scene
 

@@ -3,8 +3,9 @@
 import copy
 from collections.abc import Callable
 
-from deadlock_winprob.model import Model, train
 from model_fixtures import even_state, synthetic_rows
+
+from deadlock_winprob.model import Model, train
 
 
 def fitted_model() -> Model:
