@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from deadlock_winprob.features import GameState, features
+from deadlock_winprob.files import ROOT
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
@@ -33,23 +34,35 @@ from deadlock_winprob.live_events import (
 )
 from deadlock_winprob.live_state import TEAM0, TEAM1, End, Gap, Tracker, timeline
 from deadlock_winprob.model import Model, load
-from deadlock_winprob.pregame import DEFAULT_RATINGS, NightShiftRatings, Ratings, add_prior, live_night_shift_ratings, night_shift_model, prior_logit, ratings_for_recording
+from deadlock_winprob.pregame import (
+    DEFAULT_RATINGS,
+    NightShiftRatings,
+    Ratings,
+    add_prior,
+    live_night_shift_ratings,
+    night_shift_model,
+    prior_logit,
+    ratings_for_recording,
+)
 
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "model.json"
+DEFAULT_MODEL = ROOT / "models" / "model.json"
 
 
 Players = tuple[tuple[int, ...], tuple[int, ...]]  # the account ids of Team0 and Team1
 
 
 def run(
-    events: Iterable[RawEvent], model: Model, ratings: Ratings | None = None, seen: Callable[[Players], None] = lambda players: None
+    events: Iterable[RawEvent],
+    model: Model,
+    ratings: Ratings | None = None,
+    seen: Callable[[Players], None] = lambda players: None,
 ) -> Iterator[dict[str, Any]]:
-    """Rows for every second: its features, P(Team0 wins), the second the stream was joined at
-    (Mid Boss and Base Guardian kills before it are unknown) and the Mid Bosses seen, with their
-    Rejuvenator pickups, the rifts and Soul Urns seen, and each team's souls and kills (information for the cards, never a model
-    input); a row per gap; a last row {"end": true} with the winner once a Core falls, or the error if the
-    stream stopped early. After missed seconds, "unsure" marks the rows whose p_team0 cannot be trusted
-    yet: a hero is dead, and nobody saw since when.
+    """Rows for every second: its features, P(Team0 wins), the second the stream was joined at (Mid Boss and
+    Base Guardian kills before it are unknown), and what only the cards need, never the model: the Mid
+    Bosses seen, with their Rejuvenator pickups, the rifts and Soul Urns, and each team's souls and kills.
+    A row per gap. A last row {"end": true} with the winner once a Core falls, or the error if the stream
+    stopped early. After missed seconds, "unsure" marks the rows whose p_team0 cannot be trusted yet: a
+    hero is dead, and nobody saw since when.
 
     With ratings that apply to the match, p_team0 also carries the pre-game edge of the two rosters,
     fading out by pregame.FADE_S; the row then keeps the game-state model's own probability in p_model
@@ -86,7 +99,9 @@ def run(
                 p_model = used.predict(row)
                 prior = used.slope_at(item.t_s) * prior_logit(edge, item.t_s)
                 p_shown = add_prior(p_model, prior)
-                extra = {"p_model": round(p_model, 6), "prior_logit": round(prior, 6)} | ({"night_shift": ratings.most_players} if night_shift else {})
+                extra = {"p_model": round(p_model, 6), "prior_logit": round(prior, 6)} | (
+                    {"night_shift": ratings.most_players} if night_shift else {}
+                )
             yield {
                 "t_s": item.t_s,
                 "joined_at_s": joined_at_s,
@@ -97,7 +112,10 @@ def run(
                 "mid_bosses": [boss.info(item.t_s) for boss in tracker.mid_bosses],
                 "rifts": [rift.info() for rift in tracker.rifts],
                 "urns": [urn.info() for urn in tracker.urns],
-                "totals": {"souls": [item.team0.net_worth, item.team1.net_worth], "kills": [item.team0.kills, item.team1.kills]},
+                "totals": {
+                    "souls": [item.team0.net_worth, item.team1.net_worth],
+                    "kills": [item.team0.kills, item.team1.kills],
+                },
             }
         elif isinstance(item, Gap):
             yield {"gap_from_s": item.from_s, "gap_to_s": item.to_s}
@@ -142,7 +160,12 @@ def _write(rows: Iterable[dict[str, Any]], out: Path | None) -> None:
 
 
 def replay(
-    recording: Path, model_path: Path, out: Path | None, speed: float | None = None, fast: bool = False, pregame: bool = False
+    recording: Path,
+    model_path: Path,
+    out: Path | None,
+    speed: float | None = None,
+    fast: bool = False,
+    pregame: bool = False,
 ) -> None:
     """Feed a recording through the same code as a live match. Without --fast it plays at real time.
     With pregame, a recorded Night Shift game gets the odds it was shown with."""
@@ -162,7 +185,11 @@ def parse_args() -> argparse.Namespace:
     record.add_argument("--out", type=Path, help="default: recordings/<match_id>.jsonl.gz")
     live = commands.add_parser("live", help="probabilities for a live match")
     live.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    live.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
+    live.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
     live.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="pre-game player ratings, with --pregame")
     for command in (record, live):
         command.add_argument("match_id", type=int)
@@ -172,7 +199,11 @@ def parse_args() -> argparse.Namespace:
     play = commands.add_parser("replay", help="probabilities from a recording")
     play.add_argument("recording", type=Path)
     play.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    play.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
+    play.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
     play.add_argument("--out", type=Path)
     pace = play.add_mutually_exclusive_group()
     pace.add_argument("--speed", type=float)
@@ -192,7 +223,9 @@ def main() -> None:
             out = args.out or Path("recordings") / f"{args.match_id}.jsonl.gz"
             write_recording(events, out)
         else:
-            ratings, note = live_night_shift_ratings(args.match_id, ratings=args.ratings) if args.pregame else (None, "")
+            ratings, note = (
+                live_night_shift_ratings(args.match_id, ratings=args.ratings) if args.pregame else (None, "")
+            )
             if note:
                 print(note, file=sys.stderr)  # the rows go to stdout
             _write(run(events, load(args.model), ratings), args.out)

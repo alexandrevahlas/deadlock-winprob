@@ -13,9 +13,9 @@ from pathlib import Path
 
 import matplotlib.image
 import pytest
+from dial_fixtures import START_S, message, mid_boss, mirrored, settings
 
 from deadlock_winprob.delivery import load_stream_settings
-from dial_fixtures import START_S, message, mid_boss, mirrored, settings
 
 TESTS = Path(__file__).parent
 FRONTEND = TESTS.parent / "frontend"
@@ -48,12 +48,32 @@ RIFT = {"appeared_s": START_S - 30, "secured_s": START_S + 2, "secured_by": 0, "
 
 
 def recap(before: float, after: float, pickups: list[int], last: int, **more) -> dict:
-    return message(before, after, trigger="Rejuv push", team=last, mid_bosses=[mid_boss(pickups, claimed_by=last)], **more)
+    return message(
+        before, after, trigger="Rejuv push", team=last, mid_bosses=[mid_boss(pickups, claimed_by=last)], **more
+    )
 
 
-def scene(*messages: dict, at: list[float] = AT, frame_ms: float | None = None, missing: tuple[str, ...] = (), shot: bool = False, files: dict | None = None, blank: bool = False, undecoded: bool = False, undecodable: bool = False, **changes) -> dict:
+def scene(
+    *messages: dict,
+    at: list[float] = AT,
+    frame_ms: float | None = None,
+    missing: tuple[str, ...] = (),
+    shot: bool = False,
+    files: dict | None = None,
+    blank: bool = False,
+    undecoded: bool = False,
+    undecodable: bool = False,
+    **changes,
+) -> dict:
     scene = {"settings": settings(**changes), "messages": messages, "at": at, "missing": missing, "shot": shot}
-    return {**scene, "frame_ms": frame_ms, "files": files or {}, "blank": blank, "undecoded": undecoded, "undecodable": undecodable}
+    return {
+        **scene,
+        "frame_ms": frame_ms,
+        "files": files or {},
+        "blank": blank,
+        "undecoded": undecoded,
+        "undecodable": undecodable,
+    }
 
 
 def then(late: dict, at: float, looks: list[float]) -> list[dict]:
@@ -79,15 +99,36 @@ SCENES = {
     "patron amber": scene(message(0.80, 0.95, {"patrons_0": 1})),
     "patron sapphire": scene(message(0.20, 0.05, {"patrons_1": 1})),
     "patron and shrines": scene(message(0.20, 0.05, {"patrons_1": 1, "shrines_1": 2})),
-    "mid boss": scene(message(0.445, 0.337, {"mid_boss_claims_1": 1}, trigger="Mid Boss", team=1, kills=(0, 0), mid_bosses=[mid_boss([0, 3], 1, 1, START_S)])),
-    "stolen": scene(message(0.445, 0.337, {"mid_boss_claims_1": 1}, trigger="Mid Boss", team=1, mid_bosses=[mid_boss([1, 2], 0, 1, START_S)])),
+    "mid boss": scene(
+        message(
+            0.445,
+            0.337,
+            {"mid_boss_claims_1": 1},
+            trigger="Mid Boss",
+            team=1,
+            kills=(0, 0),
+            mid_bosses=[mid_boss([0, 3], 1, 1, START_S)],
+        )
+    ),
+    "stolen": scene(
+        message(
+            0.445,
+            0.337,
+            {"mid_boss_claims_1": 1},
+            trigger="Mid Boss",
+            team=1,
+            mid_bosses=[mid_boss([1, 2], 0, 1, START_S)],
+        )
+    ),
     "recap": scene(recap(0.572, 0.901, [3, 0], 0)),
     "recap, the other team gained": scene(recap(0.527, 0.70, [0, 3], 1)),
     "split recap": scene(recap(0.231, 0.672, [2, 1], 1), shot=True),
     "flat recap": scene(recap(0.52, 0.55, [3, 0], 0), shot=True),
     "rift": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT])),
     "lead with a rift": scene(message(0.26, 0.58, lead=True, rifts=[RIFT]), shot=True),
-    "comeback with a rift, long names": scene(message(0.11, 0.49, trigger="Comeback", team=0, rifts=[RIFT], names=LONG), team_names=list(LONG)),
+    "comeback with a rift, long names": scene(
+        message(0.11, 0.49, trigger="Comeback", team=0, rifts=[RIFT], names=LONG), team_names=list(LONG)
+    ),
     "end of lanes": scene(message(0.50, 0.802, trigger="End of lanes", team=0), shot=True),
     "same printed percent": scene({**message(0.602, 0.604, WALKER), "flat": False}, shot=True),
     "no logos": scene(message(0.787, 0.378, lead=True), team_logos=["", ""]),
@@ -97,19 +138,35 @@ SCENES = {
     "comeback": scene(message(0.11, 0.49, trigger="Comeback", team=0)),
     "one logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", ""]),
     "long names": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG)),
-    "long names, no logos": scene(message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG), team_logos=["", ""]),
+    "long names, no logos": scene(
+        message(0.787, 0.378, lead=True, names=LONG), team_names=list(LONG), team_logos=["", ""]
+    ),
     "pictures drawn as nothing": scene(message(0.50, 0.58, trigger="Rift", team=0, rifts=[RIFT]), blank=True),
     "pictures not ready": scene(message(0.322, 0.562, WALKER), undecoded=True),
     "decoding fails": scene(message(0.322, 0.562, WALKER), undecodable=True),
     "one-word names": scene(message(0.322, 0.562, WALKER, names=ONE_WORD), team_names=list(ONE_WORD)),
-    "one-word names, no logos": scene(message(0.787, 0.378, lead=True, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]),
+    "one-word names, no logos": scene(
+        message(0.787, 0.378, lead=True, names=ONE_WORD), team_names=list(ONE_WORD), team_logos=["", ""]
+    ),
     "long name with the buff": scene(recap(0.572, 0.901, [0, 3], 1, names=LONG), team_names=list(LONG)),
     "no picture": scene(message(0.322, 0.562, WALKER), icons={}),
-    "picture does not load": scene(message(0.322, 0.562, WALKER), missing=(load_stream_settings().icons["Walker Down"],)),
+    "picture does not load": scene(
+        message(0.322, 0.562, WALKER), missing=(load_stream_settings().icons["Walker Down"],)
+    ),
     "logo does not load": scene(message(0.787, 0.378, lead=True), missing=("buff_enjoyers.png",)),
-    "wide logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", "wide.svg"], files={"wide.svg": WIDE}),
-    "large logo": scene(message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", "large.svg"], files={"large.svg": WIDE.replace('width="200" height="100"', 'width="4000" height="2000" viewBox="0 0 200 100"', 1)}),
-    "widest letters": scene(message(0.787, 0.378, lead=True, names=("M" * 24, "W" * 24)), team_names=["M" * 24, "W" * 24]),
+    "wide logo": scene(
+        message(0.787, 0.378, lead=True), team_logos=["leviathan.webp", "wide.svg"], files={"wide.svg": WIDE}
+    ),
+    "large logo": scene(
+        message(0.787, 0.378, lead=True),
+        team_logos=["leviathan.webp", "large.svg"],
+        files={
+            "large.svg": WIDE.replace('width="200" height="100"', 'width="4000" height="2000" viewBox="0 0 200 100"', 1)
+        },
+    ),
+    "widest letters": scene(
+        message(0.787, 0.378, lead=True, names=("M" * 24, "W" * 24)), team_names=["M" * 24, "W" * 24]
+    ),
     "no kills": scene(message(0.322, 0.562, WALKER, kills=(0, 0))),
     "unknown totals": scene(message(0.322, 0.562, WALKER, totals=False)),
     "left": scene(message(0.322, 0.562, WALKER), card_side="left", card_edge_px=40, card_bottom_px=300),
@@ -120,12 +177,27 @@ SCENES = {
     "not drawn at first": scene(message(0.787, 0.378, lead=True), at=[7.0, 7.9], frame_ms=7000),
     "gliding": scene(message(0.322, 0.562, WALKER), at=GLIDING),
     "gliding on the left": scene(message(0.322, 0.562, WALKER), at=GLIDING, card_side="left", card_edge_px=40),
-    "two at once": scene(message(0.322, 0.562, WALKER), {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"}, at=[3, 7.9, 8.2, 11.5, 17.5]),
+    "two at once": scene(
+        message(0.322, 0.562, WALKER),
+        {**message(0.50, 0.35, {"shrines_1": 1}), "id": "second"},
+        at=[3, 7.9, 8.2, 11.5, 17.5],
+    ),
     "odds line": scene(message(0.322, 0.562, WALKER), display="odds"),
-    "patron during a card": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 3, [3.02, 3.1, 3.3, 3.45, 3.52, 3.7, 4.5, 11.4, 11.8, 12.5, 19.9, 20.6])},
-    "patron as a card glides in": scene(message(0.322, 0.562, WALKER)) | {"steps": then(PATRON, 0.2, [0.217, 0.3, 0.5, 0.68, 0.72, 1.7])},
-    "patron as a card leaves": scene(message(0.322, 0.562, WALKER), GUARDIAN) | {"steps": then(PATRON, 8.2, [8.22, 8.4, 8.6, 9.5, 16.4, 18])},
-    "card after the odds line": scene(message(0.322, 0.562, WALKER)) | {"steps": [{"at": 1}, {"at": 2, "messages": [settings(display="odds")]}, {"at": 3, "messages": [settings()]}, *then(PATRON, 3, [3.1, 10.9, 11.7])[1:]]},
+    "patron during a card": scene(message(0.322, 0.562, WALKER), GUARDIAN)
+    | {"steps": then(PATRON, 3, [3.02, 3.1, 3.3, 3.45, 3.52, 3.7, 4.5, 11.4, 11.8, 12.5, 19.9, 20.6])},
+    "patron as a card glides in": scene(message(0.322, 0.562, WALKER))
+    | {"steps": then(PATRON, 0.2, [0.217, 0.3, 0.5, 0.68, 0.72, 1.7])},
+    "patron as a card leaves": scene(message(0.322, 0.562, WALKER), GUARDIAN)
+    | {"steps": then(PATRON, 8.2, [8.22, 8.4, 8.6, 9.5, 16.4, 18])},
+    "card after the odds line": scene(message(0.322, 0.562, WALKER))
+    | {
+        "steps": [
+            {"at": 1},
+            {"at": 2, "messages": [settings(display="odds")]},
+            {"at": 3, "messages": [settings()]},
+            *then(PATRON, 3, [3.1, 10.9, 11.7])[1:],
+        ]
+    },
     "patron during a patron": scene(PATRON, GUARDIAN) | {"steps": then(OTHER_PATRON, 3, [3.1, 7.9, 11.5, 18])},
 }
 
@@ -133,7 +205,9 @@ SCENES = {
 @cache
 def browser_run() -> subprocess.CompletedProcess:
     scenes = json.dumps(list(SCENES.values()))
-    return subprocess.run([NODE, TESTS / "browser.mjs", CHROME, FRONTEND], input=scenes, capture_output=True, text=True, timeout=300)
+    return subprocess.run(
+        [NODE, TESTS / "browser.mjs", CHROME, FRONTEND], input=scenes, capture_output=True, text=True, timeout=300
+    )
 
 
 @cache
@@ -147,7 +221,27 @@ def view(name: str, at: float = FINAL_S) -> dict:
     return played()[name][SCENES[name]["at"].index(at)]
 
 
-CARDS = [name for name in SCENES if name not in ("two at once", "odds line", "pictures not ready", "wide logo", "large logo", "widest letters", "counting", "counting to amber", "slow computer", "frozen computer", "not drawn at first", "gliding", "gliding on the left") and "steps" not in SCENES[name]]
+CARDS = [
+    name
+    for name in SCENES
+    if name
+    not in (
+        "two at once",
+        "odds line",
+        "pictures not ready",
+        "wide logo",
+        "large logo",
+        "widest letters",
+        "counting",
+        "counting to amber",
+        "slow computer",
+        "frozen computer",
+        "not drawn at first",
+        "gliding",
+        "gliding on the left",
+    )
+    and "steps" not in SCENES[name]
+]
 
 
 def hue(color) -> str:
@@ -181,7 +275,10 @@ def test_the_event_stands_under_the_title(name, what):
     assert view(name)["what"]["text"] == what
 
 
-@pytest.mark.parametrize(("name", "team", "color"), [("lead", "Buff Enjoyers", SAPPHIRE), ("lead amber", "Leviathan", AMBER), ("long names", LONG[1], SAPPHIRE)])
+@pytest.mark.parametrize(
+    ("name", "team", "color"),
+    [("lead", "Buff Enjoyers", SAPPHIRE), ("lead amber", "Leviathan", AMBER), ("long names", LONG[1], SAPPHIRE)],
+)
 def test_a_lead_card_has_the_teams_name_in_its_colour_on_a_line_above(name, team, color):
     seen = view(name)
 
@@ -195,7 +292,13 @@ def test_a_lead_card_has_the_teams_name_in_its_colour_on_a_line_above(name, team
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("lead", ["38%", "62%"]), ("lead amber", ["62%", "38%"]), ("94 to 99", ["99%", "1%"]), ("94 to 99 sapphire", ["1%", "99%"]), ("end of lanes", ["80%", "20%"])],
+    [
+        ("lead", ["38%", "62%"]),
+        ("lead amber", ["62%", "38%"]),
+        ("94 to 99", ["99%", "1%"]),
+        ("94 to 99 sapphire", ["1%", "99%"]),
+        ("end of lanes", ["80%", "20%"]),
+    ],
 )
 def test_both_percents_are_white_and_final_from_2_5_seconds_to_the_end(name, expected):
     for at in (FINAL_S, 7.9):
@@ -256,7 +359,10 @@ def shares(name: str) -> list[float]:
     return [seen["share"] for seen in played()[name]]
 
 
-@pytest.mark.parametrize(("name", "before", "after"), [("counting", 0.787, 0.378), ("counting to amber", 0.055, 0.995), ("slow computer", 0.787, 0.378)])
+@pytest.mark.parametrize(
+    ("name", "before", "after"),
+    [("counting", 0.787, 0.378), ("counting to amber", 0.055, 0.995), ("slow computer", 0.787, 0.378)],
+)
 def test_both_percents_count_with_the_dial_from_the_old_odds_to_the_new(name, before, after):
     direction = 1 if after > before else -1
     dial = [direction * share for share in shares(name)]
@@ -272,7 +378,10 @@ def test_the_larger_percent_changes_sides_while_it_counts():
     sizes = [[p["box"]["bottom"] - p["box"]["top"] for p in seen["pct"]] for seen in played()["counting"]]
     ours, theirs = zip(*sizes, strict=True)
 
-    assert (sizes[0], sizes[-1]) == ([pytest.approx(90, abs=0.1), pytest.approx(66, abs=0.1)], [pytest.approx(66, abs=0.1), pytest.approx(90, abs=0.1)])
+    assert (sizes[0], sizes[-1]) == (
+        [pytest.approx(90, abs=0.1), pytest.approx(66, abs=0.1)],
+        [pytest.approx(66, abs=0.1), pytest.approx(90, abs=0.1)],
+    )
     assert list(ours) == sorted(ours, reverse=True) and list(theirs) == sorted(theirs)
 
 
@@ -367,7 +476,13 @@ def test_every_picture_is_centred_large_and_inside_the_gold_line(name):
 
 @pytest.mark.parametrize(
     ("name", "side"),
-    [("no logos", "Archmother"), ("no logos, amber", "Hidden King"), ("one logo", "Archmother"), ("long names, no logos", "Archmother"), ("logo does not load", "Archmother")],
+    [
+        ("no logos", "Archmother"),
+        ("no logos, amber", "Hidden King"),
+        ("one logo", "Archmother"),
+        ("long names, no logos", "Archmother"),
+        ("logo does not load", "Archmother"),
+    ],
 )
 def test_a_team_without_a_logo_has_the_emblem_of_its_side_in_the_centre(name, side):
     assert view(name)["picture"]["file"] == ICONS[side]
@@ -384,7 +499,14 @@ def test_a_missing_picture_leaves_the_centre_empty(name):
     assert view(name)["picture"] is None and view(name)["what"]["text"] == "Walker Down"
 
 
-@pytest.mark.parametrize(("name", "what", "team", "logo"), [("wins the fight", "Wins the Fight", "Buff Enjoyers", "buff_enjoyers.png"), ("holds the base", "Holds the Base", "Leviathan", "leviathan.webp"), ("comeback", "Comeback", "Leviathan", "leviathan.webp")])
+@pytest.mark.parametrize(
+    ("name", "what", "team", "logo"),
+    [
+        ("wins the fight", "Wins the Fight", "Buff Enjoyers", "buff_enjoyers.png"),
+        ("holds the base", "Holds the Base", "Leviathan", "leviathan.webp"),
+        ("comeback", "Comeback", "Leviathan", "leviathan.webp"),
+    ],
+)
 def test_a_big_fight_a_defense_and_a_comeback_look_like_a_lead_card(name, what, team, logo):
     seen = view(name)
 
@@ -414,7 +536,9 @@ def test_a_logo_shows_nothing_outside_its_place():
 
     assert drawing["right"] - drawing["left"] > 50  # the empty part of its file is hidden
     assert view("wide logo")["logo_overflow"] == ["hidden", "hidden"]
-    assert drawing["left"] + 0.75 * (drawing["right"] - drawing["left"]) == pytest.approx((holder["left"] + holder["right"]) / 2, abs=1)
+    assert drawing["left"] + 0.75 * (drawing["right"] - drawing["left"]) == pytest.approx(
+        (holder["left"] + holder["right"]) / 2, abs=1
+    )
 
 
 def test_the_widest_name_is_not_cut_on_the_line_above_a_lead():
@@ -455,7 +579,10 @@ def test_the_two_rows_have_their_label_in_the_middle_and_each_teams_number_on_it
         assert left["ink"]["right"] < label["ink"]["left"] and label["ink"]["right"] < right["ink"]["left"]
 
 
-@pytest.mark.parametrize(("name", "labels"), [("no kills", ["souls"]), ("mid boss", ["souls"]), ("unknown totals", []), ("end of lanes", ["kills", "souls"])])
+@pytest.mark.parametrize(
+    ("name", "labels"),
+    [("no kills", ["souls"]), ("mid boss", ["souls"]), ("unknown totals", []), ("end of lanes", ["kills", "souls"])],
+)
 def test_a_row_with_nothing_to_say_is_left_out(name, labels):
     assert [r[1]["text"].lower() for r in view(name)["rows"]] == labels
 
@@ -469,7 +596,11 @@ def test_nothing_is_under_14_px_cut_or_outside_the_card(name):
     for text in seen["texts"]:
         assert text["size"] >= 14, text
         ink, card = text["ink"], seen["card"]
-        assert card["left"] + 6 <= ink["left"] and ink["right"] <= card["right"] - 6 and ink["bottom"] <= card["bottom"] - 6, text
+        assert (
+            card["left"] + 6 <= ink["left"]
+            and ink["right"] <= card["right"] - 6
+            and ink["bottom"] <= card["bottom"] - 6
+        ), text
         assert "…" not in text["text"]
     if seen["names"][0]["box"]["top"] < seen["names"][1]["box"]["bottom"]:
         assert seen["names"][0]["ink"]["right"] < seen["names"][1]["ink"]["left"]
@@ -480,16 +611,28 @@ def test_each_teams_name_is_whole_inside_its_own_box(name):
     for shown in view(name)["names"]:
         ink, box = shown["ink"], shown["box"]
         assert box["left"] - 1 <= ink["left"] and ink["right"] <= box["right"] + 1, shown
-        assert box["top"] - 4 <= ink["top"] and ink["bottom"] <= box["bottom"] + 4, shown  # a line's own room is 27 px, on lines of 20
+        assert box["top"] - 4 <= ink["top"] and ink["bottom"] <= box["bottom"] + 4, (
+            shown
+        )  # a line's own room is 27 px, on lines of 20
 
 
 @pytest.mark.parametrize("name", CARDS)
 def test_nothing_jumps_while_the_card_is_on(name):
     def places(seen: dict) -> list[float]:
         """Where everything is on the card, which itself only moves sideways."""
-        boxes = [seen["band"], seen["centre"], *(cell["box"] for r in seen["rows"] for cell in r), *(n["box"] for n in seen["names"])]
+        boxes = [
+            seen["band"],
+            seen["centre"],
+            *(cell["box"] for r in seen["rows"] for cell in r),
+            *(n["box"] for n in seen["names"]),
+        ]
         across = [box[side] - seen["card"]["left"] for box in boxes for side in ("left", "right")]
-        return [seen["card"]["top"], seen["card"]["bottom"], *across, *(box[side] for box in boxes for side in ("top", "bottom"))]
+        return [
+            seen["card"]["top"],
+            seen["card"]["bottom"],
+            *across,
+            *(box[side] for box in boxes for side in ("top", "bottom")),
+        ]
 
     first, *others = [places(seen) for seen in played()[name]]
     assert all(other == pytest.approx(first, abs=0.1) for other in others)
@@ -527,7 +670,11 @@ def test_the_card_glides_in_from_its_edge_of_the_screen_and_leaves_the_same_way(
 def test_two_cards_that_arrive_together_are_shown_one_after_the_other():
     first, still, between, second, after = played()["two at once"]
 
-    assert (first["what"]["text"], still["what"]["text"], second["what"]["text"]) == ("Walker Down", "Walker Down", "Shrine Down")
+    assert (first["what"]["text"], still["what"]["text"], second["what"]["text"]) == (
+        "Walker Down",
+        "Walker Down",
+        "Shrine Down",
+    )
     assert not between["shown"] and not after["shown"]
 
 
@@ -538,7 +685,15 @@ def events(name: str) -> list[str | None]:
 def test_a_patron_makes_the_card_on_screen_glide_out_first_and_the_waiting_card_comes_after_it():
     there, *leaving, arriving, _, _ = [seen["card"]["left"] for seen in played()["patron during a card"][:9]][:8]
 
-    assert events("patron during a card") == ["Walker Down", *[None] * 4, *["Patron Down"] * 4, None, "Base Guardian Down", "Base Guardian Down", None]
+    assert events("patron during a card") == [
+        "Walker Down",
+        *[None] * 4,
+        *["Patron Down"] * 4,
+        None,
+        "Base Guardian Down",
+        "Base Guardian Down",
+        None,
+    ]
     assert there - 1 <= leaving[0] < leaving[1] < leaving[2] < leaving[3] and leaving[0] - there < 40  # no jump, no cut
     assert leaving[3] > 1800 and arriving > 1800  # the one is out before the other comes in
 
@@ -552,7 +707,13 @@ def test_a_card_still_on_its_way_in_turns_back_for_a_patron_without_a_jump():
 
 def test_a_patron_is_next_when_a_card_is_leaving_and_waits_for_another_patron():
     assert events("patron as a card leaves") == [None, None, None, *["Patron Down"] * 3, "Base Guardian Down"]
-    assert events("patron during a patron") == ["Patron Down", "Patron Down", "Patron Down", "Patron Down", "Base Guardian Down"]
+    assert events("patron during a patron") == [
+        "Patron Down",
+        "Patron Down",
+        "Patron Down",
+        "Patron Down",
+        "Base Guardian Down",
+    ]
     assert [played()["patron during a patron"][k]["pct"][0]["text"] for k in (2, 3)] == ["95%", "80%"]
 
 

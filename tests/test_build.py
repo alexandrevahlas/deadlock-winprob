@@ -2,11 +2,11 @@ from datetime import datetime
 from pathlib import Path
 
 import duckdb
+from match_fixtures import make_match
 
 from deadlock_winprob import dump
 from deadlock_winprob.build_training_data import OUTPUT_COLUMNS, flat_row, write_parquet
 from deadlock_winprob.training_data import match_rows
-from match_fixtures import make_match
 
 BIG_DAYS = [datetime(2026, 9, 29, 20, 25)]
 
@@ -23,7 +23,9 @@ def test_written_parquet_keeps_every_feature_with_fixed_types(tmp_path: Path):
     assert schema["net_worth_diff"] == "BIGINT" and schema["kill_diff"] == "BIGINT"
     assert schema["net_worth_ratio"] == "DOUBLE"
     assert schema["walkers_0"] == "INTEGER" and schema["since_mid_boss_claim_s_1"] == "INTEGER"
-    first = con.execute(f"SELECT net_worth_diff, kill_diff, patch, team0_hero_ids FROM '{path}' WHERE t_s = 542").fetchone()
+    first = con.execute(
+        f"SELECT net_worth_diff, kill_diff, patch, team0_hero_ids FROM '{path}' WHERE t_s = 542"
+    ).fetchone()
     assert first == (1800, 10, datetime(2026, 9, 29).date(), [11, 12, 13, 14, 15, 16])
 
 
@@ -44,7 +46,7 @@ def test_cache_keeps_the_newest_row_of_each_player(tmp_path: Path):
     source = tmp_path / "source"
     source.mkdir()
     columns = ", ".join(
-        f"NULL AS \"{c}\""
+        f'NULL AS "{c}"'
         for c in sorted(set(dump.FILTER_COLUMNS) | set(dump.PLAYER_COLUMNS))
         if c not in {"match_id", "player_slot", "game_mode", "match_mode", "start_time"}
     )
@@ -68,5 +70,7 @@ def test_cache_keeps_the_newest_row_of_each_player(tmp_path: Path):
     dump.cache_partition(con, manifest, 152, tmp_path / "raw")
 
     for name in ("filters", "players"):
-        slots = con.execute(f"SELECT match_id, player_slot FROM '{tmp_path / 'raw' / f'{name}_152.parquet'}' ORDER BY ALL")
+        slots = con.execute(
+            f"SELECT match_id, player_slot FROM '{tmp_path / 'raw' / f'{name}_152.parquet'}' ORDER BY ALL"
+        )
         assert slots.fetchall() == [(152000001, 2), (152000001, 3)]

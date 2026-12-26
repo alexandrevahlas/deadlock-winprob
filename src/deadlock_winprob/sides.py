@@ -56,7 +56,12 @@ def wrong_teams(last: dict[int, str], players: Sides, names: tuple[str, str]) ->
     counts = count_teams(last, players)
     if all(counts[0][pick] or counts[1][pick] for pick in picks):
         return ""
-    others = [(count, side, team) for side in (0, 1) for team, count in counts[side].items() if team not in picks and count >= SAME_TEAM]
+    others = [
+        (count, side, team)
+        for side in (0, 1)
+        for team, count in counts[side].items()
+        if team not in picks and count >= SAME_TEAM
+    ]
     if not others:
         return ""
     count, side, team = max(others)

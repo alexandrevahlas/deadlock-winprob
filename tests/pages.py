@@ -23,7 +23,9 @@ def find_chrome() -> str | None:
 
 
 CHROME = find_chrome()
-needs_browser = pytest.mark.skipif(NODE is None or CHROME is None, reason="needs node and Chrome (set CHROME to its path)")
+needs_browser = pytest.mark.skipif(
+    NODE is None or CHROME is None, reason="needs node and Chrome (set CHROME to its path)"
+)
 
 
 def play(scenes: list[dict]) -> list[list[dict]]:

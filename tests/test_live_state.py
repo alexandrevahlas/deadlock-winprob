@@ -1,10 +1,6 @@
 import json
 
 import pytest
-
-from deadlock_winprob.features import GameState
-from deadlock_winprob.live_events import RawEvent
-from deadlock_winprob.live_state import End, Gap, timeline
 from live_fixtures import (
     BASE_GUARDIAN_OBJECTIVES,
     BASE_POSITION,
@@ -16,8 +12,8 @@ from live_fixtures import (
     building,
     buildings,
     controller,
-    entity,
     end,
+    entity,
     event,
     hero_killed,
     mid_boss,
@@ -31,8 +27,14 @@ from live_fixtures import (
     ticks,
 )
 
+from deadlock_winprob.features import GameState
+from deadlock_winprob.live_events import RawEvent
+from deadlock_winprob.live_state import End, Gap, timeline
 
-def entity_with_max_health(kind: str, game_time: float, index: int, team: int, lane: int, health: int, max_health: int) -> RawEvent:
+
+def entity_with_max_health(
+    kind: str, game_time: float, index: int, team: int, lane: int, health: int, max_health: int
+) -> RawEvent:
     return entity(kind, "update", game_time, index, team=team, lane=lane, health=health, max_health=max_health)
 
 
@@ -49,13 +51,13 @@ def guardian_of(team: int) -> tuple[str, int, int]:
     return next(b for b in buildings(team) if b[0] == "trooper_boss")
 
 
-# 1. A fixture event sequence gives the expected GameState at chosen times.
+# A fixture event sequence gives the expected GameState at chosen times.
 
 
 def test_one_state_per_second_from_the_first_tick():
     result = states(stream(until=60.0))
 
-    assert sorted(result) == list(range(0, 61))
+    assert sorted(result) == list(range(61))
     assert result[0].team0.net_worth == 6000 and result[0].team1.net_worth == 6000
     assert result[0].team0.heroes_alive == 6 and result[0].team1.heroes_alive == 6
 
@@ -286,7 +288,7 @@ def test_a_claim_that_moves_away_restores_the_earlier_claim_time():
     assert (result[108].team0.mid_boss_claims, result[108].team0.last_mid_boss_claim_s) == (1, 50)
 
 
-# 2. Pauses do not advance game time.
+# Pauses do not advance game time.
 
 
 def test_a_pause_does_not_advance_game_time():
@@ -300,7 +302,7 @@ def test_a_pause_does_not_advance_game_time():
     events.append(end())
     items = list(timeline(events))
 
-    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(0, 61))
+    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(61))
     assert not any(isinstance(item, Gap) for item in items)
 
 
@@ -321,14 +323,16 @@ def test_a_pause_does_not_advance_game_time_when_the_server_clock_runs_on_and_ju
     items = list(timeline(events))
     result = {s.t_s: s for s in items if isinstance(s, GameState)}
 
-    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(0, 61))
+    assert [s.t_s for s in items if isinstance(s, GameState)] == list(range(61))
     assert [result[t].team0.heroes_alive for t in (50, 54, 55, 60)] == [6, 6, 5, 5]
 
 
 PAUSE_AT, PAUSE_S = 50, 300  # game second and length of the pause in paused_match
 
 
-def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = False, per_s: int = TICKS_PER_S, **changed_rules) -> list[RawEvent]:
+def paused_match(
+    start: float, stop: float, earlier_s: int = 0, joined: bool = False, per_s: int = TICKS_PER_S, **changed_rules
+) -> list[RawEvent]:
     """Ticks of a match paused for PAUSE_S at PAUSE_AT, from `start` to `stop` in seconds since 0:00
     with that pause counted, and earlier_s of pauses before. joined: it opens with a full snapshot."""
     events = []
@@ -371,28 +375,34 @@ def test_a_match_joined_during_a_pause_starts_at_the_second_the_pause_began(earl
 
 @pytest.mark.parametrize("earlier_s", [0, 40])
 def test_a_reconnect_during_a_pause_goes_on_from_the_second_the_pause_began(earlier_s):
-    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True))
+    seconds, gaps = seconds_and_gaps(
+        paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True)
+    )
 
-    assert seconds == list(range(0, 61))
+    assert seconds == list(range(61))
     assert gaps == [Gap(from_s=50, to_s=50)]
 
 
 def test_a_feed_cut_before_a_pause_and_back_during_it_misses_only_the_seconds_played():
     seconds, gaps = seconds_and_gaps(paused_match(0, 40, joined=True) + paused_match(200, 360, joined=True))
 
-    assert seconds == [*range(0, 41), *range(50, 61)]
+    assert seconds == [*range(41), *range(50, 61)]
     assert gaps == [Gap(from_s=40, to_s=50)]
 
 
 @pytest.mark.parametrize("earlier_s", [0, 40])
 def test_a_pause_that_ends_while_disconnected_leaves_a_gap_of_the_seconds_played(earlier_s):
-    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True))
+    seconds, gaps = seconds_and_gaps(
+        paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True)
+    )
 
-    assert seconds == [*range(0, 51), *range(55, 61)]
+    assert seconds == [*range(51), *range(55, 61)]
     assert gaps == [Gap(from_s=50, to_s=55)]
 
 
-@pytest.mark.parametrize("unusable", [{"pause_start_tick": None}, {"total_paused_ticks": None}, {"pause_start_tick": 0}])
+@pytest.mark.parametrize(
+    "unusable", [{"pause_start_tick": None}, {"total_paused_ticks": None}, {"pause_start_tick": 0}]
+)
 def test_without_the_fields_of_a_pause_the_servers_clock_is_used(unusable):
     seconds, _ = seconds_and_gaps(paused_match(200, 360, joined=True, **unusable))
 
@@ -403,7 +413,9 @@ def test_the_clock_starts_after_the_game_rules_arrive():
     # The server's first tick carries a game_time computed before it knows the pauses and the start.
     events = [event("message", status="connected")]
     first_tick = tick_of(244.0) - 1
-    events += [controller(346.7, index, 2, kills=0, net_worth=1000, delta="create", tick=first_tick) for index in range(1, 7)]
+    events += [
+        controller(346.7, index, 2, kills=0, net_worth=1000, delta="create", tick=first_tick) for index in range(1, 7)
+    ]
     events += [tick_end(346.7, tick=first_tick)]
     events += at(244.0, rules(244.0, delta="create"))
     events += ticks(244.25, 250.0) + [end()]
@@ -411,7 +423,7 @@ def test_the_clock_starts_after_the_game_rules_arrive():
     assert sorted(states(events)) == list(range(244, 251))
 
 
-# 5. Duplicates, reordering, unknown events and a gap do not crash and give the documented behaviour.
+# Duplicates, reordering, unknown events and a gap do not crash and give the documented behaviour.
 
 
 def test_a_late_join_counts_buildings_missing_from_the_first_snapshot():
@@ -468,7 +480,7 @@ def test_a_gap_is_reported_and_its_seconds_are_not_filled_in():
     seconds = [s.t_s for s in items if isinstance(s, GameState)]
 
     assert Gap(from_s=20, to_s=31) in items
-    assert seconds == list(range(0, 21)) + list(range(31, 41))
+    assert seconds == list(range(21)) + list(range(31, 41))
 
 
 def test_a_tick_end_arriving_late_does_not_report_a_gap():
@@ -492,12 +504,19 @@ def test_a_hero_killed_arriving_after_the_respawn_is_ignored():
 def test_events_with_unexpected_types_are_skipped():
     bad = [
         event("player_pawn_entity_update", tick=None, entity_index=101, entity_type="player_pawn", delta="update"),
-        event("player_pawn_entity_update", tick=tick_of(5.0), entity_index=101, entity_type="player_pawn", delta="update", health="x"),
+        event(
+            "player_pawn_entity_update",
+            tick=tick_of(5.0),
+            entity_index=101,
+            entity_type="player_pawn",
+            delta="update",
+            health="x",
+        ),
         event("hero_killed", tick=tick_of(5.0), entindex_victim=[101]),
         event("tick_end", tick=tick_of(5.0), game_time="5.0"),
     ]
 
-    assert sorted(states(stream({5.0: bad}))) == list(range(0, 61))
+    assert sorted(states(stream({5.0: bad}))) == list(range(61))
 
 
 def test_a_reconnect_rebuilds_the_state_from_the_new_snapshot():
@@ -512,7 +531,7 @@ def test_a_reconnect_rebuilds_the_state_from_the_new_snapshot():
     result = states(events)
 
     assert Gap(from_s=20, to_s=30) in items
-    assert sorted(result) == list(range(0, 21)) + list(range(30, 41))
+    assert sorted(result) == list(range(21)) + list(range(30, 41))
     assert (result[20].team0.guardians, result[20].team0.heroes_alive) == (0, 6)
     assert (result[35].team0.guardians, result[35].team0.heroes_alive) == (1, 5)
 
@@ -572,7 +591,9 @@ def test_seconds_that_are_really_missing_still_make_a_gap(first):
 
 def at_32(events: list[RawEvent]) -> list[RawEvent]:
     return [
-        RawEvent(e.name, json.dumps(data | {"tick": data["tick"] // 2}), e.received) if "tick" in (data := json.loads(e.data)) else e
+        RawEvent(e.name, json.dumps(data | {"tick": data["tick"] // 2}), e.received)
+        if "tick" in (data := json.loads(e.data))
+        else e
         for e in events[:-1]
     ] + events[-1:]
 

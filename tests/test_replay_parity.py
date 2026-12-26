@@ -11,15 +11,25 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pytest
+from live_fixtures import as_replay, building, buildings, stream
+from model_fixtures import even_state, synthetic_rows
 
 from deadlock_winprob import replay_parity
 from deadlock_winprob.build_training_data import write_parquet
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.model import train
-from deadlock_winprob.replay_parity import best_shifts, compare, drop_reason, dropped_matches, match_rows, newest, paired_rows, remove, report
+from deadlock_winprob.replay_parity import (
+    best_shifts,
+    compare,
+    drop_reason,
+    dropped_matches,
+    match_rows,
+    newest,
+    paired_rows,
+    remove,
+    report,
+)
 from deadlock_winprob.replays import ZSTD_MAGIC, ReplayStates
-from live_fixtures import as_replay, building, buildings, stream
-from model_fixtures import even_state, synthetic_rows
 
 IDS = {
     "match_id": 5, "start_time": datetime(2026, 12, 1), "patch": None, "game_update": None,
@@ -39,12 +49,15 @@ def write(path: Path, rows: list[dict]) -> Path:
 
 def pairs_of(tmp_path: Path, replay: list[dict], official: list[dict]) -> dict:
     write(tmp_path / "rows" / "5.parquet", replay)
-    train_file, test_file = write(tmp_path / "train.parquet", official), write(tmp_path / "test.parquet", [row(182, match_id=6)])
+    train_file, test_file = (
+        write(tmp_path / "train.parquet", official),
+        write(tmp_path / "test.parquet", [row(182, match_id=6)]),
+    )
     pairs, _ = paired_rows(duckdb.connect(), str(tmp_path / "rows" / "*.parquet"), [train_file, test_file])
     return pairs
 
 
-# 1. Which replays can be compared.
+# Which replays can be compared.
 
 
 def test_a_replay_is_dropped_on_an_error_a_gap_no_winner_or_a_winner_that_differs_from_the_dump():
@@ -71,7 +84,9 @@ def test_the_newest_matches_come_first():
     assert newest(rows, count=2) == [4, 2]
 
 
-def test_a_deleted_replay_is_dropped_for_good_and_a_server_error_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_a_deleted_replay_is_dropped_for_good_and_a_server_error_is_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     def failing(code: int):
         def download(url: str) -> bytes:
             raise urllib.error.HTTPError(url, code, "", None, None)
@@ -128,16 +143,20 @@ def sse(events: list[RawEvent]) -> bytes:
     return "".join(f"event: {e.name}\ndata: {e.data}\n\n" for e in events).encode()
 
 
-def test_a_match_is_read_once_and_one_cut_short_is_tried_again(tmp_path: Path, replay_server, monkeypatch: pytest.MonkeyPatch):
+def test_a_match_is_read_once_and_one_cut_short_is_tried_again(
+    tmp_path: Path, replay_server, monkeypatch: pytest.MonkeyPatch
+):
     patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
-    core_falls = {t: [building("boss_tier3", t, patron[1], 3, None, health)] for t, health in ((5.0, 1), (6.0, 4000), (9.0, 0))}
+    core_falls = {
+        t: [building("boss_tier3", t, patron[1], 3, None, health)] for t, health in ((5.0, 1), (6.0, 4000), (9.0, 0))
+    }
     whole = sse(as_replay(stream(core_falls, until=12.0)))
     asked = []
     monkeypatch.setattr(replay_parity, "download", lambda url: asked.append(url) or bz2.compress(b"a replay"))
     monkeypatch.setattr(replay_parity.dump, "fetch_manifest", dict)
     monkeypatch.setattr(replay_parity.dump, "load_extensions", lambda con: None)
     monkeypatch.setattr(replay_parity, "salt_urls", lambda manifest: [])
-    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: {m: (390, 7) for m in ids})
+    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: dict.fromkeys(ids, (390, 7)))
     server = f"http://127.0.0.1:{replay_server.server_port}"
     log, rows_file = tmp_path / "matches.jsonl", tmp_path / "rows" / "5.parquet"
 
@@ -149,7 +168,9 @@ def test_a_match_is_read_once_and_one_cut_short_is_tried_again(tmp_path: Path, r
     replay_server.body = whole
     replay_parity.add_matches([row(3)], 1, tmp_path, server)
     assert [json.loads(line) for line in log.read_text().splitlines()] == [{"match_id": 5, "dropped": None}]
-    assert duckdb.sql(f"SELECT min(t_s), max(t_s), max(patrons_0) FROM read_parquet('{rows_file}')").fetchall() == [(0, 8, 1)]
+    assert duckdb.sql(f"SELECT min(t_s), max(t_s), max(patrons_0) FROM read_parquet('{rows_file}')").fetchall() == [
+        (0, 8, 1)
+    ]
     assert list((tmp_path / "files").iterdir()) == []
 
     replay_parity.add_matches([row(3)], 1, tmp_path, server)
@@ -162,7 +183,7 @@ def test_a_corrupt_replay_does_not_stop_the_run(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(replay_parity.dump, "fetch_manifest", dict)
     monkeypatch.setattr(replay_parity.dump, "load_extensions", lambda con: None)
     monkeypatch.setattr(replay_parity, "salt_urls", lambda manifest: [])
-    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: {m: (390, 7) for m in ids})
+    monkeypatch.setattr(replay_parity, "read_salts", lambda con, urls, ids: dict.fromkeys(ids, (390, 7)))
 
     replay_parity.add_matches([row(3), row(3, match_id=6)], 2, tmp_path, "")
 
@@ -183,7 +204,7 @@ def test_a_dropped_match_is_not_read_again(tmp_path: Path, monkeypatch: pytest.M
     assert wanted == [6]
 
 
-# 2. The comparison.
+# The comparison.
 
 
 def test_rows_are_paired_at_the_same_second_and_shifted_and_other_matches_are_left_out(tmp_path: Path):
@@ -211,7 +232,9 @@ def test_a_count_reached_one_second_later_is_a_difference_but_equal_within_one_s
 
 @pytest.mark.parametrize("field", ["walkers_0", "walkers_1"])
 @pytest.mark.parametrize("seconds_off, equal, close", [(0, 1, 1), (-1, 0, 1), (1, 0, 1), (2, 0, 0), (-2, 0, 0)])
-def test_counts_are_equal_within_one_second_and_no_more(tmp_path: Path, field: str, seconds_off: int, equal: int, close: int):
+def test_counts_are_equal_within_one_second_and_no_more(
+    tmp_path: Path, field: str, seconds_off: int, equal: int, close: int
+):
     replay = [row(t, **{field: int(t == 182 + seconds_off)}) for t in range(179, 186)]
     model = train(synthetic_rows(40, seed=0), "game_state_logistic")
 

@@ -11,6 +11,7 @@ from itertools import count
 from pathlib import Path
 
 import pytest
+from live_fixtures import stream
 
 from deadlock_winprob.live_events import (
     SUBSCRIBED_ENTITIES,
@@ -25,7 +26,6 @@ from deadlock_winprob.live_events import (
     spectate,
     write_recording,
 )
-from live_fixtures import stream
 
 
 def test_sse_lines_become_raw_events_with_their_data_untouched():
@@ -53,7 +53,7 @@ def test_sse_lines_become_raw_events_with_their_data_untouched():
     ]
 
 
-# 4. Recorder then replay round-trips every raw event unchanged.
+# Recorder then replay round-trips every raw event unchanged.
 
 
 def test_a_recording_round_trips_every_raw_event_unchanged(tmp_path: Path):
@@ -154,7 +154,10 @@ def cut_server():
             for body in bodies:
                 with suppress(OSError), listener.accept()[0] as connection:  # the test may be over
                     connection.recv(65536)
-                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" + body)
+                    connection.sendall(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+                        + body
+                    )
 
         threading.Thread(target=answer, daemon=True).start()
         return f"http://127.0.0.1:{listener.getsockname()[1]}/x"

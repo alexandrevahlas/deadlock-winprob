@@ -1,30 +1,44 @@
-"""Card text, Mid Boss info and team mirroring (brief tests 3 and 4)."""
+"""Card text, Mid Boss info and team mirroring."""
 
 import copy
 
 import pytest
+from live_fixtures import boss_killed, rejuv, stream
+from model_fixtures import even_state
+from swing_fixtures import fitted_model, with_change
 
 from deadlock_winprob import live_runner
 from deadlock_winprob.cards import HEADERS, icon_name, make_card, named_cause, odds_line, percent
 from deadlock_winprob.model import swap_features
-from live_fixtures import boss_killed, rejuv, stream
-from model_fixtures import even_state
-from swing_fixtures import fitted_model, with_change
 
 MODEL = fitted_model()
 NAMES = ("Amber", "Sapphire")
 
 
 def row(features: dict, mid_bosses: list[dict] | None = None) -> dict:
-    return {"t_s": features["t_s"], "features": features, "p_team0": MODEL.predict(features), "mid_bosses": mid_bosses or []}
+    return {
+        "t_s": features["t_s"],
+        "features": features,
+        "p_team0": MODEL.predict(features),
+        "mid_bosses": mid_bosses or [],
+    }
 
 
 def steal_rows(pickups: list[int]) -> tuple[dict, dict]:
     """Team0 kills the Mid Boss at 1205 and Team1 claims it, with a fight around it."""
     before = row(even_state(1190))
-    after_features = with_change(even_state(1230), mid_boss_kills_0=1, mid_boss_claims_1=1, kill_diff=-2, heroes_alive_0=-2)
+    after_features = with_change(
+        even_state(1230), mid_boss_kills_0=1, mid_boss_claims_1=1, kill_diff=-2, heroes_alive_0=-2
+    )
     after_features["since_mid_boss_claim_s_1"] = 18
-    mid_boss = {"killed_s": 1205, "killed_by": 0, "pickups": pickups, "claimed_by": 1, "revives_used": 0, "window_end_s": 1392}
+    mid_boss = {
+        "killed_s": 1205,
+        "killed_by": 0,
+        "pickups": pickups,
+        "claimed_by": 1,
+        "revives_used": 0,
+        "window_end_s": 1392,
+    }
     return before, row(after_features, [mid_boss])
 
 
@@ -44,7 +58,9 @@ def test_a_stolen_mid_boss_card_names_the_steal_and_the_rejuv_split():
     card = make_card(MODEL, before, after, start_s=1200, names=NAMES)
 
     assert card["team"] == 1
-    assert card["lines"][0] == f"Sapphire {round(100 * (1 - before['p_team0']))}% → {round(100 * (1 - after['p_team0']))}%"
+    assert (
+        card["lines"][0] == f"Sapphire {round(100 * (1 - before['p_team0']))}% → {round(100 * (1 - after['p_team0']))}%"
+    )
     assert card["lines"][1] == "Mid Boss stolen · Rejuvs 2-1"
     assert card["stolen"] is True and card["rejuvs"] == [2, 1]
     assert card["top_causes"][0][0] == "Mid Boss"
@@ -54,7 +70,19 @@ def test_a_mid_boss_claimed_by_its_killer_is_not_stolen():
     before = row(even_state(1190))
     after_features = with_change(even_state(1230), mid_boss_kills_0=1, mid_boss_claims_0=1)
     after_features["since_mid_boss_claim_s_0"] = 18
-    after = row(after_features, [{"killed_s": 1205, "killed_by": 0, "pickups": [3, 0], "claimed_by": 0, "revives_used": 0, "window_end_s": 1392}])
+    after = row(
+        after_features,
+        [
+            {
+                "killed_s": 1205,
+                "killed_by": 0,
+                "pickups": [3, 0],
+                "claimed_by": 0,
+                "revives_used": 0,
+                "window_end_s": 1392,
+            }
+        ],
+    )
 
     card = make_card(MODEL, before, after, start_s=1200, names=NAMES)
 
@@ -95,7 +123,10 @@ def test_swapping_teams_mirrors_the_card():
 
 def mid_boss_stream(pickup_teams: list[int]) -> list:
     """Team0's pawn 101 kills the Mid Boss at 150; all pickups land in the same tick at 157."""
-    pickups = [rejuv(157.0, player=101 + i if team == 2 else 107 + i, user_team=team, killing_team=2) for i, team in enumerate(pickup_teams)]
+    pickups = [
+        rejuv(157.0, player=101 + i if team == 2 else 107 + i, user_team=team, killing_team=2)
+        for i, team in enumerate(pickup_teams)
+    ]
     return stream({150.0: [boss_killed(150.0, 4, None, killer=101)], 157.0: pickups}, until=200.0)
 
 
@@ -103,7 +134,9 @@ def test_the_rejuv_split_is_shown_but_never_changes_the_features_or_the_probabil
     split = [r for r in live_runner.run(mid_boss_stream([2, 3, 3]), MODEL) if "t_s" in r]
     sweep = [r for r in live_runner.run(mid_boss_stream([3, 3, 3]), MODEL) if "t_s" in r]
 
-    assert [(r["t_s"], r["features"], r["p_team0"]) for r in split] == [(r["t_s"], r["features"], r["p_team0"]) for r in sweep]
+    assert [(r["t_s"], r["features"], r["p_team0"]) for r in split] == [
+        (r["t_s"], r["features"], r["p_team0"]) for r in sweep
+    ]
     assert split[-1]["mid_bosses"][0]["pickups"] == [1, 2] and split[-1]["mid_bosses"][0]["claimed_by"] == 1
     assert sweep[-1]["mid_bosses"][0]["pickups"] == [0, 3]
     assert split[-1]["mid_bosses"][0]["killed_by"] == 0
@@ -114,7 +147,9 @@ def test_the_rejuv_split_is_shown_but_never_changes_the_features_or_the_probabil
 
 def test_a_fight_that_took_buildings_names_the_building_worth_the_most_even_when_soul_lead_is_bigger():
     before = row(even_state(1600))
-    after_features = with_change(even_state(1640), patrons_1=1, shrines_1=2, barrack_bosses_1=1, kill_diff=-6, net_worth_diff=-9000)
+    after_features = with_change(
+        even_state(1640), patrons_1=1, shrines_1=2, barrack_bosses_1=1, kill_diff=-6, net_worth_diff=-9000
+    )
     after_features["net_worth_ratio"] = (27_000 - 4500) / (27_000 + 4500)
     after = row(after_features)
 
@@ -129,7 +164,14 @@ def test_a_mid_boss_claim_with_a_respawn_and_no_kills_is_named_mid_boss_not_team
     before = row(with_change(even_state(2140), heroes_alive_1=-1))
     after_features = with_change(even_state(2164), mid_boss_kills_1=1, mid_boss_claims_1=1)
     after_features["since_mid_boss_claim_s_1"] = 20
-    mid_boss = {"killed_s": 2144, "killed_by": 1, "pickups": [0, 3], "claimed_by": 1, "revives_used": 0, "window_end_s": 2324}
+    mid_boss = {
+        "killed_s": 2144,
+        "killed_by": 1,
+        "pickups": [0, 3],
+        "claimed_by": 1,
+        "revives_used": 0,
+        "window_end_s": 2324,
+    }
     after = row(after_features, [mid_boss])
 
     card = make_card(MODEL, before, after, start_s=2144, names=NAMES)
@@ -168,7 +210,9 @@ def with_totals(r: dict, souls: list[int], kills: list[int]) -> dict:
 
 def test_a_walker_card_has_its_header_and_what_each_team_did_since_the_fight_began():
     before = with_totals(row(even_state(1300)), [125_000, 138_000], [16, 19])
-    after = with_totals(row(with_change(even_state(1355), walkers_1=1, kill_diff=-4, heroes_alive_0=-4)), [132_500, 151_500], [16, 23])
+    after = with_totals(
+        row(with_change(even_state(1355), walkers_1=1, kill_diff=-4, heroes_alive_0=-4)), [132_500, 151_500], [16, 23]
+    )
 
     card = make_card(MODEL, before, after, start_s=1301, names=NAMES, trigger="Walker")
 
@@ -195,7 +239,9 @@ def test_the_end_of_lanes_card_shows_totals():
 
 def test_a_rejuv_push_counts_the_buildings_each_team_took():
     before = with_totals(row(even_state(2143)), [258_000, 257_600], [37, 43])
-    after = with_totals(row(with_change(even_state(2324), barrack_bosses_1=1, shrines_1=2)), [273_500, 297_400], [37, 45])
+    after = with_totals(
+        row(with_change(even_state(2324), barrack_bosses_1=1, shrines_1=2)), [273_500, 297_400], [37, 45]
+    )
 
     card = make_card(MODEL, before, after, start_s=2144, names=NAMES, trigger="Rejuv push", owner=1)
 
@@ -229,7 +275,9 @@ def test_a_fight_names_lane_guardians_only_when_they_are_the_biggest_cause():
 
     assert named_cause(lost_kills, 1, before, after) == "Guardian"
     assert named_cause({**lost_kills, "Pre-game edge": 16.0}, 1, before, after) == "Guardian"  # not a game event
-    assert named_cause({"Team fight": 4.0, "Guardian": 3.0}, 1, before, with_change(after, kill_diff=-3)) == "Team fight"
+    assert (
+        named_cause({"Team fight": 4.0, "Guardian": 3.0}, 1, before, with_change(after, kill_diff=-3)) == "Team fight"
+    )
 
 
 def test_a_guardian_fight_says_how_many_fell():
@@ -241,7 +289,10 @@ def test_a_guardian_fight_says_how_many_fell():
     assert (card["header"], card["lines"][1], card["icon"]) == ("2 Guardians Down", "2 Guardians down", "Guardian Down")
 
 
-@pytest.mark.parametrize("taken, shown", [({"walkers_0": 1}, False), ({"walkers_0": 1, "shrines_0": 2}, True), ({"walkers_0": 1, "walkers_1": 1}, True)])
+@pytest.mark.parametrize(
+    "taken, shown",
+    [({"walkers_0": 1}, False), ({"walkers_0": 1, "shrines_0": 2}, True), ({"walkers_0": 1, "walkers_1": 1}, True)],
+)
 def test_a_fight_card_counts_the_objectives_when_two_or_more_fell(taken, shown):
     before, after = row(even_state(1500)), row(with_change(even_state(1560), **taken))
 
@@ -308,7 +359,9 @@ def test_a_contested_rift_card_shows_both_teams_rift_souls_and_any_building():
     assert card["stats"][-1] == {"label": "Objectives", "values": [1, 0], "text": ["1", "0"]}
 
 
-@pytest.mark.parametrize(("p", "shown"), [(0.0, 1), (0.004, 1), (0.014, 1), (0.5, 50), (0.986, 99), (0.996, 99), (1.0, 99)])
+@pytest.mark.parametrize(
+    ("p", "shown"), [(0.0, 1), (0.004, 1), (0.014, 1), (0.5, 50), (0.986, 99), (0.996, 99), (1.0, 99)]
+)
 def test_a_shown_percent_never_reaches_0_or_100_while_the_game_is_on(p, shown):
     assert percent(p) == shown
     assert odds_line(p, ("A", "B")) == f"A {shown}% · {100 - shown}% B"

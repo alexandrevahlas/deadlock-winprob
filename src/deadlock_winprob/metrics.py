@@ -1,6 +1,6 @@
 """Probability metrics and a bootstrap that resamples whole matches."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 from scipy.stats import rankdata
@@ -61,19 +61,6 @@ def bootstrap_indices(match_ids: Sequence[int], n: int, seed: int) -> list[np.nd
         drawn = rng.integers(0, len(matches), size=len(matches))
         resamples.append(np.concatenate([rows_of[i] for i in drawn]))
     return resamples
-
-
-def bootstrap_interval(
-    match_ids: Sequence[int],
-    statistic: Callable[[np.ndarray], float],
-    n: int = 1000,
-    seed: int = 0,
-) -> tuple[float, float, float]:
-    """Statistic on all rows, and the 2.5% and 97.5% quantiles over match-level resamples."""
-    point = statistic(np.arange(len(match_ids)))
-    values = np.array([statistic(indices) for indices in bootstrap_indices(match_ids, n, seed)])
-    values = values[~np.isnan(values)]
-    return float(point), float(np.quantile(values, 0.025)), float(np.quantile(values, 0.975))
 
 
 TIME_BUCKETS = ("0-10 min", "10-20 min", "20-30 min", "30+ min")

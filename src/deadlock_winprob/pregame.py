@@ -21,7 +21,6 @@ import json
 import math
 import re
 import time
-import urllib.request
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -30,8 +29,10 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.features import TEAM_SIZE
+from deadlock_winprob.files import ROOT
 from deadlock_winprob.find_match import public_modes
 from deadlock_winprob.model import Model
+from deadlock_winprob.web import fetch
 
 # RATING_K and HALF_LIFE_DAYS: chosen by pregame_report on DLNS games before CUTOFF (walk-forward log
 # loss), scored on games after it; see docs/pregame-report.md.
@@ -44,7 +45,7 @@ FADE_S = 600  # the rating edge falls linearly from full at 0:00 to nothing at 1
 CUTOFF = "2026-10-01"  # games before it choose RATING_K and HALF_LIFE_DAYS; games after score them
 
 DLNS_STATS_PAGE = "https://dlns-stats.co.uk/db/matches/latest/paged?page={page}&per_page=20&include_players=1"
-PREGAME = Path(__file__).resolve().parents[2] / "data" / "pregame"
+PREGAME = ROOT / "data" / "pregame"
 DEFAULT_HISTORY = PREGAME / "dlns_games.json"
 DEFAULT_RATINGS = PREGAME / "ratings.json"
 # 148 of the last 150 Night Shift games had at least 7 rated players of 12. No number tells the two
@@ -56,7 +57,9 @@ MIN_RATED = 6
 PRIVATE_LOBBY = 2
 MODE_UNKNOWN = (None, 0)
 LIST_UNREADABLE = "Night Shift odds stay off: the public match list could not be checked."
-UNKNOWN_RECORDING = "Night Shift odds stay off: this recording was not watched with them and is not in the Night Shift history."
+UNKNOWN_RECORDING = (
+    "Night Shift odds stay off: this recording was not watched with them and is not in the Night Shift history."
+)
 # The model is too cautious on Night Shift games: its logit is multiplied by these at 3, 10, 20, 30,
 # 40 and 50 min (model.KNOTS_S), linear in between. Tested in docs/night-shift-calibration.md and
 # frozen since; the first events of January 2027 are the next check.
@@ -100,7 +103,9 @@ def parse_page(page: dict[str, Any]) -> list[DlnsGame]:
                 heroes0=tuple(sorted(int(p["hero_id"]) for p in sides[0])),
                 heroes1=tuple(sorted(int(p["hero_id"]) for p in sides[1])),
                 names=names,
-                series=f"{m.get('event_title')}|{m.get('event_week')}|{teams}" if team_a and team_b else str(m["match_id"]),
+                series=f"{m.get('event_title')}|{m.get('event_week')}|{teams}"
+                if team_a and team_b
+                else str(m["match_id"]),
             )
         )
     return games
@@ -117,9 +122,7 @@ def fetch_history(path: Path = DEFAULT_HISTORY, pause_s: float = 1.0) -> int:
     pages: list[dict[str, Any]] = []
     page, total_pages = 1, 1
     while page <= total_pages:
-        request = urllib.request.Request(DLNS_STATS_PAGE.format(page=page), headers={"User-Agent": "deadlock-winprob"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            body = json.load(response)
+        body = json.loads(fetch(DLNS_STATS_PAGE.format(page=page)))
         pages.append(body)
         total_pages = int(body["total_pages"])
         page += 1
@@ -262,7 +265,9 @@ def ratings_for_recording(recording: Path, history: Path = DEFAULT_HISTORY) -> t
     match = re.match(r"\d+", recording.name)
     earlier = ratings_before(int(match.group()), history) if match else None
     if earlier is not None:
-        return NightShiftRatings.of(earlier), f"{problem}: the ratings come from the games before this match." if problem else ""
+        return NightShiftRatings.of(
+            earlier
+        ), f"{problem}: the ratings come from the games before this match." if problem else ""
     return None, f"Night Shift odds stay off: {problem}." if problem else UNKNOWN_RECORDING
 
 
@@ -328,7 +333,11 @@ def live_night_shift_ratings(
     try:
         return night_shift_ratings(match_id, mode, history, ratings)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None, f"Night Shift odds stay off: {ratings} cannot be read, make it again (docs/developing.md, Pre-game ratings)."
+        return (
+            None,
+            f"Night Shift odds stay off: {ratings} cannot be read, "
+            "make it again (docs/developing.md, Pre-game ratings).",
+        )
 
 
 def save_ratings(ratings: Ratings, path: Path = DEFAULT_RATINGS) -> None:
@@ -350,7 +359,9 @@ def main() -> None:
     if args.command == "fetch":
         print(f"{fetch_history(args.history)} games saved to {args.history}")
     elif not args.history.exists():
-        raise SystemExit(f"error: no history at {args.history}: run `uv run python -m deadlock_winprob.pregame fetch` first")
+        raise SystemExit(
+            f"error: no history at {args.history}: run `uv run python -m deadlock_winprob.pregame fetch` first"
+        )
     else:
         games = read_history(args.history)
         save_ratings(build_ratings(games), args.ratings)

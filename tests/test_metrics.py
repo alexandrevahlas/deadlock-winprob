@@ -3,7 +3,6 @@ from collections import Counter
 
 from deadlock_winprob.metrics import (
     bootstrap_indices,
-    bootstrap_interval,
     brier,
     expected_calibration_error,
     favourite_wins,
@@ -15,7 +14,7 @@ Y = [1, 0, 1, 0]
 P = [0.9, 0.2, 0.6, 0.5]
 
 
-# 5. Metric functions match hand-computed values.
+# Metric functions match hand-computed values.
 
 
 def test_log_loss_matches_hand_computed_value():
@@ -44,7 +43,7 @@ def test_log_loss_stays_finite_at_certain_wrong_predictions():
     assert math.isfinite(log_loss([1, 0], [0.0, 1.0]))
 
 
-# 6. Bootstrap resamples whole matches, not rows.
+# Bootstrap resamples whole matches, not rows.
 
 
 MATCH_IDS = [1, 1, 1, 2, 2, 2, 2, 2, 3, 3]
@@ -68,19 +67,6 @@ def test_bootstrap_is_reproducible_with_a_seed():
     b = bootstrap_indices(MATCH_IDS, n=20, seed=7)
 
     assert all((x == y).all() for x, y in zip(a, b))
-
-
-def test_bootstrap_interval_contains_the_full_sample_statistic():
-    values = [0.1, 0.1, 0.1, 0.9, 0.9, 0.9, 0.9, 0.9, 0.5, 0.5]
-
-    def mean(indices):
-        return sum(values[i] for i in indices) / len(indices)
-
-    point, low, high = bootstrap_interval(MATCH_IDS, mean, n=500, seed=0)
-
-    assert math.isclose(point, sum(values) / len(values))
-    assert low <= point <= high
-    assert low >= 0.1 and high <= 0.9
 
 
 # Report time buckets.

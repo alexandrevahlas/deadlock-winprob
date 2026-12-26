@@ -3,7 +3,7 @@
 from functools import cache
 
 from dial_fixtures import NAMES
-from pages import LOOK, needs_browser, play
+from pages import needs_browser, play
 from test_dial_page import WALKER
 from test_panel_page import GAME, NOW_S, SPLIT, STATES, SWINGS, WARNING, rejuv, scene, status, swing, tick
 
@@ -16,8 +16,23 @@ URN = {"type": "urn", "team": 0, "t_s": NOW_S, "returned_s": None, "souls": None
 NOTE = {"type": "note", "kind": "card right", "text": "", "game_s": NOW_S}
 NOTES_OPEN = "document.getElementById('note-text').closest('details').open = true"
 SYNC = {"type": "sync", "offset_s": 20, "suggested_delay_s": 0}
-FIGHT = {"type": "event", "t_s": 590, "items": [{"team": 0, "what": "kill", "count": 1}], "p_before": 0.8, "p_after": 0.9}
-MATCH = {"type": "match", "match_id": 158000001, "state": "live", "opening": None, "ratings_note": "", "error": "", "warnings": [], "viewer": True}
+FIGHT = {
+    "type": "event",
+    "t_s": 590,
+    "items": [{"team": 0, "what": "kill", "count": 1}],
+    "p_before": 0.8,
+    "p_after": 0.9,
+}
+MATCH = {
+    "type": "match",
+    "match_id": 158000001,
+    "state": "live",
+    "opening": None,
+    "ratings_note": "",
+    "error": "",
+    "warnings": [],
+    "viewer": True,
+}
 
 ID = "document.getElementById('match').value = '158000001'"
 YES = "window.confirm = () => true"
@@ -31,7 +46,10 @@ def click(button):
 
 
 def start_scene(*steps):
-    return {**scene(MATCH, page="start.html", steps=[{"at": 1 + i, **step} for i, step in enumerate(steps)]), "look": "({page: document.body.innerText, title: document.title})"}
+    return {
+        **scene(MATCH, page="start.html", steps=[{"at": 1 + i, **step} for i, step in enumerate(steps)]),
+        "look": "({page: document.body.innerText, title: document.title})",
+    }
 
 
 SCENES = {
@@ -95,7 +113,13 @@ def test_the_odds_line_of_the_next_match_shows_even_if_the_last_one_was_late():
 def test_the_panel_shows_nothing_of_the_match_before():
     before, reset, started = played()["panel"]
 
-    assert before["swings"] and before["warnings"]["text"] and before["sync"] and "carrying since" in before["page"] and "Night Shift odds on" in before["page"]
+    assert (
+        before["swings"]
+        and before["warnings"]["text"]
+        and before["sync"]
+        and "carrying since" in before["page"]
+        and "Night Shift odds on" in before["page"]
+    )
     assert reset["swings"] == [] and reset["feed"]["text"] == "Waiting for the game" and reset["dial"]["share"] == 0.5
     assert [p["text"] if p else "" for p in reset["pct"]] == ["", ""] and "56%" not in reset["fonts"]
     assert (reset["warnings"]["text"], reset["sync"], reset["feed_clock"]) == ("", "", "0:00")

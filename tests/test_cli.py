@@ -6,12 +6,12 @@ import sys
 import urllib.error
 
 import pytest
+from live_fixtures import stream
+from test_delivery import MODEL
 
 from deadlock_winprob import cli
 from deadlock_winprob.live_events import recording_line
 from deadlock_winprob.model import save
-from live_fixtures import stream
-from test_delivery import MODEL
 
 
 @pytest.mark.parametrize(
@@ -70,7 +70,15 @@ def test_a_session_report_covers_every_recording_of_a_match_opened_again(monkeyp
     monkeypatch.setattr(cli, "official", lambda *args: None)
 
     def recorded(*more):
-        args = ["session-report", "5", "--model", str(tmp_path / "model.json"), "--out", str(tmp_path / "report.md"), *more]
+        args = [
+            "session-report",
+            "5",
+            "--model",
+            str(tmp_path / "model.json"),
+            "--out",
+            str(tmp_path / "report.md"),
+            *more,
+        ]
         assert cli.cmd_session_report(cli.parse_args(args)) == 0
         capsys.readouterr()
         return [line for line in (tmp_path / "report.md").read_text().splitlines() if line.startswith("Recorded")]
@@ -87,4 +95,6 @@ def test_a_session_report_is_written_beside_its_recording(monkeypatch, capsys, t
     monkeypatch.setattr(cli, "official", lambda *args: None)
 
     assert cli.cmd_session_report(cli.parse_args(["session-report", "5", "--model", str(tmp_path / "model.json")])) == 0
-    assert f"written to {tmp_path / 'session-5.md'}" in capsys.readouterr().out and (tmp_path / "session-5.md").is_file()
+    assert (
+        f"written to {tmp_path / 'session-5.md'}" in capsys.readouterr().out and (tmp_path / "session-5.md").is_file()
+    )

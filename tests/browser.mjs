@@ -173,7 +173,10 @@ for (const scene of scenes) {
     }
     await pictures();
     await run(`advance(${[step.at, step.frame_ms ?? scene.frame_ms].filter(Boolean)})`);
-    if (scene.look) await pictures(); // the viewer draws on the next frame
+    if (scene.look) {
+      await pictures(); // the viewer draws on the next frame
+      await until("[...document.querySelectorAll('.dial .picture')].every((i) => i.matches('.ready') || (i.complete && !i.naturalWidth))");
+    }
     const view = scene.look ? { ...(await run(scene.look)), sent: await run("window.sent") } : await run(`(${measure})()`);
     if (scene.shot) view.png = (await call("Page.captureScreenshot")).result.data;
     views.push(view);

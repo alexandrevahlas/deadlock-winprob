@@ -4,12 +4,12 @@ from datetime import datetime
 
 import numpy as np
 import pytest
+from model_fixtures import even_state
+from test_night_shift_correction import SHIPPED
 
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.night_shift_report import DECIDES, Sample, files_with, reliability, with_interval
 from deadlock_winprob.pregame import NIGHT_SHIFT_SLOPES, logit, night_shift_model
-from model_fixtures import even_state
-from test_night_shift_correction import SHIPPED
 
 MODEL = load(SHIPPED)
 
@@ -77,7 +77,10 @@ def test_only_files_that_can_hold_a_match_are_read():
     ]
     manifest = {"public_url": "https://x", "tables": {"match_player": {"files": files}}}
 
-    assert files_with(manifest, [1_500_000]) == [("base", "https://x/b", [1_500_000]), ("delta", "https://x/c", [1_500_000])]
+    assert files_with(manifest, [1_500_000]) == [
+        ("base", "https://x/b", [1_500_000]),
+        ("delta", "https://x/c", [1_500_000]),
+    ]
 
 
 def test_the_table_reads_the_favourite_on_either_side():

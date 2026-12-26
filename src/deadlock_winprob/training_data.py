@@ -21,28 +21,6 @@ LAST_STAND_CUT_S = 20
 LAST_STAND_FLOOR_S = 10
 OTHER_TEAM = {"Team0": "Team1", "Team1": "Team0"}
 
-# Columns game_state_at and match_rows read.
-PLAYER_COLUMNS = (
-    "match_id",
-    "start_time",
-    "duration_s",
-    "winning_team",
-    "team",
-    "player_slot",
-    "hero_id",
-    "objectives.team_objective",
-    "objectives.team",
-    "objectives.destroyed_time_s",
-    "mid_boss.team_killed",
-    "mid_boss.team_claimed",
-    "mid_boss.destroyed_time_s",
-    "death_details.game_time_s",
-    "death_details.death_duration_s",
-    "stats.time_stamp_s",
-    "stats.net_worth",
-    "stats.kills",
-)
-
 
 def objective_tier(team_objective: str) -> str | None:
     """Feature name for a building in objectives.team_objective. Core ends the game and is no feature."""
@@ -116,13 +94,13 @@ def game_state_at(players: list[PlayerRow], t_s: int) -> GameState:
             continue
         counts[OTHER_TEAM[owner]][tier] += 1
 
-    claims = {team: 0 for team in TEAMS}
-    last_claim: dict[str, int | None] = {team: None for team in TEAMS}
+    claims = dict.fromkeys(TEAMS, 0)
+    last_claim: dict[str, int | None] = dict.fromkeys(TEAMS)
     for team, claimed_s in zip(match["mid_boss.team_claimed"], match["mid_boss.destroyed_time_s"]):
         if team in claims and claimed_s <= t_s:
             claims[team] += 1
             last_claim[team] = max(claimed_s, last_claim[team] or 0)
-    kills = {team: 0 for team in TEAMS}
+    kills = dict.fromkeys(TEAMS, 0)
     for team, killed_s in zip(match["mid_boss.team_killed"], match["mid_boss.destroyed_time_s"]):
         if team in kills and killed_s <= t_s:
             kills[team] += 1

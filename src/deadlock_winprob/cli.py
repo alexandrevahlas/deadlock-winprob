@@ -10,12 +10,15 @@ from deadlock_winprob import doctor
 from deadlock_winprob.find_match import active_matches, describe, find_player, hero_names, top
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.recorder import RECORDINGS
 from deadlock_winprob.session_report import later_parts, official, report
-from deadlock_winprob.start import PORT, run_start
+from deadlock_winprob.start import run_start
+from deadlock_winprob.stream_server import PORT
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import run_viewer
-from deadlock_winprob.watch import RECORDINGS, WatchError, watch
+from deadlock_winprob.watch import watch
 
 
 def player_matches(player: str) -> tuple[int, list[dict]] | None:
@@ -113,7 +116,9 @@ def cmd_session_report(args: argparse.Namespace) -> int:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="winprob", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    s = commands.add_parser("start", help="open the start page: match, teams, overlay, panel and viewer for a whole evening")
+    s = commands.add_parser(
+        "start", help="open the start page: match, teams, overlay, panel and viewer for a whole evening"
+    )
     s.add_argument("--port", type=int, default=PORT)
     s.add_argument("--viewer-port", type=int, default=VIEWER_PORT)
     s.add_argument("--no-browser", action="store_true")
@@ -129,9 +134,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     target.add_argument("match_id", type=int, nargs="?")
     target.add_argument("--player")
     w.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    w.add_argument("--port", type=int, default=8765)
+    w.add_argument("--port", type=int, default=PORT)
     w.add_argument("--no-browser", action="store_true")
-    w.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
+    w.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
     w.set_defaults(run=cmd_watch)
     v = commands.add_parser("viewer", help="open a page that follows a match by its id, with nothing on stream")
     v.add_argument("--port", type=int, default=VIEWER_PORT)

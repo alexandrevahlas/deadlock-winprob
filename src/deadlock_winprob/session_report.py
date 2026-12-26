@@ -10,7 +10,6 @@ from typing import Any
 
 from deadlock_winprob.cards import DEFAULT_NAMES
 from deadlock_winprob.delivery import pipeline
-from deadlock_winprob.find_match import fetch
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.live_parity import metadata_players
 from deadlock_winprob.model import Model
@@ -18,6 +17,7 @@ from deadlock_winprob.pregame import aired_ratings
 from deadlock_winprob.stream_server import describe_offset
 from deadlock_winprob.swings import SwingConfig
 from deadlock_winprob.swings_report import cause_matches, clock, fight_facts
+from deadlock_winprob.web import fetch
 
 METADATA_URL = "https://api.deadlock-api.com/v1/matches/{match_id}/metadata"
 
@@ -48,7 +48,13 @@ def shown(recording: Path, model: Model, config: SwingConfig) -> list[dict[str, 
 
 
 def report(
-    match_id: int, recording: Path, notes: Path, model: Model, config: SwingConfig, info: dict[str, Any] | None, later: Iterable[Path] = ()
+    match_id: int,
+    recording: Path,
+    notes: Path,
+    model: Model,
+    config: SwingConfig,
+    info: dict[str, Any] | None,
+    later: Iterable[Path] = (),
 ) -> str:
     """later: more recordings of the same match, from the times it was opened again."""
     parts = [shown(path, model, config) for path in (recording, *later)]
@@ -63,14 +69,20 @@ def report(
         ticks = [m for m in part if m["type"] == "tick"]
         if not ticks:
             continue
-        lines.append(f"Recorded {clock(ticks[0]['t_s'])} to {clock(ticks[-1]['t_s'])}, last probability Team0 {ticks[-1]['p_team0']:.2f}.")
+        lines.append(
+            f"Recorded {clock(ticks[0]['t_s'])} to {clock(ticks[-1]['t_s'])}, last probability Team0 {ticks[-1]['p_team0']:.2f}."
+        )
     if end.get("winner") is not None:
         lines.append(f"Winner from the feed: {DEFAULT_NAMES[end['winner']]}.")
     if info:
         lines.append(f"Official winner: {DEFAULT_NAMES[info['winning_team']]}, duration {clock(info['duration_s'])}.")
     else:
         lines.append("Official result: not out yet; run the report again later.")
-    lines.append(f"Stream offset (last sync): {describe_offset(syncs[-1]['offset_s'])}." if syncs else "Stream offset: not measured.")
+    lines.append(
+        f"Stream offset (last sync): {describe_offset(syncs[-1]['offset_s'])}."
+        if syncs
+        else "Stream offset: not measured."
+    )
     lines += ["", "## Cards", "", "| at | card | on air | causes | matches the match data |", "|---|---|---|---|---|"]
     for s in swings:
         card = s["card"]
@@ -87,6 +99,9 @@ def report(
         game = clock(n["game_s"]) if n.get("game_s") is not None else ""
         p = f"{100 * n['p_team0']:.0f}" if n.get("p_team0") is not None else ""
         lines.append(f"| {game} | {n['kind']} | {n.get('text', '')} | {p} | {last} |")
-    counts = {kind: sum(n["kind"] == kind for n in saved_notes) for kind in ("card right", "card wrong", "missed swing", "% looks off")}
+    counts = {
+        kind: sum(n["kind"] == kind for n in saved_notes)
+        for kind in ("card right", "card wrong", "missed swing", "% looks off")
+    }
     lines += ["", "Notes: " + ", ".join(f"{k} {v}" for k, v in counts.items()) + "."]
     return "\n".join(lines) + "\n"

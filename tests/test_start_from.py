@@ -6,13 +6,13 @@ import threading
 from pathlib import Path
 
 import pytest
+from live_fixtures import building, buildings, stream, tick_end
+from test_delivery import LOOSE, MODEL
 
 from deadlock_winprob import live_runner, stream_server
 from deadlock_winprob.live_events import RawEvent, write_recording
 from deadlock_winprob.live_runner import paced
 from deadlock_winprob.stream_server import feed
-from live_fixtures import building, buildings, stream, tick_end
-from test_delivery import LOOSE, MODEL
 
 
 def two_walkers() -> list[RawEvent]:
@@ -92,7 +92,10 @@ def test_without_a_time_everything_is_paced(slept):
 
 
 def test_a_tick_without_a_game_time_is_still_before_it(slept):
-    events = [RawEvent("tick_end", json.dumps({"tick": 1, "game_time": None}), 0.0), RawEvent("tick_end", tick_end(5).data, 50.0)]
+    events = [
+        RawEvent("tick_end", json.dumps({"tick": 1, "game_time": None}), 0.0),
+        RawEvent("tick_end", tick_end(5).data, 50.0),
+    ]
 
     assert list(paced(events, 1, from_s=5)) == events
     assert slept == []

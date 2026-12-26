@@ -1,8 +1,8 @@
 """Score the saved models on matches newer than every match they were trained or tested on.
 
 Nothing is refitted: the models in models/ are loaded as they are. Rows come from compacted
-dump partitions newer than the newest partition in data/test.parquet, with the same filters as
-module 01, and only matches that start after the newest train or test match are kept.
+dump partitions newer than the newest partition in data/test.parquet, with the filters of
+the training data, and only matches that start after the newest train or test match are kept.
 
 Usage: uv run python -m deadlock_winprob.fresh_test
 """
@@ -21,7 +21,6 @@ from deadlock_winprob.metrics import TIME_BUCKETS
 from deadlock_winprob.model import KINDS, Model, TrainingRow, load, read_rows
 from deadlock_winprob.train_model import Interval, by_update, dlns_ids, score_table, scores_by_bucket
 from deadlock_winprob.training_data import select_matches
-
 
 MIN_MATCHES = 30  # fewer matches than this are not scored: the intervals would say nothing
 

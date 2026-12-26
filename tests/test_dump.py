@@ -125,13 +125,17 @@ def test_vortex_files_are_cached_with_the_columns_types_and_values_of_the_dump(c
         schema = con.execute(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM '{path}')").fetchall()
         assert schema == [(c, COLUMN_TYPES[c].replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE")) for c in columns]
     newer = {"hero_id": 8, "stats.kills": [1, 3]}
-    players = con.execute(f"SELECT * FROM '{tmp_path / 'raw' / 'players_152.parquet'}' ORDER BY match_id, player_slot").fetchall()
+    players = con.execute(
+        f"SELECT * FROM '{tmp_path / 'raw' / 'players_152.parquet'}' ORDER BY match_id, player_slot"
+    ).fetchall()
     assert players == [
         expected(dump.PLAYER_COLUMNS, match_id=152000000, match_mode="PrivateLobby"),
         expected(dump.PLAYER_COLUMNS, **newer),
         expected(dump.PLAYER_COLUMNS, account_id=12, player_slot=2),
     ]
-    filters = con.execute(f"SELECT * FROM '{tmp_path / 'raw' / 'filters_152.parquet'}' ORDER BY match_id, player_slot").fetchall()
+    filters = con.execute(
+        f"SELECT * FROM '{tmp_path / 'raw' / 'filters_152.parquet'}' ORDER BY match_id, player_slot"
+    ).fetchall()
     assert filters == [
         expected(dump.FILTER_COLUMNS, match_id=152000000, match_mode="PrivateLobby"),
         expected(dump.FILTER_COLUMNS),
@@ -142,11 +146,16 @@ def test_vortex_files_are_cached_with_the_columns_types_and_values_of_the_dump(c
 
 
 def manifest_of(public_url: str, key: str) -> dict:
-    return {"public_url": public_url, "tables": {"match_player": {"files": [{"kind": "base", "partition": 152, "key": key}]}}}
+    return {
+        "public_url": public_url,
+        "tables": {"match_player": {"files": [{"kind": "base", "partition": 152, "key": key}]}},
+    }
 
 
 def test_manifest_with_plain_urls_on_the_dump_host_is_accepted(monkeypatch):
-    manifest = manifest_of("https://data.deadlock-api.com", "v2/tables/match_player/g3/base/part-152/20261219T112400Z-61-0.vortex")
+    manifest = manifest_of(
+        "https://data.deadlock-api.com", "v2/tables/match_player/g3/base/part-152/20261219T112400Z-61-0.vortex"
+    )
     monkeypatch.setattr(dump, "fetch_json", lambda url: manifest)
 
     assert dump.fetch_manifest() == manifest

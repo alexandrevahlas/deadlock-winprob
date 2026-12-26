@@ -1,4 +1,4 @@
-"""What the start page can do, over its real WebSocket (brief 19, part B).
+"""What the start page can do, over its real WebSocket.
 
 Besides open, again and stop, the start page sends {"cmd", "value"}, as the panel does:
 - delay, pick_team, add_team, remove_team: the panel's own commands;
@@ -26,17 +26,30 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from dial_fixtures import message
+from live_fixtures import end
+from test_match_mode import with_mode
+from test_start import (
+    FIRST,
+    SECOND,
+    Broadcasts,
+    Feed,
+    card,
+    evening,
+    files,
+    long_match,
+    match_is,
+    night_shift_feed,
+    short_match,
+    tick_at,
+)
+from viewer_feed import match_feed
 
 from deadlock_winprob import start as start_module
 from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.pregame import night_shift_ratings
+from deadlock_winprob.spectates import log_spectate
 from deadlock_winprob.start import Match, Start
-from deadlock_winprob.watch import log_spectate
-from dial_fixtures import message
-from live_fixtures import end
-from test_match_mode import with_mode
-from test_start import FIRST, SECOND, Broadcasts, Feed, card, evening, files, long_match, match_is, night_shift_feed, short_match, tick_at
-from viewer_feed import match_feed
 
 assert files  # the fixture, used by name
 SAMPLE = 157337251
@@ -73,7 +86,9 @@ def test_the_start_page_has_the_team_list_and_shares_it_with_the_panel(files, tm
         assert set((await start.until(of("teams")))["teams"]) == {"Leviathan", "Cloud9"}
         await start.send("add_team", value={"name": "New Team", "file": "Their logo.PNG", "data": LOGO})
         for page in (start, panel):
-            assert (await page.until(lambda m: m["type"] == "teams" and "New Team" in m["teams"]))["teams"]["New Team"].startswith("team-")
+            assert (await page.until(lambda m: m["type"] == "teams" and "New Team" in m["teams"]))["teams"][
+                "New Team"
+            ].startswith("team-")
         await start.send("pick_team", value={"side": 1, "name": "New Team"})
         for page in (start, panel):
             picked = await page.until(lambda m: m["type"] == "settings" and m["team_names"][1] == "New Team")
@@ -100,7 +115,9 @@ def test_a_team_that_cannot_be_added_says_why_on_the_start_page(files):
 def test_swap_sides_moves_the_names_with_their_logos_at_once(files, tmp_path, name):
     """Also a logo that only the config file knows."""
     files.stream_config = tmp_path / "stream.toml"
-    files.stream_config.write_text('team_names = ["Leviathan", "Guests"]\nteam_logos = ["leviathan.webp", "guests.png"]\n')
+    files.stream_config.write_text(
+        'team_names = ["Leviathan", "Guests"]\nteam_logos = ["leviathan.webp", "guests.png"]\n'
+    )
     api = Broadcasts({FIRST: long_match()})
 
     async def play(desk):
@@ -230,14 +247,17 @@ def test_the_page_says_what_the_night_shift_switch_really_does(files, known, act
     evening(files, api, play)
 
 
-@pytest.mark.parametrize(("mode", "at", "says"), [(4, 0, "Off: public match"), (4, 30, "Off: public match"), (2, 0, "On: 12 of 12 players known")])
+@pytest.mark.parametrize(
+    ("mode", "at", "says"),
+    [(4, 0, "Off: public match"), (4, 30, "Off: public match"), (2, 0, "On: 12 of 12 players known")],
+)
 def test_the_page_says_that_the_feed_calls_the_match_public(files, mode, at, says):
     """Also when the feed says so after its players were counted."""
     api = Broadcasts({FIRST: Feed(*with_mode(list(match_feed(seconds=60))[:-1], mode, at))})
     api.active = []
 
     async def play(desk):
-        start, panel = await desk.page("start"), await desk.page("panel")
+        start = await desk.page("start")
         await desk.open(start, FIRST)
         await start.until(lambda m: m["type"] == "clock" and m["t_s"] >= 50)
         assert start.of("match")[-1]["night_shift"] == says
@@ -268,7 +288,9 @@ def test_a_page_opened_during_a_match_knows_where_the_switch_was(files, sample):
 def test_the_odds_stay_on_when_few_players_are_back_after_a_cut(files):
     start = Start(files)
     start.server = SimpleNamespace(starts=set())
-    start.match = Match(FIRST, True, None, set(), ratings=night_shift_ratings(FIRST, None, files.history, files.ratings)[0])
+    start.match = Match(
+        FIRST, True, None, set(), ratings=night_shift_ratings(FIRST, None, files.history, files.ratings)[0]
+    )
     start.match.ratings.applied = True
     start.count_known(start.match, ((100, 101), (106,)))
 
@@ -348,7 +370,15 @@ def test_swapped_sides_are_told_on_both_pages_and_never_on_stream(files):
         None,
         "damaged",
     ],
-    ids=["right", "right in the last game", "two known players", "no team names", "no games", "no results file", "damaged file"],
+    ids=[
+        "right",
+        "right in the last game",
+        "two known players",
+        "no team names",
+        "no games",
+        "no results file",
+        "damaged file",
+    ],
 )
 def test_right_or_unsure_sides_say_nothing(files, games):
     if games == "damaged":
@@ -564,7 +594,7 @@ def test_the_players_of_the_last_match_say_nothing_about_the_next_one(files):
         place = await panel.switched()
         for name in ("Cloud9", "Leviathan"):
             await start.send("pick_team", value={"side": 0, "name": name})
-            await panel.until(lambda m: m["type"] == "settings" and m["team_names"][0] == name, after=place)
+            await panel.until(lambda m, name=name: m["type"] == "settings" and m["team_names"][0] == name, after=place)
         await asyncio.sleep(0.3)
         assert not [m for m in panel.of("sides", after=place) if m["text"]]
 
@@ -592,7 +622,9 @@ def test_keep_holds_when_a_lost_match_is_tried_again(files):
 
 def test_a_logo_that_only_the_config_file_knows_moves_with_its_name_to_the_next_match(files, tmp_path):
     files.stream_config = tmp_path / "stream.toml"
-    files.stream_config.write_text('team_names = ["Leviathan", "Guests"]\nteam_logos = ["leviathan.webp", "guests.png"]\n')
+    files.stream_config.write_text(
+        'team_names = ["Leviathan", "Guests"]\nteam_logos = ["leviathan.webp", "guests.png"]\n'
+    )
     api = Broadcasts({FIRST: long_match()})
 
     async def play(desk):
@@ -711,7 +743,9 @@ def test_the_test_card_leaves_after_60_s(files, monkeypatch):
         await overlay.until(shown)
         await overlay.until(hidden)
         assert 0.8 <= time.monotonic() - began < 5
-        await start.until(of("status", test_card=False), after=start.seen.index(await start.until(of("status", test_card=True))))
+        await start.until(
+            of("status", test_card=False), after=start.seen.index(await start.until(of("status", test_card=True)))
+        )
 
     evening(files, Nothing(), play)
 
@@ -924,7 +958,15 @@ def test_a_computer_without_the_recorded_match_says_so(files):
 def public(match_id, score, minutes=22, **more):
     players = [{"team": i % 2, "hero_id": 1 if i < 2 else 99} for i in range(12)]
     start = time.time() - 60 * minutes - 5
-    return {"match_id": match_id, "match_score": score, "start_time": start, "game_mode": 1, "match_mode_parsed": "Ranked", "players": players, **more}
+    return {
+        "match_id": match_id,
+        "match_score": score,
+        "start_time": start,
+        "game_mode": 1,
+        "match_mode_parsed": "Ranked",
+        "players": players,
+        **more,
+    }
 
 
 def test_the_public_matches_are_listed_only_when_asked_and_take_no_new_match(files):
@@ -936,7 +978,10 @@ def test_the_public_matches_are_listed_only_when_asked_and_take_no_new_match(fil
         assert not start.of("public")
         await start.send("public")
         listed = await start.until(of("public"))
-        assert [(m["match_id"], m["mode"], m["minutes"]) for m in listed["matches"]] == [(2, "Ranked", 4), (1, "Ranked", 22)]
+        assert [(m["match_id"], m["mode"], m["minutes"]) for m in listed["matches"]] == [
+            (2, "Ranked", 4),
+            (1, "Ranked", 22),
+        ]
         assert listed["matches"][0]["teams"] == [["Infernus"] + ["hero 99"] * 5] * 2 and listed["error"] == ""
         assert not other.of("public")
 
@@ -1033,5 +1078,3 @@ def test_what_belongs_to_the_panel_is_not_taken_from_the_start_page(files):
         assert (settings["mode"], settings["display"], settings["overlay_rejuv"]) == ("auto", "cards", False)
 
     evening(files, Nothing(), play)
-
-

@@ -7,12 +7,20 @@ from pathlib import Path
 import duckdb
 import pytest
 import zstandard
+from live_fixtures import GAME_START_S, as_replay, building, buildings, controller, hero_killed, pawn, stream
 
 from deadlock_winprob.features import GameState, features
 from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.live_state import timeline
-from deadlock_winprob.replays import decompress, download, read_salts, replay_clock, replay_states, replay_url, salt_urls
-from live_fixtures import GAME_START_S, as_replay, building, buildings, controller, hero_killed, pawn, stream
+from deadlock_winprob.replays import (
+    decompress,
+    download,
+    read_salts,
+    replay_clock,
+    replay_states,
+    replay_url,
+    salt_urls,
+)
 
 
 def live_seconds(events: list[RawEvent]) -> dict[int, dict]:
@@ -33,7 +41,7 @@ def a_fight() -> dict[float, list[RawEvent]]:
     return changes
 
 
-# 1. A replay gives the same game states as the live path.
+# A replay gives the same game states as the live path.
 
 
 def test_a_replay_gives_the_same_states_as_the_live_stream():
@@ -45,7 +53,7 @@ def test_a_replay_gives_the_same_states_as_the_live_stream():
     assert states.gaps == [] and states.winner is None and states.error is None
 
 
-# 2. Replay clock.
+# Replay clock.
 
 
 def test_the_replay_clock_adds_the_game_start_time_back_once():
@@ -63,23 +71,30 @@ def test_without_the_replay_clock_a_replay_starts_early_by_the_game_start_time()
     assert seconds[0] == -82
 
 
-# 3. No peeking: rows up to t do not depend on anything after t.
+# No peeking: rows up to t do not depend on anything after t.
 
 
 def test_states_up_to_t_are_unchanged_when_everything_after_t_is_cut_or_changed():
     events = as_replay(stream(a_fight(), until=40.0))
     full = replay_states(events).seconds
-    cut_at = next(i for i, e in enumerate(events) if e.name == "tick_end" and json.loads(e.data)["game_time"] == 20.75 - GAME_START_S)
+    cut_at = next(
+        i
+        for i, e in enumerate(events)
+        if e.name == "tick_end" and json.loads(e.data)["game_time"] == 20.75 - GAME_START_S
+    )
     cut = replay_states(events[: cut_at + 1]).seconds
-    later = events[: cut_at + 1] + as_replay(stream({30.0: [controller(30.0, 7, 3, kills=9, net_worth=90000)]}, until=40.0))[1:]
+    later = (
+        events[: cut_at + 1]
+        + as_replay(stream({30.0: [controller(30.0, 7, 3, kills=9, net_worth=90000)]}, until=40.0))[1:]
+    )
     changed = replay_states(later).seconds
 
-    for t_s in range(0, 21):
+    for t_s in range(21):
         assert cut[t_s] == full[t_s]
         assert changed[t_s] == full[t_s]
 
 
-# 4. Salts, URLs, files.
+# Salts, URLs, files.
 
 
 def test_salts_are_read_only_for_matches_with_both_a_cluster_and_a_salt(tmp_path: Path):
@@ -98,7 +113,9 @@ def test_a_salts_url_off_the_dump_host_is_refused():
     def manifest(key: str, host: str = "https://data.deadlock-api.com") -> dict:
         return {"public_url": host, "tables": {"match_salts": {"files": [{"key": key}]}}}
 
-    assert salt_urls(manifest("v2/tables/match_salts/0.vortex")) == ["https://data.deadlock-api.com/v2/tables/match_salts/0.vortex"]
+    assert salt_urls(manifest("v2/tables/match_salts/0.vortex")) == [
+        "https://data.deadlock-api.com/v2/tables/match_salts/0.vortex"
+    ]
     for bad in (manifest("0.vortex' UNION SELECT 1 --"), manifest("0.vortex", host="https://example.com")):
         with pytest.raises(ValueError, match="unexpected file URL"):
             salt_urls(bad)

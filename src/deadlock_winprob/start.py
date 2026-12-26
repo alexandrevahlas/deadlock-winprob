@@ -14,7 +14,7 @@ import time
 import traceback
 import urllib.request
 import webbrowser
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -28,31 +28,38 @@ from websockets.http11 import Request, Response
 
 from deadlock_winprob import first_run
 from deadlock_winprob.broadcasts import ConfirmSpectate
+from deadlock_winprob.container import ensure_container
 from deadlock_winprob.delivery import encode, load_saved_settings
-from deadlock_winprob.find_match import OTHER_GAME, Fetch, active_matches, fetch, hero_names, public_modes, top
+from deadlock_winprob.find_match import OTHER_GAME, active_matches, hero_names, public_modes, top
 from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
-from deadlock_winprob.model import Model
 from deadlock_winprob.live_runner import Players
-from deadlock_winprob.pregame import LIST_UNREADABLE, MIN_RATED, NightShiftRatings, Ratings, night_shift_ratings, read_history
+from deadlock_winprob.model import Model
+from deadlock_winprob.preflight import WatchError, check_port_number, port_problem, read_configs
+from deadlock_winprob.pregame import (
+    LIST_UNREADABLE,
+    MIN_RATED,
+    NightShiftRatings,
+    Ratings,
+    night_shift_ratings,
+    read_history,
+)
+from deadlock_winprob.recorder import keep_ratings, recorded
 from deadlock_winprob.sides import last_teams
-from deadlock_winprob.stream_server import ASSETS, FRONTEND, MAX_MESSAGE_BYTES, PAGES_MESSAGE, StreamServer, allowed_origins, feed, static_page
+from deadlock_winprob.spectates import spectates_left
+from deadlock_winprob.static_files import ASSETS, FRONTEND, PAGES_MESSAGE, allowed_origins, static_page
+from deadlock_winprob.stream_server import (
+    MAX_MESSAGE_BYTES,
+    PORT,
+    StreamServer,
+    feed,
+)
 from deadlock_winprob.teams import STARTING_TEAMS, clean_name
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import Files, Viewer, load_model
-from deadlock_winprob.watch import (
-    STOP_WAIT_S,
-    WatchError,
-    check_port_number,
-    ensure_container,
-    keep_ratings,
-    spectates_left,
-    port_problem,
-    read_configs,
-    recorded,
-)
+from deadlock_winprob.watch import STOP_WAIT_S
+from deadlock_winprob.web import Fetch, fetch
 
-PORT = 8765
 PUBLIC_MATCH = "Off: public match"
 MARK = "X-Winprob"  # on the start page's answer, so a second start knows the first
 PROBE_TIMEOUT_S = 2
@@ -61,11 +68,14 @@ SAMPLE_SPEED = 8
 SAMPLE_MESSAGES = ("tick", "event", "swing", "rejuv", "urn", "gap", "end")
 PANEL_COMMANDS = ("delay", "pick_team", "add_team", "remove_team", "swap_sides", "keep_sides")
 STATUS_EVERY_S = 0.25
-# The tallest card there can be, with a team above its header, a credit and two rows, so that every other one fits where it stands.
+# The tallest card there can be, with a team above its header, a credit and two rows, so that every other one fits
+# where it stands.
 TEST_CARD = {
-    "type": "swing", "id": "test", "test": True, "t_s": 1712, "before": 0.42, "after": 0.58, "flat": False, "trigger": None,
+    "type": "swing", "id": "test", "test": True, "t_s": 1712,
+    "before": 0.42, "after": 0.58, "flat": False, "trigger": None,
     "card": {
-        "team": 0, "header": "Test Card", "cause": "Comeback", "icon": "Comeback", "header_team": 0, "credit": {"team": 0, "text": "has this place"},
+        "team": 0, "header": "Test Card", "cause": "Comeback", "icon": "Comeback", "header_team": 0,
+        "credit": {"team": 0, "text": "has this place"},
         "rows": [{"label": "Souls", "text": ["+10.4k", "+9.6k"]}, {"label": "Kills", "text": ["+4", "+2"]}],
     },
 }  # fmt: skip
@@ -245,7 +255,9 @@ class Start:
             return
         known = sum(account in match.ratings.players for account in accounts)
         on = match.ratings.applied or known >= MIN_RATED
-        match.night_shift_says = f"On: {known} of {len(accounts)} players known" if on else f"Off: only {known} players known"
+        match.night_shift_says = (
+            f"On: {known} of {len(accounts)} players known" if on else f"Off: only {known} players known"
+        )
         self.send_match()
 
     def send_match(self, error: str = "") -> None:
@@ -259,7 +271,11 @@ class Start:
             raise Ask("live", f"Match {self.match.match_id} is still live. Leave it?")
         behind = self.server.behind_s(time.monotonic())
         if self.match.state != "live" and behind > 0 and not confirmed & {"live", "delay"}:
-            raise Ask("delay", f"The stream is still {round(behind)} s behind match {self.match.match_id}. Its last cards would not show.")
+            raise Ask(
+                "delay",
+                f"The stream is still {round(behind)} s behind match {self.match.match_id}. "
+                "Its last cards would not show.",
+            )
 
     def open(self, client: ServerConnection, new: Match) -> None:
         """Opening takes a while, so it runs on its own. The match on stream plays on until it is done."""
@@ -271,7 +287,11 @@ class Start:
         self.cancel_opening()
         self.opening = new
         self.send_match()
-        task = asyncio.create_task(self.start(client, new))
+        self.run_beside(self.start(client, new))
+
+    def run_beside(self, work: Coroutine[Any, Any, None]) -> None:
+        """Do this while everything else goes on. The set keeps the task alive until it is done."""
+        task = asyncio.create_task(work)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
@@ -298,7 +318,9 @@ class Start:
         self.opening = None
         self.leave()
         self.match = new
-        self.server.reset(self.files.recordings / f"{new.match_id}.notes.jsonl", same_match=new.match_id == self.last_id)
+        self.server.reset(
+            self.files.recordings / f"{new.match_id}.notes.jsonl", same_match=new.match_id == self.last_id
+        )
         self.last_id = new.match_id
         if new.teams:
             self.server.set_names(new.teams)
@@ -317,14 +339,18 @@ class Start:
         ratings = self.ratings(new)
         with suppress(OSError, ValueError, KeyError, TypeError, AttributeError):  # then nothing is said about the sides
             new.last_teams = last_teams(read_history(self.files.history))
-        url = self.viewer.address(new.match_id, "spectate" in new.confirmed, new.stop, lambda text: self.warn(new, text), new.again)
+        url = self.viewer.address(
+            new.match_id, "spectate" in new.confirmed, new.stop, lambda text: self.warn(new, text), new.again
+        )
         recording = self.files.recordings / f"{new.match_id}.jsonl.gz"
         if recording.exists():
             recording = self.files.recordings / f"{new.match_id}-{time.time_ns() // 1_000_000}.jsonl.gz"
         events = recorded(self.viewer.follow(url, new.stop), recording, new.stop, new.closed)
         return self.with_ratings_kept(events, new, ratings, recording), model, ratings
 
-    def with_ratings_kept(self, events: Iterable[RawEvent], match: Match, ratings: Ratings | None, recording: Path) -> Iterator[RawEvent]:
+    def with_ratings_kept(
+        self, events: Iterable[RawEvent], match: Match, ratings: Ratings | None, recording: Path
+    ) -> Iterator[RawEvent]:
         """The same events. The ratings are saved once the recording has its first one, so a match that
         never sends anything leaves no file behind."""
         waiting = ratings is not None
@@ -365,13 +391,19 @@ class Start:
             new.night_shift_says = "Off: the past results cannot be read"
             return None
         private = mode in (None, "PrivateLobby")
-        new.night_shift_says = "Waiting for the players" if ratings else "Off: no past results yet" if private else PUBLIC_MATCH
+        new.night_shift_says = (
+            "Waiting for the players" if ratings else "Off: no past results yet" if private else PUBLIC_MATCH
+        )
         return ratings
 
     def publish(self, message: dict[str, Any]) -> None:
         self.server.publish(message)
         if message["type"] == "tick":
-            if self.match.ratings is not None and self.match.ratings.public and self.match.night_shift_says != PUBLIC_MATCH:
+            if (
+                self.match.ratings is not None
+                and self.match.ratings.public
+                and self.match.night_shift_says != PUBLIC_MATCH
+            ):
                 self.match.night_shift_says = PUBLIC_MATCH  # the feed says so, whatever the list and the players say
                 self.send_match()
             broadcast(self.server.starts, encode({"type": "clock", "t_s": message["t_s"]}))
@@ -399,6 +431,8 @@ class Start:
         self.send_match()
 
     def show_test_card(self, on: bool) -> None:
+        if on:
+            self.refuse_in_a_match()
         if self.hide_card is not None:
             self.hide_card.cancel()
         self.hide_card = self.loop.call_later(TEST_CARD_S, self.show_test_card, False) if on else None
@@ -418,6 +452,7 @@ class Start:
 
     def play_sample(self) -> None:
         """The recorded match, on the panel and the overlay."""
+        self.refuse_in_a_match()
         found = sorted(self.files.samples.glob("*.jsonl"))
         if not found:
             raise Refused("The recorded match is not on this computer.")
@@ -430,9 +465,7 @@ class Start:
         self.match.closed.set()  # it has no recording
         self.server.reset(None, testing=True)
         self.send_match()
-        task = asyncio.create_task(self.follow_sample(self.match, [m for m in messages if m["type"] in SAMPLE_MESSAGES]))
-        self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        self.run_beside(self.follow_sample(self.match, [m for m in messages if m["type"] in SAMPLE_MESSAGES]))
 
     async def follow_sample(self, match: Match, messages: list[dict[str, Any]]) -> None:
         began, first_s = time.monotonic(), next(m["t_s"] for m in messages if m["type"] == "tick")
@@ -460,46 +493,58 @@ class Start:
                 "match_id": m["match_id"],
                 "mode": m.get("match_mode_parsed") or "",
                 "minutes": max(0, int(now - m["start_time"])) // 60,
-                "teams": [[heroes.get(p["hero_id"], f"hero {p['hero_id']}") for p in m["players"] if p["team"] == team] for team in (0, 1)],
+                "teams": [
+                    [heroes.get(p["hero_id"], f"hero {p['hero_id']}") for p in m["players"] if p["team"] == team]
+                    for team in (0, 1)
+                ],
             }
             for m in top(active_matches(self.get))
         ]
 
     def command(self, client: ServerConnection, message: Any) -> None:
-        confirmed = {str(c) for c in message.get("confirmed", [])}
-        if message.get("cmd") == "open":
-            match_id = message["match_id"]
-            if type(match_id) is not int or match_id <= 0:
-                raise ValueError(match_id)
-            if self.setup is not None and (why := self.setup.in_the_way()):
-                raise Refused(why)
-            self.open(client, Match(match_id, message.get("night_shift") is not False, picked_teams(message), confirmed))
-        elif message.get("cmd") == "again":
-            if self.match is not None and self.match.state == "lost" and self.opening is None:
-                self.open(client, Match(self.match.match_id, self.match.night_shift, None, {"delay"}, again=True))
-        elif message.get("cmd") == "stop":
-            self.stop(confirmed, picked_teams(message))
-        elif message.get("cmd") == "test_card":
-            if message.get("value") is True:
-                self.refuse_in_a_match()
-            self.show_test_card(message.get("value") is True)
-        elif message.get("cmd") == "sample":
-            self.refuse_in_a_match()
+        """What the start page asks for. A malformed message is a KeyError, TypeError, ValueError or AttributeError."""
+        cmd, value = message.get("cmd"), message.get("value")
+        if cmd == "open":
+            self.open(client, self.match_asked(message))
+        elif cmd == "again":
+            self.open_again(client)
+        elif cmd == "stop":
+            self.stop(confirmed_in(message), picked_teams(message))
+        elif cmd == "test_card":
+            self.show_test_card(value is True)
+        elif cmd == "sample":
             self.play_sample()
-        elif message.get("cmd") == "setup" and self.setup is not None:
-            if message.get("value") != "docker":
-                self.refuse_in_a_match()
-                if self.in_the_viewer():
-                    raise Refused("Not while a match is open in the viewer: stop it first.")
-            self.setup.press(message.get("value"))
-        elif message.get("cmd") == "public":
-            task = asyncio.create_task(self.send_public(client))
-            self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
-        elif message.get("cmd") == "match_clock":
-            broadcast({client}, encode(self.server.match_clock(message.get("value"))))
-        elif message.get("cmd") in PANEL_COMMANDS:
+        elif cmd == "setup":
+            self.press_setup(value)
+        elif cmd == "public":
+            self.run_beside(self.send_public(client))
+        elif cmd == "match_clock":
+            broadcast({client}, encode(self.server.match_clock(value)))
+        elif cmd in PANEL_COMMANDS:
             self.server.command(message)
+
+    def match_asked(self, message: dict[str, Any]) -> Match:
+        match_id = message["match_id"]
+        if type(match_id) is not int or match_id <= 0:
+            raise ValueError(match_id)
+        if self.setup is not None and (why := self.setup.in_the_way()):
+            raise Refused(why)
+        return Match(match_id, message.get("night_shift") is not False, picked_teams(message), confirmed_in(message))
+
+    def open_again(self, client: ServerConnection) -> None:
+        """The match on stream, whose feed was given up on."""
+        lost = self.match
+        if lost is not None and lost.state == "lost" and self.opening is None:
+            self.open(client, Match(lost.match_id, lost.night_shift, None, {"delay"}, again=True))
+
+    def press_setup(self, button: Any) -> None:
+        if self.setup is None:
+            return
+        if button != "docker":
+            self.refuse_in_a_match()
+            if self.in_the_viewer():
+                raise Refused("Not while a match is open in the viewer: stop it first.")
+        self.setup.press(button)
 
     async def handler(self, client: ServerConnection) -> None:
         if client.request.path != "/start":
@@ -536,7 +581,9 @@ class Start:
             return Response(HTTPStatus.OK, "OK", headers, (FRONTEND / "start.html").read_bytes())
         return static_page(connection, request)
 
-    async def serve(self, port: int = PORT, viewer_port: int = VIEWER_PORT, ready: Callable[[], None] = lambda: None) -> None:
+    async def serve(
+        self, port: int = PORT, viewer_port: int = VIEWER_PORT, ready: Callable[[], None] = lambda: None
+    ) -> None:
         self.loop, self.viewer_port = asyncio.get_running_loop(), viewer_port
         settings, warning = load_saved_settings(self.files.settings, self.files.stream_config)
         self.server = StreamServer(
@@ -545,13 +592,23 @@ class Start:
         )  # fmt: skip
         try:
             pages = await serve(
-                self.handler, "localhost", port, origins=allowed_origins(port), process_request=self.page, max_size=MAX_MESSAGE_BYTES
+                self.handler,
+                "localhost",
+                port,
+                origins=allowed_origins(port),
+                process_request=self.page,
+                max_size=MAX_MESSAGE_BYTES,
             )
         except OSError as error:
             raise PortTaken(port, "--port", error) from error
         async with pages:
             try:
-                await asyncio.gather(self.serve_viewer(viewer_port, ready), self.server.release_loop(), self.status_loop(), self.setup_loop())
+                await asyncio.gather(
+                    self.serve_viewer(viewer_port, ready),
+                    self.server.release_loop(),
+                    self.status_loop(),
+                    self.setup_loop(),
+                )
             except Updated:
                 self.exit_code = UPDATED
             finally:
@@ -576,11 +633,18 @@ class Start:
             await self.viewer.serve(port, started)
         except Exception as error:
             if not self.viewer_on:
-                raise PortTaken(port, "--viewer-port", error) if isinstance(error, OSError) else error
+                if isinstance(error, OSError):
+                    raise PortTaken(port, "--viewer-port", error) from error
+                raise
             traceback.print_exc()
             print("warning: the viewer stopped; the overlay and the panel go on. Start again to get it back.")
             self.viewer_on = False
             self.send_match()
+
+
+def confirmed_in(message: dict[str, Any]) -> set[str]:
+    """The questions already answered with yes."""
+    return {str(c) for c in message.get("confirmed", [])}
 
 
 def picked_teams(message: dict[str, Any]) -> list[str] | None:

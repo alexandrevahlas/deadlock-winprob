@@ -1,4 +1,4 @@
-"""Lining up with the stream and notes while watching (brief tests 3 and 4)."""
+"""Lining up with the stream and notes while watching."""
 
 import json
 
@@ -24,7 +24,14 @@ def test_a_clock_is_read_as_typed(text, seconds):
 def server(path, clock=lambda: 1000.0):
     s = StreamServer(StreamSettings(), notes=path, wall_clock=clock)
     s.publish({"type": "tick", "t_s": 700, "p_team0": 0.61, "odds": ""})
-    s.publish({"type": "swing", "id": "swing-690-Walker", "on_air": True, "card": {"lines": ["Amber 50% → 61%", "Walker down"]}})
+    s.publish(
+        {
+            "type": "swing",
+            "id": "swing-690-Walker",
+            "on_air": True,
+            "card": {"lines": ["Amber 50% → 61%", "Walker down"]},
+        }
+    )
     return s
 
 

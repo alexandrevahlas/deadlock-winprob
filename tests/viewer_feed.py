@@ -5,7 +5,12 @@ from collections.abc import Iterator
 
 from deadlock_winprob.live_events import RawEvent
 
-BUILDINGS = (("trooper_boss", (1, 4, 6)), ("boss_tier2", (1, 4, 6)), ("destroyable_building", (None, None)), ("boss_tier3", (0,)))
+BUILDINGS = (
+    ("trooper_boss", (1, 4, 6)),
+    ("boss_tier2", (1, 4, 6)),
+    ("destroyable_building", (None, None)),
+    ("boss_tier3", (0,)),
+)
 
 
 def event(name: str, t: float, **data) -> RawEvent:
@@ -35,6 +40,16 @@ def match_feed(seconds: int = 60, first_account: int = 100, lead_per_s: int = 20
                 net_worth=1000 + (t * lead_per_s if team == 2 else 0),
             )  # fmt: skip
             if t == 0:
-                yield entity("player_pawn", "create", t, slot + 101, team=team, hero_id=slot + 1, controller=slot + 1, health=800, max_health=800)
+                yield entity(
+                    "player_pawn",
+                    "create",
+                    t,
+                    slot + 101,
+                    team=team,
+                    hero_id=slot + 1,
+                    controller=slot + 1,
+                    health=800,
+                    max_health=800,
+                )
         yield event("tick_end", t)
     yield RawEvent("end", "end", float(seconds))

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from model_fixtures import even_state, synthetic_rows
 
 from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.model import (
@@ -19,14 +20,19 @@ from deadlock_winprob.model import (
     swap_features,
     train,
 )
-from model_fixtures import even_state, synthetic_rows
 
 TRAIN = synthetic_rows(300, seed=1)
 VALIDATION = synthetic_rows(100, seed=2, first_match_id=5_000)
 GRID = np.linspace(0, 1, 101)
 
 
-@pytest.mark.parametrize("calibrator", [{"method": "platt", "slope": 1.7}, {"method": "isotonic", "x": [0.0, 0.3, 0.5, 0.9, 1.0], "y": [0.0, 0.1, 0.6, 0.95, 1.0]}])
+@pytest.mark.parametrize(
+    "calibrator",
+    [
+        {"method": "platt", "slope": 1.7},
+        {"method": "isotonic", "x": [0.0, 0.3, 0.5, 0.9, 1.0], "y": [0.0, 0.1, 0.6, 0.95, 1.0]},
+    ],
+)
 def test_calibrators_are_symmetric_and_never_decrease(calibrator):
     g = calibrated(calibrator, GRID)
     g_flipped = calibrated(calibrator, 1 - GRID)
@@ -76,8 +82,16 @@ def test_nan_and_none_are_the_same_missing_value():
 
 def _start_of_game(own_net_worth: int, enemy_net_worth: int) -> dict:
     team = TeamState(
-        net_worth=0, kills=0, heroes_alive=6, guardians=0, walkers=0, barrack_bosses=0,
-        shrines=0, patrons=0, mid_boss_claims=0, last_mid_boss_claim_s=None,
+        net_worth=0,
+        kills=0,
+        heroes_alive=6,
+        guardians=0,
+        walkers=0,
+        barrack_bosses=0,
+        shrines=0,
+        patrons=0,
+        mid_boss_claims=0,
+        last_mid_boss_claim_s=None,
     )
     own = replace(team, net_worth=own_net_worth)
     enemy = replace(team, net_worth=enemy_net_worth)
@@ -104,7 +118,9 @@ def test_a_claim_reported_after_t_counts_as_a_claim_right_now():
     state = even_state(1500)
 
     for early in (-60, -600):
-        assert model_inputs({**state, "since_mid_boss_claim_s_0": early}) == model_inputs({**state, "since_mid_boss_claim_s_0": 0})
+        assert model_inputs({**state, "since_mid_boss_claim_s_0": early}) == model_inputs(
+            {**state, "since_mid_boss_claim_s_0": 0}
+        )
 
 
 def test_a_model_saved_with_other_time_knots_does_not_load(tmp_path: Path):

@@ -8,11 +8,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from deadlock_winprob.container import IMAGE, Run, container_state, run_command
+from deadlock_winprob.files import ROOT
 from deadlock_winprob.find_match import HEROES_CACHE
 from deadlock_winprob.live_runner import DEFAULT_MODEL
-from deadlock_winprob.watch import IMAGE, SPECTATE_LOG, Run, container_state, run_command, spectates_left
+from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
 
-PATCH = Path(__file__).resolve().parents[2] / "server" / "live-events.patch"
+PATCH = ROOT / "server" / "live-events.patch"
 PATCH_LABEL = "winprob.patch"
 MIN_FREE_GB = 5
 
@@ -33,7 +35,10 @@ def check_container(run: Run) -> Check:
     messages = {
         "running": (True, "live-events container running"),
         "stopped": (True, "live-events container stopped; `winprob watch` starts it"),
-        "missing": (False, "no live-events container: build the image, `winprob start` or `winprob watch` then runs it"),
+        "missing": (
+            False,
+            "no live-events container: build the image, `winprob start` or `winprob watch` then runs it",
+        ),
         "no docker": (False, "Docker is not running: start Docker Desktop"),
     }
     ok, message = messages[state]
@@ -47,7 +52,7 @@ def build_command(patch: Path = PATCH) -> list[str]:
 
 
 def image_state(run: Run, patch: Path = PATCH) -> str:
-    """"current", "missing", "unlabelled", "another patch", or "no docker"."""
+    """One of "current", "missing", "unlabelled", "another patch", or "no docker"."""
     try:
         result = run(["docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{PATCH_LABEL}"}}}}', IMAGE])
     except (OSError, subprocess.TimeoutExpired):
@@ -80,19 +85,26 @@ def check_file(name: str, path: Path, fix: str) -> Check:
 def check_heroes(path: Path) -> Check:
     if path.exists():
         return Check("heroes", True, f"{path} present")
-    message = f"{path} missing: the viewer and `winprob find` fetch it; run `winprob find --top` to have it before you are offline"
+    message = (
+        f"{path} missing: the viewer and `winprob find` fetch it; "
+        "run `winprob find --top` to have it before you are offline"
+    )
     return Check("heroes", True, message, note=True)
 
 
 def check_quota(now: float, log: Path = SPECTATE_LOG) -> Check:
     left = spectates_left(now, log)
-    return Check("spectate", left > 0, f"{left} of 6 spectates left this hour" + ("" if left else ": wait, or watch a recording"))
+    return Check(
+        "spectate", left > 0, f"{left} of 6 spectates left this hour" + ("" if left else ": wait, or watch a recording")
+    )
 
 
 def check_disk(free_bytes: Callable[[], int]) -> Check:
     free_gb = free_bytes() / 1e9
     ok = free_gb >= MIN_FREE_GB
-    return Check("disk", ok, f"{free_gb:.1f} GB free" + ("" if ok else f": free some space, keep at least {MIN_FREE_GB} GB"))
+    return Check(
+        "disk", ok, f"{free_gb:.1f} GB free" + ("" if ok else f": free some space, keep at least {MIN_FREE_GB} GB")
+    )
 
 
 def checks(

@@ -16,17 +16,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from viewer_feed import match_feed
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from deadlock_winprob import cli, doctor, viewer as viewer_module, watch
+from deadlock_winprob import cli, container, doctor, watch
+from deadlock_winprob import viewer as viewer_module
+from deadlock_winprob.container import ensure_container
 from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.model import Model, save
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.pregame import aired_ratings_file
-from deadlock_winprob.stream_server import ASSETS
+from deadlock_winprob.recorder import recorded
+from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
+from deadlock_winprob.static_files import ASSETS
 from deadlock_winprob.viewer import SAMPLES, Files, Viewer
-from deadlock_winprob.watch import WatchError, spectates_left
-from viewer_feed import match_feed
 
 
 class Api:
@@ -159,7 +163,9 @@ def test_no_spectate_is_spent_when_the_live_server_is_down(files):
         raise WatchError("Docker is not running")
 
     api = Api()
-    header, _ = follow(viewer_for(files, api, start_server=no_docker), {"cmd": "open", "match_id": 158000001}, until="error")
+    header, _ = follow(
+        viewer_for(files, api, start_server=no_docker), {"cmd": "open", "match_id": 158000001}, until="error"
+    )
     assert header["error"] == "Docker is not running"
     assert api.spectated == 0
     assert spectates_left(0, files.spectate_log) == 6
@@ -187,7 +193,9 @@ def test_an_unexpected_failure_is_shown_instead_of_connecting_forever(files):
     def broken():
         raise RuntimeError("no idea")
 
-    header, _ = follow(viewer_for(files, Api(), start_server=broken), {"cmd": "open", "match_id": 158000001}, until="error")
+    header, _ = follow(
+        viewer_for(files, Api(), start_server=broken), {"cmd": "open", "match_id": 158000001}, until="error"
+    )
     assert header["error"] == "no idea"
 
 
@@ -265,8 +273,17 @@ def test_the_sample_match_holds_no_player_name_or_account():
 
 
 def test_a_spectate_from_the_viewer_counts_in_doctor_and_watch_from_any_folder(files, tmp_path, monkeypatch):
-    assert viewer_module.SPECTATE_LOG == doctor.SPECTATE_LOG == watch.SPECTATE_LOG
-    for path in (watch.SPECTATE_LOG, Files().sessions, Files().portraits, Files().model, Files().heroes, Files().ratings, Files().history, doctor.PATCH):
+    assert viewer_module.SPECTATE_LOG == doctor.SPECTATE_LOG == SPECTATE_LOG
+    for path in (
+        SPECTATE_LOG,
+        Files().sessions,
+        Files().portraits,
+        Files().model,
+        Files().heroes,
+        Files().ratings,
+        Files().history,
+        doctor.PATCH,
+    ):
         assert path.is_absolute()
     follow(viewer_for(files, Api()), {"cmd": "open", "match_id": 158000001})
     monkeypatch.chdir(tmp_path)
@@ -280,14 +297,14 @@ def test_neither_watch_nor_the_viewer_ever_stops_the_container(files):
         commands.append(args)
         return subprocess.CompletedProcess(args, 0, stdout="false\n", stderr="")
 
-    viewer = viewer_for(files, Api(), start_server=lambda: watch.ensure_container(run))
+    viewer = viewer_for(files, Api(), start_server=lambda: ensure_container(run))
     follow(viewer, {"cmd": "open", "match_id": 158000001})
     viewer.stop()
     assert [c[1] for c in commands] == ["inspect", "start"]
-    for module in (watch, viewer_module):
+    for module in (container, watch, viewer_module):
         source = Path(module.__file__).read_text()
         assert not re.search(r"[\"'](stop|kill|rm|restart|down)[\"']\s*,\s*CONTAINER", source)
-        assert source.count('"docker"') == (3 if module is watch else 0)  # inspect, start and run
+        assert source.count('"docker"') == (3 if module is container else 0)  # inspect, start and run
 
 
 def test_pages_portraits_and_files_outside_their_folder(files):
@@ -313,7 +330,14 @@ def test_pages_portraits_and_files_outside_their_folder(files):
     for path in viewer_module.PAGES:
         assert found[path] == (200, "default-src 'self'"), path
     assert found["/fonts/BarlowCondensed-SemiBold.ttf"][0] == found["/assets/cloud9.webp"][0] == 200
-    for path in ("/portrait/Nobody", "/nothing", "/assets/../viewer/app.js", "/assets/%2e%2e/style.css", "/fonts/OFL.txt", "/viewer.py"):
+    for path in (
+        "/portrait/Nobody",
+        "/nothing",
+        "/assets/../viewer/app.js",
+        "/assets/%2e%2e/style.css",
+        "/fonts/OFL.txt",
+        "/viewer.py",
+    ):
         assert found[path][0] == 404, path
 
 
@@ -401,7 +425,9 @@ def endless(url):
 
 def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeypatch):
     clock = [0.0]
-    monkeypatch.setattr(viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0]))
+    monkeypatch.setattr(
+        viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0])
+    )
 
     feeds, up_to_date = [], {"type": "feed", "state": "live"}
 
@@ -452,7 +478,9 @@ def test_a_viewer_whose_feed_stops_says_so_until_it_has_caught_up(files, monkeyp
 @pytest.mark.parametrize(("next_match", "state"), [(158000001, "late"), (158000002, "live")])
 def test_a_match_40_s_behind_that_is_opened_again_does_not_look_live(files, monkeypatch, next_match, state):
     clock = [0.0]
-    monkeypatch.setattr(viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0]))
+    monkeypatch.setattr(
+        viewer_module, "time", SimpleNamespace(time=time.time, sleep=time.sleep, monotonic=lambda: clock[0])
+    )
     behind_s = [0, 40]
 
     def feed(url):
@@ -469,7 +497,13 @@ def test_a_match_40_s_behind_that_is_opened_again_does_not_look_live(files, monk
         await page.send("open", match_id=158000001)
         await page.until(lambda: any(m["type"] == "end" for m in page.shown))
         await page.send("open", match_id=next_match)
-        await page.until(lambda: page.header["match_id"] == next_match and any(m.get("t_s", 0) > 90 for m in page.shown) and behind_s == [])
+        await page.until(
+            lambda: (
+                page.header["match_id"] == next_match
+                and any(m.get("t_s", 0) > 90 for m in page.shown)
+                and behind_s == []
+            )
+        )
         told = {m["state"] for m in page.shown if m["type"] == "feed"}
         assert (told or {"live"}) == {state}  # the page is told only what is not live
 
@@ -489,7 +523,9 @@ def test_nothing_of_a_match_leaks_before_the_spoiler_delay(files):
         await page.send("home")
         await second.read(0.5)
         await page.read(0.6)
-        assert page.shown == second.shown == viewer.session_message()["messages"] == []  # the last is what a reloaded page gets
+        assert (
+            page.shown == second.shown == viewer.session_message()["messages"] == []
+        )  # the last is what a reloaded page gets
         assert page.last("home")["saved"] == []
         await page.send("open", match_id=158000001)  # ignored, as if the match were still live
         await page.read(0.3)
@@ -564,7 +600,9 @@ def test_a_result_still_behind_the_delay_stays_hidden_after_a_restart(files):
 def test_a_match_cut_by_a_crash_is_hidden_until_the_delay_after_its_last_message(files):
     files.sessions.mkdir()
     own_file = files.sessions / "158000001.jsonl"
-    own_file.write_text('{"type": "match", "match_id": 158000001, "opened_at": 1.0}\n{"type": "tick", "t_s": 1, "p_team0": 0.5}\n')
+    own_file.write_text(
+        '{"type": "match", "match_id": 158000001, "opened_at": 1.0}\n{"type": "tick", "t_s": 1, "p_team0": 0.5}\n'
+    )
     viewer_for(files, Api()).set_delay(600)
 
     assert listed(restarted(files)) == [] and not opens(restarted(files), own_file.name)
@@ -632,7 +670,9 @@ def test_a_clock_set_back_does_not_hide_a_match_for_ever(files):
     assert listed(viewer) == ["158000001.jsonl"]
 
 
-@pytest.mark.parametrize("content", ["", "{", "[]", '{"delay_s": "x", "closed": 3}', '{"delay_s": NaN}', '{"delay_s": 1' + "0" * 400 + "}"])
+@pytest.mark.parametrize(
+    "content", ["", "{", "[]", '{"delay_s": "x", "closed": 3}', '{"delay_s": NaN}', '{"delay_s": 1' + "0" * 400 + "}"]
+)
 def test_a_damaged_settings_file_does_not_stop_the_viewer(files, content):
     viewer_for(files, Api()).set_delay(600)
     for path in files.sessions.iterdir():
@@ -715,7 +755,13 @@ def test_a_match_cancelled_while_it_opens_takes_no_spectate(files, cancel):
         go_on.wait(5)
 
     api = Api()
-    viewer = Viewer(files, api, lambda match_id: spectated.append(match_id) or "http://spectated", lambda url: match_feed(), slow_start)
+    viewer = Viewer(
+        files,
+        api,
+        lambda match_id: spectated.append(match_id) or "http://spectated",
+        lambda url: match_feed(),
+        slow_start,
+    )
 
     async def play(page):
         await page.send("open", match_id=158000001)
@@ -795,7 +841,7 @@ def test_a_model_that_does_not_fit_the_code_says_so(files, content):
 
 def test_the_options_of_the_command_reach_the_match(files, tmp_path, monkeypatch):
     recording = tmp_path / "157000001-late.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     opened, served = [], []
 
     class Fake(Viewer):
@@ -819,7 +865,7 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
         raise AssertionError("a recording needs nothing live")
 
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     aired_ratings_file(recording).write_text(files.ratings.read_text())  # watched with the Night Shift odds
     viewer = Viewer(files, refuse, refuse, refuse, refuse)
 
@@ -835,21 +881,24 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
 
 def test_a_recording_with_a_damaged_ratings_file_says_so_on_the_page(files, tmp_path):
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     aired_ratings_file(recording).write_text("{")
     viewer = viewer_for(files, Api())
 
     async def play(page):
         viewer.open(157000001, True, recording=recording, speed=1000)
         await page.until(lambda: page.shown and page.shown[-1]["type"] == "end")
-        assert viewer.session.header["ratings_note"] == f"Night Shift odds stay off: {aired_ratings_file(recording)} cannot be read."
+        assert (
+            viewer.session.header["ratings_note"]
+            == f"Night Shift odds stay off: {aired_ratings_file(recording)} cannot be read."
+        )
 
     with_pages(viewer, play)
 
 
 def test_a_recording_not_known_to_be_night_shift_plays_without_the_ratings(files, tmp_path):
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     viewer = viewer_for(files, Api())
 
     async def play(page):

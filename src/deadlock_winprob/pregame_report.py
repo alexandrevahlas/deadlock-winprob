@@ -21,16 +21,15 @@ from pathlib import Path
 import numpy as np
 
 from deadlock_winprob.features import GameState, PlayerState, TeamState, features
-from deadlock_winprob.metrics import bootstrap_indices, brier, favourite_wins, log_loss, time_bucket, TIME_BUCKETS
+from deadlock_winprob.metrics import TIME_BUCKETS, bootstrap_indices, brier, favourite_wins, log_loss, time_bucket
 from deadlock_winprob.model import Model, load, read_rows
-from deadlock_winprob.train_model import dlns_ids
 from deadlock_winprob.pregame import (
     CUTOFF,
+    DAY_S,
     DEFAULT_HISTORY,
     FADE_S,
     HALF_LIFE_DAYS,
     RATING_K,
-    DAY_S,
     DlnsGame,
     add_prior,
     combine,
@@ -39,6 +38,7 @@ from deadlock_winprob.pregame import (
     sigmoid,
     walk_forward,
 )
+from deadlock_winprob.train_model import dlns_ids
 
 SELECT_FROM = "2026-03-01"
 K_GRID = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4)
@@ -93,11 +93,10 @@ def hero_adjustments(games: list[DlnsGame], shrink: float, window_days: float) -
                 for h in heroes:
                     played[h] = played.get(h, 0) + 1
                     wins[h] = wins.get(h, 0.0) + won
-
-        def side(heroes: tuple[int, ...]) -> float:
-            return sum(logit((wins.get(h, 0.0) + shrink / 2) / (played.get(h, 0) + shrink)) for h in heroes)
-
-        out.append(side(game.heroes0) - side(game.heroes1))
+        edge = {
+            h: logit((wins.get(h, 0.0) + shrink / 2) / (played.get(h, 0) + shrink)) for h in game.heroes0 + game.heroes1
+        }
+        out.append(sum(edge[h] for h in game.heroes0) - sum(edge[h] for h in game.heroes1))
     return out
 
 
@@ -131,17 +130,27 @@ def lobby_rows(all_rows: list[dict], games: list[DlnsGame]) -> list[dict]:
 def report(history: Path, model_path: Path, lobbies: Path) -> str:
     games = read_history(history)
     model = load(model_path)
-    lines = ["# Pre-game odds", "", f"DLNS history: {len(games)} games from dlns-stats.co.uk, "
-             f"{datetime.fromtimestamp(games[0].start_time, UTC):%Y-%m-%d} to {datetime.fromtimestamp(games[-1].start_time, UTC):%Y-%m-%d}.", ""]
+    lines = [
+        "# Pre-game odds",
+        "",
+        f"DLNS history: {len(games)} games from dlns-stats.co.uk, "
+        f"{datetime.fromtimestamp(games[0].start_time, UTC):%Y-%m-%d} to {datetime.fromtimestamp(games[-1].start_time, UTC):%Y-%m-%d}.",
+        "",
+    ]
 
     # 1. Ratings.
     grid = choose_ratings(games)
     best_ll, best_k, best_half_life = grid[0]
     n_select = sum(_unix(SELECT_FROM) <= g.start_time < _unix(CUTOFF) for g in games)
-    lines += ["## Ratings", "",
-              f"Chosen on {n_select} games from {SELECT_FROM} to {CUTOFF} (walk-forward, earlier games warm up): "
-              f"K {best_k}, half-life {best_half_life:g} days, log loss {best_ll:.4f}. In use: K {RATING_K}, half-life {HALF_LIFE_DAYS:g} days.", "",
-              "| K | half-life (days) | log loss |", "|---|---|---|"]
+    lines += [
+        "## Ratings",
+        "",
+        f"Chosen on {n_select} games from {SELECT_FROM} to {CUTOFF} (walk-forward, earlier games warm up): "
+        f"K {best_k}, half-life {best_half_life:g} days, log loss {best_ll:.4f}. In use: K {RATING_K}, half-life {HALF_LIFE_DAYS:g} days.",
+        "",
+        "| K | half-life (days) | log loss |",
+        "|---|---|---|",
+    ]
     lines += [f"| {k} | {h:g} | {ll:.4f} |" for ll, k, h in grid[:8]]
 
     # 2. Pre-game, games after the cutoff.
@@ -153,17 +162,37 @@ def report(history: Path, model_path: Path, lobbies: Path) -> str:
     p_heroes = np.array([start_probability(model, games[i].heroes0, games[i].heroes1) for i in after])
     p_ratings = np.array([sigmoid(edges[i]) for i in after])
     p_both = np.array([combine(p_heroes[j], edges[i], 0) for j, i in enumerate(after)])
-    lines += ["", f"## Pre-game, {len(after)} games from {CUTOFF} ({len(set(series))} series)", "",
-              "| prior | log loss | Brier | favourite wins | gain vs 50/50 |", "|---|---|---|---|---|"]
-    for name, p in (("50/50", p_even), ("model at 0:00 (heroes)", p_heroes), ("ratings only", p_ratings), ("model at 0:00 + ratings", p_both)):
-        lines.append(f"| {name} | {log_loss(y, p):.4f} | {brier(y, p):.4f} | {favourite_wins(y, p):.3f} | {_gain_text(gain(y, p_even, p, series))} |")
-    lines += ["", f"Model + ratings vs model at 0:00 (what the overlay shows today): {_gain_text(gain(y, p_heroes, p_both, series))}."]
+    lines += [
+        "",
+        f"## Pre-game, {len(after)} games from {CUTOFF} ({len(set(series))} series)",
+        "",
+        "| prior | log loss | Brier | favourite wins | gain vs 50/50 |",
+        "|---|---|---|---|---|",
+    ]
+    for name, p in (
+        ("50/50", p_even),
+        ("model at 0:00 (heroes)", p_heroes),
+        ("ratings only", p_ratings),
+        ("model at 0:00 + ratings", p_both),
+    ):
+        lines.append(
+            f"| {name} | {log_loss(y, p):.4f} | {brier(y, p):.4f} | {favourite_wins(y, p):.3f} | {_gain_text(gain(y, p_even, p, series))} |"
+        )
+    lines += [
+        "",
+        f"Model + ratings vs model at 0:00 (what the overlay shows today): {_gain_text(gain(y, p_heroes, p_both, series))}.",
+    ]
     # Stand-ins and new players: a player with no earlier game rates 0, which shrinks the side's edge.
     unrated = unrated_players(games)
     some = [j for j, i in enumerate(after) if max(unrated[i]) >= 2]
-    lines += ["", f"Games with 2 or more players new to DLNS on one side: {len(some)} of {len(after)}. "
-              f"Log loss there: model at 0:00 {log_loss(y[some], p_heroes[some]):.4f}, with ratings {log_loss(y[some], p_both[some]):.4f}."
-              if some else "", ""]
+    lines += [
+        "",
+        f"Games with 2 or more players new to DLNS on one side: {len(some)} of {len(after)}. "
+        f"Log loss there: model at 0:00 {log_loss(y[some], p_heroes[some]):.4f}, with ratings {log_loss(y[some], p_both[some]):.4f}."
+        if some
+        else "",
+        "",
+    ]
     bins = np.digitize(p_both, [0.35, 0.5, 0.65])
     lines += ["", "| model + ratings | games | mean p | Team0 won |", "|---|---|---|---|"]
     for b, label in enumerate(("under 35%", "35-50%", "50-65%", "65% and over")):
@@ -174,7 +203,9 @@ def report(history: Path, model_path: Path, lobbies: Path) -> str:
     # Experiment: DLNS hero win rates on top of model at 0:00 + ratings, chosen before the cutoff.
     before_cut = [i for i, g in enumerate(games) if _unix(SELECT_FROM) <= g.start_time < _unix(CUTOFF)]
     y_before = outcomes(games)[before_cut]
-    base_before = np.array([combine(start_probability(model, games[i].heroes0, games[i].heroes1), edges[i], 0) for i in before_cut])
+    base_before = np.array(
+        [combine(start_probability(model, games[i].heroes0, games[i].heroes1), edges[i], 0) for i in before_cut]
+    )
     trials = []
     for shrink in SHRINK_GRID:
         for window in WINDOW_GRID:
@@ -185,10 +216,14 @@ def report(history: Path, model_path: Path, lobbies: Path) -> str:
     _, shrink, window, weight, adjust = min(trials, key=lambda t: t[0])
     p_hero_rates = np.array([add_prior(p_both[j], weight * adjust[i]) for j, i in enumerate(after)])
     hero_gain = gain(y, p_both, p_hero_rates, series)
-    lines += ["", "## Experiment: DLNS hero win rates", "",
-              f"Each hero's DLNS win rate from earlier games in the last {window:g} days, shrunk by {shrink} pseudo games, "
-              f"weight {weight} (chosen before {CUTOFF}). On top of model at 0:00 + ratings, after {CUTOFF}: "
-              f"{_gain_text(hero_gain)}. {'Kept' if hero_gain[1] > 0 else 'Not kept: the interval is not fully above 0'}."]
+    lines += [
+        "",
+        "## Experiment: DLNS hero win rates",
+        "",
+        f"Each hero's DLNS win rate from earlier games in the last {window:g} days, shrunk by {shrink} pseudo games, "
+        f"weight {weight} (chosen before {CUTOFF}). On top of model at 0:00 + ratings, after {CUTOFF}: "
+        f"{_gain_text(hero_gain)}. {'Kept' if hero_gain[1] > 0 else 'Not kept: the interval is not fully above 0'}.",
+    ]
 
     # 3. Fade, on DLNS games with game-state rows.
     all_rows = read_rows(lobbies)
@@ -196,7 +231,9 @@ def report(history: Path, model_path: Path, lobbies: Path) -> str:
     rows = lobby_rows(all_rows, games)
     edge_of = {g.match_id: edges[i] for i, g in enumerate(games)}
     series_of = {g.match_id: g.series for g in games}
-    match_ids = sorted({r["match_id"] for r in rows}, key=lambda m: next(i for i, g in enumerate(games) if g.match_id == m))
+    match_ids = sorted(
+        {r["match_id"] for r in rows}, key=lambda m: next(i for i, g in enumerate(games) if g.match_id == m)
+    )
     older = set(match_ids[: len(match_ids) // 2])
     y_rows = np.array([float(r["team0_won"]) for r in rows])
     p_model = np.array(model.predict_rows(rows))
@@ -210,24 +247,40 @@ def report(history: Path, model_path: Path, lobbies: Path) -> str:
     by_fade = sorted((log_loss(y_rows[pick], with_fade(f)[pick]), f) for f in FADE_GRID)
     dlns = dlns_ids(Path("docs/dlns-match-ids.csv"))
     in_lobbies = {m for m in lobby_match_ids if m in dlns}
-    lines += ["", f"## Fade, {len(match_ids)} DLNS games with game-state rows ({len(rows)} rows)", "",
-              f"{len(in_lobbies) - len(match_ids)} more DLNS games in the dump have no dlns-stats roster and are left out. "
-              "The fade is a judgment call: the halves disagree, so the value in use is the best on all of these games "
-              "and has no held-out check.", "",
-              f"Best fade on the older {len(older)} games: {by_fade[0][1]} s; on the newer {len(match_ids) - len(older)}: "
-              f"{min((log_loss(y_rows[score], with_fade(f)[score]), f) for f in FADE_GRID)[1]} s; on all of them: "
-              f"{min((log_loss(y_rows, with_fade(f)), f) for f in FADE_GRID)[1]} s. In use: {FADE_S} s.", "",
-              "| fade (s) | log loss, older half | log loss, newer half | log loss, all |", "|---|---|---|---|"]
+    lines += [
+        "",
+        f"## Fade, {len(match_ids)} DLNS games with game-state rows ({len(rows)} rows)",
+        "",
+        f"{len(in_lobbies) - len(match_ids)} more DLNS games in the dump have no dlns-stats roster and are left out. "
+        "The fade is a judgment call: the halves disagree, so the value in use is the best on all of these games "
+        "and has no held-out check.",
+        "",
+        f"Best fade on the older {len(older)} games: {by_fade[0][1]} s; on the newer {len(match_ids) - len(older)}: "
+        f"{min((log_loss(y_rows[score], with_fade(f)[score]), f) for f in FADE_GRID)[1]} s; on all of them: "
+        f"{min((log_loss(y_rows, with_fade(f)), f) for f in FADE_GRID)[1]} s. In use: {FADE_S} s.",
+        "",
+        "| fade (s) | log loss, older half | log loss, newer half | log loss, all |",
+        "|---|---|---|---|",
+    ]
     for f in FADE_GRID:
         p = with_fade(f)
-        lines.append(f"| {f} | {log_loss(y_rows[pick], p[pick]):.4f} | {log_loss(y_rows[score], p[score]):.4f} | {log_loss(y_rows, p):.4f} |")
+        lines.append(
+            f"| {f} | {log_loss(y_rows[pick], p[pick]):.4f} | {log_loss(y_rows[score], p[score]):.4f} | {log_loss(y_rows, p):.4f} |"
+        )
     p_live = with_fade(FADE_S)
-    lines += ["", f"All {len(match_ids)} games, model + prior (fade {FADE_S} s) vs model: {_gain_text(gain(y_rows, p_model, p_live, groups))}.",
-              "", "| phase | rows | model | model + prior |", "|---|---|---|---|"]
+    lines += [
+        "",
+        f"All {len(match_ids)} games, model + prior (fade {FADE_S} s) vs model: {_gain_text(gain(y_rows, p_model, p_live, groups))}.",
+        "",
+        "| phase | rows | model | model + prior |",
+        "|---|---|---|---|",
+    ]
     for bucket in TIME_BUCKETS:
         mask = np.array([time_bucket(r["t_s"]) == bucket for r in rows])
         if mask.any():
-            lines.append(f"| {bucket} | {mask.sum()} | {log_loss(y_rows[mask], p_model[mask]):.4f} | {log_loss(y_rows[mask], p_live[mask]):.4f} |")
+            lines.append(
+                f"| {bucket} | {mask.sum()} | {log_loss(y_rows[mask], p_model[mask]):.4f} | {log_loss(y_rows[mask], p_live[mask]):.4f} |"
+            )
     return "\n".join(lines) + "\n"
 
 

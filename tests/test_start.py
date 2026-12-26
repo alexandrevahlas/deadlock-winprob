@@ -1,5 +1,5 @@
 """`winprob start`, over its real WebSockets with hand-written feeds: one program for a whole evening,
-from one match to the next (brief 19, part A).
+from one match to the next.
 
 What the start page says and hears on /start:
 - it sends {"cmd": "open", "match_id", "night_shift", "teams", "confirmed"} and {"cmd": "stop", "confirmed"},
@@ -26,21 +26,25 @@ from contextlib import suppress
 from unittest.mock import Mock
 
 import pytest
-from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed, InvalidStatus
-
-from deadlock_winprob import cli, feed_clock, start as start_module, viewer as viewer_module, watch as watch_module
-from deadlock_winprob.delivery import load_stream_settings
-from deadlock_winprob.live_events import GaveUp, read_recording
-from deadlock_winprob.model import save
-from deadlock_winprob.pregame import aired_ratings_file
-from deadlock_winprob.start import MatchScreen, Start
-from deadlock_winprob.viewer import Files
-from deadlock_winprob.watch import SPECTATES_PER_HOUR, WatchError, log_spectate
 from live_fixtures import building, buildings, end, rules, stream, ticks
 from test_delivery import LOOSE, MODEL
 from test_viewer import Api, free_port
 from viewer_feed import match_feed
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+from deadlock_winprob import cli, feed_clock, preflight, recorder
+from deadlock_winprob import start as start_module
+from deadlock_winprob import viewer as viewer_module
+from deadlock_winprob import watch as watch_module
+from deadlock_winprob.delivery import load_stream_settings
+from deadlock_winprob.live_events import GaveUp, read_recording
+from deadlock_winprob.model import save
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.pregame import aired_ratings_file
+from deadlock_winprob.spectates import SPECTATES_PER_HOUR, log_spectate
+from deadlock_winprob.start import MatchScreen, Start
+from deadlock_winprob.viewer import Files
 
 FIRST, SECOND = 158000001, 158000002
 WALKER = next(index for kind, index, lane in buildings(3) if kind == "boss_tier2")
@@ -166,7 +170,9 @@ class Desk:
     async def open(self, start, match_id, **fields):
         """Press Open and wait until the match is live."""
         await start.send("open", match_id=match_id, **fields)
-        await start.until(lambda m: m["type"] == "match" and m["match_id"] == match_id and m["state"] in ("live", "ended", "lost"))
+        await start.until(
+            lambda m: m["type"] == "match" and m["match_id"] == match_id and m["state"] in ("live", "ended", "lost")
+        )
 
 
 def program(files, api, start_server=lambda: None):
@@ -478,7 +484,9 @@ def test_a_panel_that_is_slow_to_load_a_match_gets_nothing_of_it_after_the_next_
         await desk.open(start, FIRST)
         await start.until(match_is("ended"))
         long_game = "x" * 200_000
-        desk.program.server.history.extend({"type": "gap", "from_s": 0, "to_s": 0, "long": long_game} for _ in range(100))
+        desk.program.server.history.extend(
+            {"type": "gap", "from_s": 0, "to_s": 0, "long": long_game} for _ in range(100)
+        )
         async with connect(f"ws://127.0.0.1:{desk.port}/panel", max_queue=1, compression=None) as slow:
             await slow.recv()
             await desk.open(start, SECOND)
@@ -712,7 +720,9 @@ def test_a_lost_feed_is_not_a_finished_match_and_opens_again_for_free(files):
     async def play(desk):
         start, panel = await desk.page("start"), await desk.page("panel")
         await desk.open(start, FIRST)
-        await start.until(lambda m: m["type"] == "match" and m["state"] == "lost" and "no answer for 60 s" in m["error"])
+        await start.until(
+            lambda m: m["type"] == "match" and m["state"] == "lost" and "no answer for 60 s" in m["error"]
+        )
         assert "ended" not in [m["state"] for m in start.of("match")]
         late = await desk.page("start")
         assert "no answer for 60 s" in (await late.until(lambda m: m["type"] == "match"))["error"]
@@ -799,7 +809,7 @@ def test_what_else_cannot_be_saved_is_told_on_the_start_page_and_the_match_start
     api = Broadcasts({FIRST: night_shift_feed(), SECOND: short_match()})
 
     async def play(desk):
-        start, panel, overlay = await desk.page("start"), await desk.page("panel"), await desk.page("overlay")
+        start, overlay = await desk.page("start"), await desk.page("overlay")
         await desk.open(start, FIRST)
         await start.until(lambda m: m["type"] == "match" and len(m["warnings"]) == 2)
         late = await desk.page("start")
@@ -832,7 +842,7 @@ def test_a_match_that_never_sends_anything_leaves_no_file(files):
 
 
 def test_a_recording_that_never_starts_leaves_no_ratings_behind(files, monkeypatch):
-    monkeypatch.setattr(watch_module, "recording_line", Mock(side_effect=OSError(errno.ENOSPC, "No space left on device")))
+    monkeypatch.setattr(recorder, "recording_line", Mock(side_effect=OSError(errno.ENOSPC, "No space left on device")))
     api = Broadcasts({FIRST: night_shift_feed()})
 
     async def play(desk):
@@ -918,7 +928,9 @@ def test_loading_and_reloading_every_page_takes_no_new_match(files):
         for _ in range(2):
             for name in ("start", "panel", "overlay", "ws"):
                 await (await desk.page(name)).until(lambda m: True)
-        status = await asyncio.to_thread(lambda: urllib.request.urlopen(f"http://127.0.0.1:{desk.port}/", timeout=5).status)
+        status = await asyncio.to_thread(
+            lambda: urllib.request.urlopen(f"http://127.0.0.1:{desk.port}/", timeout=5).status
+        )
         assert status == 200
         assert api.spectated == 0
         start = await desk.page("start")
@@ -950,7 +962,9 @@ def test_a_double_click_on_open_takes_one_new_match(files):
 
 def test_a_broadcast_already_open_is_used_first(files):
     url = f"http://dist1-ord1.steamcontent.com/tv/{FIRST}_1"
-    api = Broadcasts({FIRST: long_match()}, broadcasts=[{"match_id": FIRST, "broadcast_url": url, "updated_at": 4_000_000_000}])
+    api = Broadcasts(
+        {FIRST: long_match()}, broadcasts=[{"match_id": FIRST, "broadcast_url": url, "updated_at": 4_000_000_000}]
+    )
 
     async def play(desk):
         await desk.open(await desk.page("start"), FIRST)
@@ -1132,7 +1146,9 @@ def test_a_match_opened_again_before_it_sent_anything_keeps_its_own_recording(fi
     evening(files, api, play)
 
     assert list(read_recording(files.recordings / f"{FIRST}.jsonl.gz")) == events
-    assert [path.name for path in files.recordings.iterdir()] == [f"{FIRST}.jsonl.gz"]  # and no ratings, as it aired without
+    assert [path.name for path in files.recordings.iterdir()] == [
+        f"{FIRST}.jsonl.gz"
+    ]  # and no ratings, as it aired without
 
 
 def test_a_match_stopped_while_its_address_is_asked_for_does_not_start(files):
@@ -1245,7 +1261,13 @@ def test_the_page_says_nothing_about_the_odds_when_they_were_not_asked_for(files
 
 # Settings over a restart
 
-CHOICES = [("delay", 45), ("mode", "manual"), ("display", "odds"), ("overlay_rejuv", True), ("names", ["Leviathan", "Cloud9"])]
+CHOICES = [
+    ("delay", 45),
+    ("mode", "manual"),
+    ("display", "odds"),
+    ("overlay_rejuv", True),
+    ("names", ["Leviathan", "Cloud9"]),
+]
 CHOSEN = {"delay_s": 45, "mode": "manual", "display": "odds", "overlay_rejuv": True, "team_names": ["Leviathan", "Cloud9"], "team_logos": ["leviathan.webp", "cloud9.webp"]}  # fmt: skip
 
 
@@ -1297,7 +1319,10 @@ def test_a_card_approved_by_hand_before_a_crash_still_needs_it_after(files):
     evening(files, api, play)
 
 
-@pytest.mark.parametrize("content", ["", "{", "[]", '{"mode": "loud"}', '{"delay_s": "soon"}', '{"delay_s": 1e999}', '{"team_names": ["one"]}'])
+@pytest.mark.parametrize(
+    "content",
+    ["", "{", "[]", '{"mode": "loud"}', '{"delay_s": "soon"}', '{"delay_s": 1e999}', '{"team_names": ["one"]}'],
+)
 def test_a_damaged_settings_file_is_set_aside_and_nothing_airs_by_itself(files, capsys, tmp_path, content):
     files.settings.write_text(content)
     files.stream_config = tmp_path / "stream.toml"
@@ -1310,7 +1335,10 @@ def test_a_damaged_settings_file_is_set_aside_and_nothing_airs_by_itself(files, 
             assert (shown["mode"], shown["display"], shown["overlay_rejuv"]) == ("manual", "cards", False)
             assert "Set the delay" in shown["warning"]
         await panel.send("names", value=["Leviathan", "Cloud9"])
-        assert "Set the delay" in (await start.until(lambda m: m["type"] == "settings" and m["team_names"][0] == "Leviathan"))["warning"]
+        assert (
+            "Set the delay"
+            in (await start.until(lambda m: m["type"] == "settings" and m["team_names"][0] == "Leviathan"))["warning"]
+        )
         await panel.send("delay", value=60)
         assert not (await start.until(lambda m: m["type"] == "settings" and m["delay_s"] == 60)).get("warning")
 
@@ -1337,7 +1365,11 @@ def test_a_lost_delay_is_asked_for_at_every_start_until_it_is_set(files, tmp_pat
     third = settings_shown(files, ("delay", 60))
     assert (third["mode"], third["delay_s"]) == ("manual", 60) and "warning" not in third
     last = settings_shown(files)
-    assert (last["mode"], last["delay_s"], last["team_names"]) == ("manual", 60, ["Leviathan", "Cloud9"]) and "warning" not in last
+    assert (last["mode"], last["delay_s"], last["team_names"]) == (
+        "manual",
+        60,
+        ["Leviathan", "Cloud9"],
+    ) and "warning" not in last
 
 
 def test_half_a_character_in_a_team_name_does_not_lock_the_pages_out(files):
@@ -1462,12 +1494,15 @@ def test_a_computer_without_one_of_the_addresses_of_localhost_can_still_watch(mo
     missing = (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.0.2.1", 0))  # an address no computer has
     monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [missing])
 
-    watch_module.check_port(0)
+    preflight.check_port(0)
 
 
 def test_a_port_that_is_not_allowed_is_not_called_used():
     refused = PermissionError(errno.EACCES, "Permission denied")
-    assert watch_module.port_problem(80, "--port", refused) == "port 80 cannot be used (Permission denied): choose another port with --port."
+    assert (
+        preflight.port_problem(80, "--port", refused)
+        == "port 80 cannot be used (Permission denied): choose another port with --port."
+    )
 
 
 @pytest.mark.parametrize("port", [99999, -1])
@@ -1475,16 +1510,18 @@ def test_a_port_that_does_not_exist_is_refused(browser, capsys, port):
     """Linux would take another one, and the page would be at another address than the one shown."""
     for ports, option in (((port,), "--port"), ((free_port(), port), "--viewer-port")):
         assert start_command(*ports) == 1
-        assert capsys.readouterr().err == f"error: port {port} does not exist: choose one from 0 to 65535 with {option}.\n"
+        assert (
+            capsys.readouterr().err == f"error: port {port} does not exist: choose one from 0 to 65535 with {option}.\n"
+        )
     with pytest.raises(WatchError, match=f"{port} does not exist"):
-        watch_module.check_port(port)
+        preflight.check_port(port)
     assert browser == []
 
 
 def test_a_mistake_in_a_config_file_is_one_error_line(browser, capsys, monkeypatch, tmp_path):
     config = tmp_path / "stream.toml"
     config.write_text("dleay_s = 30")
-    monkeypatch.setattr(watch_module, "load_stream_settings", lambda: load_stream_settings(config))
+    monkeypatch.setattr(preflight, "load_stream_settings", lambda: load_stream_settings(config))
 
     assert start_command(free_port()) == 1
     assert capsys.readouterr().err.startswith("error: a file in config/ has a mistake") and browser == []

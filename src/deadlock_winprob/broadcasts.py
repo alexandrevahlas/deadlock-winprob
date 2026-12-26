@@ -7,9 +7,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from deadlock_winprob.find_match import Fetch, fetch
 from deadlock_winprob.live_events import spectate
-from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.spectates import spectate_logged, spectates_left
+from deadlock_winprob.web import Fetch, fetch
 
 BROADCASTS_URL = "https://api.deadlock-api.com/v1/matches/live/urls"
 BROADCAST_MAX_AGE_S = 3600
@@ -30,7 +31,10 @@ def open_broadcasts(get: Fetch = fetch, now: float | None = None) -> dict[int, s
             match_id, url, age = int(entry["match_id"]), str(entry["broadcast_url"]), now - entry["updated_at"]
         except (KeyError, TypeError, ValueError, OverflowError):
             continue  # one bad entry must not cost a spectate for a match that is open
-        if re.fullmatch(rf"https?://[a-z0-9-]+\.steamcontent\.com/tv/{match_id}_\d+", url) and age < BROADCAST_MAX_AGE_S:
+        if (
+            re.fullmatch(rf"https?://[a-z0-9-]+\.steamcontent\.com/tv/{match_id}_\d+", url)
+            and age < BROADCAST_MAX_AGE_S
+        ):
             out[match_id] = url
     return out
 

@@ -1,10 +1,11 @@
-"""Hand-made runner rows and a small fitted model for the module 04 tests."""
+"""Hand-made runner rows and a small fitted model for the swing and card tests."""
 
 import copy
 from collections.abc import Callable
 
-from deadlock_winprob.model import Model, train
 from model_fixtures import even_state, synthetic_rows
+
+from deadlock_winprob.model import Model, train
 
 
 def fitted_model() -> Model:

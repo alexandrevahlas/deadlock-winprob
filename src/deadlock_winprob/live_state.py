@@ -1,4 +1,4 @@
-"""Turn live events into the module 01 GameState, one per second of game time.
+"""Turn live events into the GameState of features.py, one per second of game time.
 
 Rules found in recorded ranked matches (2026-12-19) and checked against the dump:
 - Stream team 2 is Team0 and team 3 is Team1.
@@ -44,6 +44,7 @@ import json
 import math
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -125,7 +126,8 @@ class MidBoss:
         }
 
     def info(self, t_s: int) -> dict[str, Any]:
-        """What viewers may see about this Mid Boss at second t_s, with teams as 0 (Team0) and 1 (Team1). Never a model input."""
+        """What viewers may see about this Mid Boss at second t_s, with teams as 0 (Team0) and 1 (Team1). Never a
+        model input."""
         window_end = None if self.first_pickup_s is None else self.first_pickup_s + REJUV_WINDOW_S
         if self.window_ended_s is not None and window_end is not None:
             window_end = min(window_end, self.window_ended_s)
@@ -166,7 +168,12 @@ class Urn:
 
     def info(self) -> dict[str, Any]:
         """The Soul Urn as viewers may see it, with the team as 0 or 1. Never a model input."""
-        return {"picked_s": self.picked_s, "team": TEAM_INDEX.get(self.team), "returned_s": self.returned_s, "souls": self.souls}
+        return {
+            "picked_s": self.picked_s,
+            "team": TEAM_INDEX.get(self.team),
+            "returned_s": self.returned_s,
+            "souls": self.souls,
+        }
 
 
 @dataclass
@@ -196,26 +203,27 @@ class Tracker:
 
     def apply(self, name: str, data: dict[str, Any], second: int) -> None:
         if "_entity_" in name:
-            self.apply_entity(name, data)
-        elif name in ("boss_killed", "rejuv_status", "hero_killed", "hud_announcement", "team_msg"):
-            key = (name, json.dumps(data, sort_keys=True))
-            if key in self.seen_messages:
-                return
+            self.apply_entity(data)
+            return
+        apply = {
+            "boss_killed": self.apply_boss_killed,
+            "rejuv_status": self.apply_rejuv,
+            "hero_killed": self.apply_hero_killed,
+            "hud_announcement": self.apply_announcement,
+            "team_msg": self.apply_team_msg,
+        }.get(name)
+        key = (name, json.dumps(data, sort_keys=True))
+        if apply is not None and key not in self.seen_messages:
             self.seen_messages.add(key)
-            if name == "boss_killed":
-                self.apply_boss_killed(data, second)
-            elif name == "hud_announcement":
-                if data.get("title") == RIFT_WARNING:
-                    self.rifts.append(Rift(appeared_s=second))
-            elif name == "team_msg":
-                self.apply_team_msg(data, second)
-            elif name == "hero_killed":
-                victim = data.get("entindex_victim")
-                if data.get("tick", 0) >= self.healthy_tick.get(victim, 0):  # not a death already over
-                    self.dead.add(victim)
-                    self.died_s[victim] = second
-            else:
-                self.apply_rejuv(data, second)
+            apply(data, second)
+
+    def of_type(self, entity_type: str, team: int | None = None) -> dict[int, dict[str, Any]]:
+        """The entities of a type by index, or only a team's."""
+        return {
+            i: e
+            for i, e in self.entities.items()
+            if self.entity_types[i] == entity_type and (team is None or e.get("team") == team)
+        }
 
     def rejoin(self) -> None:
         """A new connection: its snapshot replaces every entity. Deaths, boss kills and claims
@@ -225,7 +233,7 @@ class Tracker:
         self.last_tick.clear()
         self.clock_started = False
 
-    def apply_entity(self, name: str, data: dict[str, Any]) -> None:
+    def apply_entity(self, data: dict[str, Any]) -> None:
         index, delta, entity_type = data.get("entity_index"), data.get("delta"), data.get("entity_type")
         tick = data.get("tick", 0)
         if index is None or tick < self.last_tick.get(index, tick):
@@ -267,11 +275,9 @@ class Tracker:
 
     def maybe_dead(self) -> set[int]:
         """The pawns that a snapshot may show dead. Most have 0 health, but it can be 1, or some at the base."""
-        patrons = {e.get("team"): e.get("position") for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3"}
+        patrons = {e.get("team"): e.get("position") for e in self.of_type("boss_tier3").values()}
         out = set()
-        for index, pawn in self.entities.items():
-            if self.entity_types[index] != "player_pawn":
-                continue
+        for index, pawn in self.of_type("player_pawn").items():
             health, here, base = pawn.get("health", 0), pawn.get("position"), patrons.get(pawn.get("team"))
             at_base = bool(here and base) and math.dist(here[:2], base[:2]) < BASE_RADIUS
             low = health < RESPAWN_HEALTH_SHARE * pawn.get("max_health", 0)
@@ -286,16 +292,16 @@ class Tracker:
 
     def match_mode(self) -> int | None:
         """The match mode the game rules give (ECitadelMatchMode), None from a server that does not send it."""
-        return next((e.get("match_mode") for i, e in self.entities.items() if self.entity_types[i] == "game_rules_proxy"), None)
+        return next((rules.get("match_mode") for rules in self.of_type("game_rules_proxy").values()), None)
 
     def paused(self) -> bool:
-        return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
+        return any(rules.get("game_paused") for rules in self.of_type("game_rules_proxy").values())
 
     def pause_began(self, tick: int, game_time: float, rate: TickRate) -> int | None:
         """The second the current pause began, seen at this tick, None if the rules do not say. The ticks of
         earlier pauses are not game time; those of the current one are added to the total when it ends."""
-        for i, rules in self.entities.items():
-            if self.entity_types[i] == "game_rules_proxy" and rules.get("game_paused"):
+        for rules in self.of_type("game_rules_proxy").values():
+            if rules.get("game_paused"):
                 fields = [rules.get(name) for name in ("pause_start_tick", "total_paused_ticks", "game_start_time")]
                 if all(isinstance(value, (int, float)) for value in fields) and fields[0]:  # tick 0: not set
                     pause_start, earlier_pauses, game_start_s = fields
@@ -308,12 +314,22 @@ class Tracker:
             return None
         return self.entities[index].get("team")
 
+    def apply_hero_killed(self, data: dict[str, Any], second: int) -> None:
+        victim = data.get("entindex_victim")
+        if data.get("tick", 0) >= self.healthy_tick.get(victim, 0):  # not a death already over
+            self.dead.add(victim)
+            self.died_s[victim] = second
+
+    def apply_announcement(self, data: dict[str, Any], second: int) -> None:
+        if data.get("title") == RIFT_WARNING:
+            self.rifts.append(Rift(appeared_s=second))
+
     def apply_boss_killed(self, data: dict[str, Any], second: int) -> None:
         owner, objective = data.get("objective_team"), data.get("objective_id")
         if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
             self.base_guardian_kills[(owner, objective)] += 1
         elif owner in (TEAM0, TEAM1) and objective == PATRON_OBJECTIVE:
-            patrons = [i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner]
+            patrons = self.of_type("boss_tier3", owner)
             self.destroyed.update(patrons)
             self.between_phases.update(patrons)
         elif owner == MID_BOSS_TEAM:
@@ -399,27 +415,15 @@ class Tracker:
 
     def accounts(self, team: int) -> tuple[int, ...]:
         """Account ids of the team's players, from their player_controller steam_id (for the pre-game ratings)."""
-        return tuple(
-            int(e["steam_id"])
-            for i, e in self.entities.items()
-            if self.entity_types[i] == "player_controller" and e.get("team") == team and e.get("steam_id")
-        )
+        return tuple(int(e["steam_id"]) for e in self.of_type("player_controller", team).values() if e.get("steam_id"))
 
     def team_state(self, team: int) -> TeamState:
         other = TEAM1 if team == TEAM0 else TEAM0
-        controllers = {
-            i: e for i, e in self.entities.items() if self.entity_types[i] == "player_controller" and e.get("team") == team
-        }
-        players = list(controllers.values())
-        pawns = [i for i, e in self.entities.items() if self.entity_types[i] == "player_pawn" and e.get("team") == team]
+        controllers = self.of_type("player_controller", team)
+        pawns = self.of_type("player_pawn", team)
         buildings: dict[str, int] = {}
         for entity_type, (feature, count, _) in BUILDINGS.items():
-            standing = sum(
-                1
-                for i, e in self.entities.items()
-                if self.entity_types[i] == entity_type and e.get("team") == other and i not in self.destroyed
-            )
-            buildings[feature] = count - standing
+            buildings[feature] = count - sum(i not in self.destroyed for i in self.of_type(entity_type, other))
         base_guardians = sum(
             1
             for (owner, _), kills in self.base_guardian_kills.items()
@@ -432,16 +436,15 @@ class Tracker:
                 if controller is not None:
                     died_s[controller] = self.died_s[i]
         return TeamState(
-            net_worth=sum(p.get("net_worth", 0) for p in players),
-            kills=sum(p.get("kills", 0) for p in players),
+            net_worth=sum(p.get("net_worth", 0) for p in controllers.values()),
+            kills=sum(p.get("kills", 0) for p in controllers.values()),
             heroes_alive=sum(i not in self.dead for i in pawns),
             barrack_bosses=base_guardians,
             mid_boss_claims=self.mid_boss_claims[team],
             last_mid_boss_claim_s=self.last_claim_s.get(team),
             mid_boss_kills=self.mid_boss_kills[team],
             players=tuple(
-                PlayerState(hero_id=p.get("hero_id", NO_HERO), died_s=died_s.get(i))
-                for i, p in controllers.items()
+                PlayerState(hero_id=p.get("hero_id", NO_HERO), died_s=died_s.get(i)) for i, p in controllers.items()
             ),
             **buildings,
         )
@@ -471,6 +474,82 @@ def _apply_order(item: tuple[str, dict[str, Any]]) -> int:
     return 0 if "_entity_" in name else 1 if name == "boss_killed" else 2
 
 
+class _Seconds:
+    """The seconds of a timeline: the one being filled and the last one written."""
+
+    def __init__(self, tracker: Tracker) -> None:
+        self.tracker = tracker
+        self.rate = TickRate()
+        self.pending: list[tuple[str, dict[str, Any]]] = []  # the events of a tick, until its tick_end
+        self.current: int | None = None  # the second being filled
+        self.written: int | None = None
+        self.last_tick: int | None = None
+        self.rejoined = False
+
+    def write(self) -> Iterator[GameState]:
+        """The second being filled, unless it was written before."""
+        if self.current is not None and (self.written is None or self.current > self.written):
+            self.written = self.current
+            yield self.tracker.state(self.current)
+
+    def rejoin(self) -> Iterator[GameState]:
+        """A reconnect: the server starts again with a full snapshot."""
+        yield from self.write()
+        self.tracker.rejoin()
+        self.pending, self.rejoined = [], True
+
+    def gap(self, second: int) -> Iterator[Gap]:
+        yield Gap(from_s=self.current, to_s=second)
+        if second > self.current + 1:
+            self.tracker.forget_buffs()
+
+    def apply_pending(self, second: int) -> None:
+        # Entities first, so a boss kill in the same tick can look up the killer's team.
+        for name, payload in sorted(self.pending, key=_apply_order):
+            with suppress(TypeError, ValueError, AttributeError):  # a field of an unexpected type
+                self.tracker.apply(name, payload, second)
+        self.pending = []
+
+    def end_tick(self, tick: int, game_time: float) -> Iterator[GameState | Gap]:
+        """Apply the events of the tick. The tracker's winner is set if a Core fell in it."""
+        tracker, clock_was_running = self.tracker, self.tracker.clock_started
+        second = int(game_time // 1)
+        if clock_was_running and self.current is not None and self.last_tick is not None:
+            if tracker.paused():
+                # The server's game_time runs on during a pause and jumps back on resume.
+                second = self.current
+            if second > self.current:
+                yield from self.write()
+            if tick - self.last_tick > self.rate.per_s:
+                yield from self.gap(second)
+        self.apply_pending(second)
+        if tracker.winner is not None or not tracker.clock_started:
+            return
+        came_back = False
+        if not clock_was_running:
+            if tracker.paused() and (began := tracker.pause_began(tick, game_time, self.rate)) is not None:
+                second = began  # joined during a pause: game_time is already past it, and will jump back
+            came_back = self.rejoined and self.current is not None
+            yield from self.join(second, came_back)
+        if tracker.unsure and second >= tracker.unsure_until_s:
+            tracker.unsure = set()
+        self.current = second if self.current is None else max(self.current, second)
+        if came_back and tracker.paused():
+            yield from self.write()  # nothing more comes for this second until the pause is over
+        self.last_tick = tick if self.last_tick is None else max(self.last_tick, tick)
+
+    def join(self, second: int, came_back: bool) -> Iterator[Gap]:
+        """The clock is known from this second on, for the first time or after a reconnect."""
+        if came_back:
+            missed = second > self.current + 1
+            self.rejoined = False
+            yield from self.gap(second)
+        else:
+            missed = self.current is None and second >= DEATHS_MATTER_FROM_S
+        if missed:
+            self.tracker.unsure, self.tracker.unsure_until_s = self.tracker.maybe_dead(), second + LONGEST_DEATH_S
+
+
 def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iterator[GameState | Gap | End]:
     """GameState for every second of game time, in order, a Gap wherever ticks are missing, and End.
 
@@ -480,17 +559,11 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
     example its Mid Bosses, when a GameState is yielded: it holds that state then.
     """
     tracker = Tracker() if tracker is None else tracker
-    pending: list[tuple[str, dict[str, Any]]] = []
-    current: int | None = None  # the second being filled
-    written: int | None = None  # the last second yielded
-    last_tick: int | None = None
-    rejoined = False
-    rate = TickRate()
+    seconds = _Seconds(tracker)
     error = "the stream stopped before end"
-    for event in without_strays(events, rate):
+    for event in without_strays(events, seconds.rate):
         if event.name == "end":
-            if current is not None and (written is None or current > written):
-                yield tracker.state(current)
+            yield from seconds.write()
             yield End()
             return
         if event.name == "error":
@@ -500,62 +573,13 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
         if data is None:
             continue
         if event.name == "message" and data.get("status") == "connected" and tracker.clock_started:
-            # A reconnect: the server starts again with a full snapshot.
-            if current is not None and (written is None or current > written):
-                yield tracker.state(current)
-                written = current
-            tracker.rejoin()
-            pending, rejoined = [], True
-            continue
-        if event.name != "tick_end":
-            pending.append((event.name, data))
-            continue
-        tick, game_time = data.get("tick"), data.get("game_time")
-        if not isinstance(tick, int) or not isinstance(game_time, (int, float)):
-            continue
-        second = int(game_time // 1)
-        if tracker.clock_started and current is not None and last_tick is not None:
-            if tracker.paused():
-                # The server's game_time runs on during a pause and jumps back on resume.
-                second = current
-            if second > current and (written is None or current > written):
-                yield tracker.state(current)
-                written = current
-            if tick - last_tick > rate.per_s:
-                yield Gap(from_s=current, to_s=second)
-                if second > current + 1:
-                    tracker.forget_buffs()
-        clock_was_running = tracker.clock_started
-        # Entities first, so a boss kill in the same tick can look up the killer's team.
-        for name, payload in sorted(pending, key=_apply_order):
-            try:
-                tracker.apply(name, payload, second)
-            except (TypeError, ValueError, AttributeError):
-                continue  # a field of an unexpected type
-        pending = []
-        if tracker.winner is not None:
-            yield End(winner=tracker.winner)
-            return
-        if not tracker.clock_started:
-            continue
-        if not clock_was_running and tracker.paused() and (began := tracker.pause_began(tick, game_time, rate)) is not None:
-            second = began  # joined during a pause: game_time is already past it, and will jump back
-        came_back = not clock_was_running and rejoined and current is not None
-        if came_back:
-            yield Gap(from_s=current, to_s=second)
-            rejoined = False
-            if second > current + 1:
-                tracker.forget_buffs()
-        joined_late = not clock_was_running and current is None and second >= DEATHS_MATTER_FROM_S
-        if joined_late or (came_back and second > current + 1):
-            tracker.unsure, tracker.unsure_until_s = tracker.maybe_dead(), second + LONGEST_DEATH_S
-        if tracker.unsure and second >= tracker.unsure_until_s:
-            tracker.unsure = set()
-        current = second if current is None else max(current, second)
-        if came_back and tracker.paused() and (written is None or current > written):
-            yield tracker.state(current)  # nothing more comes for this second until the pause is over
-            written = current
-        last_tick = tick if last_tick is None else max(last_tick, tick)
-    if current is not None and (written is None or current > written):
-        yield tracker.state(current)
+            yield from seconds.rejoin()
+        elif event.name != "tick_end":
+            seconds.pending.append((event.name, data))
+        elif isinstance(data.get("tick"), int) and isinstance(data.get("game_time"), (int, float)):
+            yield from seconds.end_tick(data["tick"], data["game_time"])
+            if tracker.winner is not None:
+                yield End(winner=tracker.winner)
+                return
+    yield from seconds.write()
     yield End(error=error)

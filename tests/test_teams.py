@@ -16,7 +16,8 @@ from websockets.exceptions import InvalidStatus
 from deadlock_winprob import stream_server
 from deadlock_winprob.cards import HEADERS, TEAM_CAUSES, icon_name
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from deadlock_winprob.stream_server import StreamServer, allowed_origins, asset
+from deadlock_winprob.static_files import allowed_origins, asset
+from deadlock_winprob.stream_server import StreamServer
 from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, STARTING_TEAMS, load_teams
 
 ROOT = Path(__file__).parent.parent
@@ -126,14 +127,14 @@ def test_a_team_list_that_cannot_be_saved_changes_nothing_and_says_why(tmp_path,
 
 
 def test_a_write_cut_midway_leaves_the_old_team_list_whole(tmp_path, monkeypatch):
-    s, write = server(tmp_path), Path.write_text
+    s, write = server(tmp_path), Path.write_bytes
     add(s, "Évol")
 
-    def cut(path: Path, text: str) -> None:
-        write(path, text[:5])
+    def cut(path: Path, content: bytes) -> None:
+        write(path, content[:5])
         raise OSError("disk full")
 
-    monkeypatch.setattr(Path, "write_text", cut)
+    monkeypatch.setattr(Path, "write_bytes", cut)
     add(s, "Another", logo=None)
 
     assert list(load_teams(tmp_path / "teams.json")) == ["Évol"]
@@ -250,7 +251,7 @@ def test_the_running_server_keeps_the_list_tells_every_panel_and_refuses_other_w
 
 
 def teams_message(*names: str, error: str = "") -> dict:
-    return {"type": "teams", "teams": {name: "" for name in names}, "error": error}
+    return {"type": "teams", "teams": dict.fromkeys(names, ""), "error": error}
 
 
 def test_the_panel_page_lists_the_teams_and_sends_a_pick():
@@ -258,7 +259,7 @@ def test_the_panel_page_lists_the_teams_and_sends_a_pick():
         pytest.skip("node is not installed")
     messages = [StreamSettings(team_names=["Évol", "Typed"]).public(), teams_message("Évol", "Zed")]
     run = subprocess.run(
-        [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend" / "panel.html"],
+        [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend"],
         input=json.dumps({"messages": messages, "pick": [1, "Zed"]}),
         capture_output=True,
         text=True,
@@ -277,7 +278,9 @@ def test_the_shipped_icons_are_set_for_headers_that_cards_use():
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
 
-    assert set(icons) - EMBLEMS <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
+    assert set(icons) - EMBLEMS <= {
+        icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)
+    } | {HEADERS["Mid Boss stolen"]}
     assert {icon_name(cause, team) for cause in objectives for team in (0, 1)} <= set(icons)
 
 
@@ -292,7 +295,11 @@ def test_every_card_header_is_in_the_icon_settings():
 
 def test_the_icons_and_starting_logos_ship_with_the_repo_and_logos_added_on_the_panel_do_not():
     named = {*load_stream_settings().icons.values(), *load_teams(STARTING_TEAMS).values()}
-    listed = subprocess.run(["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True)
+    listed = subprocess.run(
+        ["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
 
     assert {Path(file).name for file in listed.stdout.splitlines()} == named | {"README.md"}
-    assert subprocess.run(["git", "check-ignore", "-q", "frontend/assets/team-0123456789ab.png"], cwd=ROOT).returncode == 0
+    assert (
+        subprocess.run(["git", "check-ignore", "-q", "frontend/assets/team-0123456789ab.png"], cwd=ROOT).returncode == 0
+    )

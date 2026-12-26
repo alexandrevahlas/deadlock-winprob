@@ -1,17 +1,17 @@
-"""The start page, the notice about the sides and the test card, in a real browser (brief 19, part B)."""
+"""The start page, the notice about the sides and the test card, in a real browser."""
 
 from functools import cache
 from pathlib import Path
 
 import pytest
-
-from deadlock_winprob.live_events import NOT_SENT
-from deadlock_winprob.start import TEST_CARD
 from dial_fixtures import NAMES, settings
 from pages import needs_browser, play
 from test_dial_page import SCENES as CARDS
 from test_panel_page import GAME, NOW_S, SPLIT, rejuv, scene, swing, tick
 from test_start_pages import ID, MATCH, OPEN, WALKER, YES, click
+
+from deadlock_winprob.live_events import NOT_SENT
+from deadlock_winprob.start import TEST_CARD
 
 pytestmark = needs_browser
 START_LOOK = (Path(__file__).parent / "start_look.js").read_text()
@@ -20,7 +20,11 @@ WIDTHS = (640, 1000, 1101, 1440, 1920)
 SWAPPED = "The sides look swapped. 6 of the players on Sapphire last played for Leviathan."
 OVERLAY_LINK = "http://127.0.0.1:{port}/overlay.html"
 
-TEAMS = {"type": "teams", "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png", "Cloud9": "cloud9.webp"}, "error": ""}
+TEAMS = {
+    "type": "teams",
+    "teams": {"Leviathan": "leviathan.webp", "Buff Enjoyers": "buff_enjoyers.png", "Cloud9": "cloud9.webp"},
+    "error": "",
+}
 READY = {"type": "status", "overlays": 1, "spectates_left": 6, "test_card": False, "feed": "live"}
 NONE = {**MATCH, "match_id": None, "state": "none", "night_shift": "", "viewer_port": 8780}
 LIVE = {**MATCH, "night_shift": "On: 11 of 12 players known", "viewer_port": 8780}
@@ -40,8 +44,10 @@ PICTURE = """
     document.getElementById("team-logo").files = chosen.files;
     document.getElementById("team-logo").dispatchEvent(new Event("change", {bubbles: true}));
 """
-SVG = "'<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>'"
-CLIPBOARD = "Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async (text) => { %s }}})"
+SVG = '\'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\''
+CLIPBOARD = (
+    "Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async (text) => { %s }}})"
+)
 
 
 def write(field, value):
@@ -55,8 +61,12 @@ def pick(field, text):
 
 def page(*steps, match=NONE, size=(1440, 900), **changes):
     """Steps are the JavaScript to run, or the messages to send, one after the other."""
-    steps = [{"run": s} if isinstance(s, str) else {"messages": s} if isinstance(s, list) else s for s in steps or ([],)]
-    one = scene(TEAMS, match, READY, page="start.html", steps=[{"at": 1 + i, **step} for i, step in enumerate(steps)], **changes)
+    steps = [
+        {"run": s} if isinstance(s, str) else {"messages": s} if isinstance(s, list) else s for s in steps or ([],)
+    ]
+    one = scene(
+        TEAMS, match, READY, page="start.html", steps=[{"at": 1 + i, **step} for i, step in enumerate(steps)], **changes
+    )
     return {**one, "look": START_LOOK, "size": list(size)}
 
 
@@ -180,7 +190,9 @@ def test_the_page_says_what_is_ready_before_a_match():
     assert "1 left this hour" in last_one["page"] and "The overlay is open in 0 places" in last_one["page"]
     assert "0 left this hour" in none_left["page"] and "The overlay is open in 2 places" in none_left["page"]
     assert not none_left["controls"]["open"]["disabled"]  # a match somebody already watches costs nothing
-    assert {"open", "match", "night-shift", "delay", "copy", "test-card", "sample", "public", "swap"} <= set(ready["controls"])
+    assert {"open", "match", "night-shift", "delay", "copy", "test-card", "sample", "public", "swap"} <= set(
+        ready["controls"]
+    )
     assert not {"stop", "again", "swap-sides", "keep-sides", "next-teams"} & set(ready["controls"])
 
 
@@ -200,7 +212,11 @@ def test_a_live_match_shows_its_clock_the_switch_and_the_way_to_the_other_pages(
     assert "0:42" in clock["page"] and "158000001" in clock["page"] and "11 of 12 players known" in clock["page"]
     assert clock["controls"]["panel"]["href"].endswith("/panel.html")
     assert clock["controls"]["viewer"]["href"].endswith(":8780/")
-    assert clock["controls"]["night-shift"]["disabled"] and clock["controls"]["test-card"]["disabled"] and clock["controls"]["sample"]["disabled"]
+    assert (
+        clock["controls"]["night-shift"]["disabled"]
+        and clock["controls"]["test-card"]["disabled"]
+        and clock["controls"]["sample"]["disabled"]
+    )
     assert "stop" in clock["controls"] and clock["controls"]["open"]["text"] == "Switch"
 
 
@@ -268,7 +284,11 @@ def test_the_delay_is_sent_only_from_0_to_600():
     _, over, empty, _ = views("delay")
 
     assert sent("delay") == [{"cmd": "delay", "value": 60}, {"cmd": "delay", "value": 0}]
-    assert "from 0 to 600" in over["page"] and "from 0 to 600" in empty["page"] and "from 0 to 600" not in views("delay")[-1]["page"]
+    assert (
+        "from 0 to 600" in over["page"]
+        and "from 0 to 600" in empty["page"]
+        and "from 0 to 600" not in views("delay")[-1]["page"]
+    )
 
 
 def test_the_delay_says_what_it_counts_from_and_how_to_find_it_during_a_match():
@@ -389,16 +409,23 @@ def test_the_picks_for_the_next_match_are_used_once():
 def test_a_new_team_shows_its_picture_and_is_picked_once_it_is_saved():
     form, filled, saved, listed = views("add a team")
 
-    assert {"team-name", "team-logo", "save-team", "cancel-team"} <= set(form["controls"]) and "remove-team" not in form["controls"]
+    assert {"team-name", "team-logo", "save-team", "cancel-team"} <= set(
+        form["controls"]
+    ) and "remove-team" not in form["controls"]
     assert len(filled["logos"]) == len(form["logos"]) + 1  # a preview
     [add] = saved["sent"]
-    assert (add["cmd"], add["value"]["name"], add["value"]["file"]) == ("add_team", "New Team", "new.svg") and add["value"]["data"]
+    assert (add["cmd"], add["value"]["name"], add["value"]["file"]) == ("add_team", "New Team", "new.svg") and add[
+        "value"
+    ]["data"]
     assert listed["sent"][1:] == [{"cmd": "pick_team", "value": {"side": 1, "name": "New Team"}}]
     assert "team-name" not in listed["controls"]
 
 
 def test_a_team_added_for_the_next_match_waits_for_it():
-    assert sent("add a team for the next match") == [{"cmd": "add_team", "value": {"name": "New Team"}}, {**OPEN, "teams": [NAMES[0], "New Team"]}]
+    assert sent("add a team for the next match") == [
+        {"cmd": "add_team", "value": {"name": "New Team"}},
+        {**OPEN, "teams": [NAMES[0], "New Team"]},
+    ]
 
 
 def test_a_team_that_was_not_saved_says_why_and_keeps_the_form():
@@ -429,9 +456,15 @@ def test_the_overlay_link_is_copied_and_can_be_dragged_into_obs():
     ready, copied = views("copy")
     link = ready["controls"]["copy"]["href"]
 
-    assert copied["copied"].endswith("/overlay.html") and copied["copied"].startswith("http://localhost:") and "Copied" in copied["page"]
+    assert (
+        copied["copied"].endswith("/overlay.html")
+        and copied["copied"].startswith("http://localhost:")
+        and "Copied" in copied["page"]
+    )
     assert link.startswith(copied["copied"] + "?")
-    assert {"layer-name=Win%20probability", "layer-width=1920", "layer-height=1080"} == set(link.split("?")[1].split("&"))
+    assert {"layer-name=Win%20probability", "layer-width=1920", "layer-height=1080"} == set(
+        link.split("?")[1].split("&")
+    )
     assert "/overlay.html" in views("copy refused")[-1]["page"]  # to copy by hand
 
 
@@ -455,7 +488,10 @@ def test_the_recorded_match_is_started_and_stopped_and_never_called_live():
 def test_use_only_fills_in_the_id():
     _, listed, used = views("public")
 
-    assert [line.split(" Use")[0] for line in listed["public"]] == ["Ranked 22 min in Dynamo, Seven Vyper, Abrams", "Unranked 4 min in Haze <b>Lash</b>"]
+    assert [line.split(" Use")[0] for line in listed["public"]] == [
+        "Ranked 22 min in Dynamo, Seven Vyper, Abrams",
+        "Unranked 4 min in Haze <b>Lash</b>",
+    ]
     assert NIGHT_SHIFT_ONLY in listed["page"]
     assert used["controls"]["match"]["value"] == "158000007" and used["sent"] == [{"cmd": "public"}]
     assert "The list could not be read." in views("public, none")[-1]["page"]
@@ -513,7 +549,11 @@ def test_the_panel_offers_only_keep_when_the_teams_are_wrong():
 def test_the_panel_keeps_the_picks_and_swap_and_leaves_the_list_to_the_start_page():
     opened, swapped = on_panel()["teams"]
 
-    assert "Swap sides" in opened["page"] and "add team" not in opened["page"].lower() and "remove" not in opened["page"].lower()
+    assert (
+        "Swap sides" in opened["page"]
+        and "add team" not in opened["page"].lower()
+        and "remove" not in opened["page"].lower()
+    )
     assert swapped["sent"] == [{"cmd": "swap_sides"}]
 
 
@@ -525,13 +565,31 @@ REAL = swing("walker", 0.322, 0.562, WALKER)
 MARKED = {"test": True}
 
 OVERLAY = {
-    "test card": scene(ON, page="overlay.html", steps=[{"at": 2}, {"at": 59}, {"at": 60, "messages": [OFF]}, {"at": 62, "messages": [REAL]}]),
-    "test card, then cut off": scene(ON, page="overlay.html", steps=[{"at": 2, "run": "overlaySocket.onclose()"}, {"at": 5}, {"at": 6, "messages": [REAL]}]),
+    "test card": scene(
+        ON,
+        page="overlay.html",
+        steps=[{"at": 2}, {"at": 59}, {"at": 60, "messages": [OFF]}, {"at": 62, "messages": [REAL]}],
+    ),
+    "test card, then cut off": scene(
+        ON,
+        page="overlay.html",
+        steps=[{"at": 2, "run": "overlaySocket.onclose()"}, {"at": 5}, {"at": 6, "messages": [REAL]}],
+    ),
     "test card and a card": scene(ON, page="overlay.html", steps=[{"at": 2, "messages": [REAL]}, {"at": 5}]),
     "odds display": scene(ON, page="overlay.html", display="odds"),
-    "sample": scene({**REAL, **MARKED}, page="overlay.html", steps=[{"at": 2}, {"at": 12, "messages": [{**REAL, "id": "next"}]}]),
-    "sample line": scene({**tick(NOW_S, 0.9), **MARKED}, {**rejuv(NOW_S, SPLIT, [1, 2]), **MARKED}, page="overlay.html", display="odds", overlay_rejuv=True),
-    "real line": scene(tick(NOW_S, 0.9), rejuv(NOW_S, SPLIT, [1, 2]), page="overlay.html", display="odds", overlay_rejuv=True),
+    "sample": scene(
+        {**REAL, **MARKED}, page="overlay.html", steps=[{"at": 2}, {"at": 12, "messages": [{**REAL, "id": "next"}]}]
+    ),
+    "sample line": scene(
+        {**tick(NOW_S, 0.9), **MARKED},
+        {**rejuv(NOW_S, SPLIT, [1, 2]), **MARKED},
+        page="overlay.html",
+        display="odds",
+        overlay_rejuv=True,
+    ),
+    "real line": scene(
+        tick(NOW_S, 0.9), rejuv(NOW_S, SPLIT, [1, 2]), page="overlay.html", display="odds", overlay_rejuv=True
+    ),
     "left": scene(ON, page="overlay.html", card_side="left", card_edge_px=30),
 }
 
@@ -567,18 +625,26 @@ def test_everything_of_the_recorded_match_says_test_and_nothing_real_does():
     marked, real = on_overlay()["sample"]
 
     assert "TEST" in marked["card"]["text"] and "TEST" not in real["card"]["text"]
-    assert on_overlay()["sample line"][0]["page"].count("TEST") == 2 and "TEST" not in on_overlay()["real line"][0]["page"]
+    assert (
+        on_overlay()["sample line"][0]["page"].count("TEST") == 2 and "TEST" not in on_overlay()["real line"][0]["page"]
+    )
 
 
 def test_the_test_card_takes_all_the_room_a_card_can_take():
     """Its place is right only if every other card fits in it. With names of two lines, the most a team name can take."""
     names = {"team_names": LONG}
-    cards = [{**one, "settings": settings(**names), "at": [2.5], "frame_ms": None, "shot": False} for one in CARDS.values() if "steps" not in one]
+    cards = [
+        {**one, "settings": settings(**names), "at": [2.5], "frame_ms": None, "shot": False}
+        for one in CARDS.values()
+        if "steps" not in one
+    ]
     [test], *others = play([{**cards[0], "messages": [ON]}, *cards])
 
     top = min(view["card"]["top"] for [view] in others if view["shown"])
     assert test["card"]["top"] <= top
-    assert {(view["card"]["right"], view["card"]["bottom"]) for [view] in others if view["shown"]} == {(test["card"]["right"], test["card"]["bottom"])}
+    assert {(view["card"]["right"], view["card"]["bottom"]) for [view] in others if view["shown"]} == {
+        (test["card"]["right"], test["card"]["bottom"])
+    }
 
 
 def test_the_test_card_stands_where_the_settings_put_the_cards():

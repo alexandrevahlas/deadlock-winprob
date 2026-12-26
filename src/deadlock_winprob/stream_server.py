@@ -12,11 +12,8 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 
 import argparse
 import asyncio
-import errno
-import hashlib
 import json
 import math
-import os
 import re
 import threading
 import time
@@ -24,13 +21,10 @@ import traceback
 import urllib.error
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import suppress
-from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Protocol
 
 from websockets.asyncio.server import ServerConnection, broadcast, serve
-from websockets.datastructures import Headers
-from websockets.http11 import Request, Response
 
 from deadlock_winprob.card_log import CardLog
 from deadlock_winprob.delivery import (
@@ -46,9 +40,11 @@ from deadlock_winprob.delivery import (
     save_settings,
 )
 from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, clock_of_same_match, noted
+from deadlock_winprob.files import append_line, reason
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
+    WARNING,
     GaveUp,
     NotBack,
     RawEvent,
@@ -62,31 +58,21 @@ from deadlock_winprob.live_runner import DEFAULT_MODEL, Players, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.sides import swapped_sides, wrong_teams
+from deadlock_winprob.static_files import ASSETS, PAGES_MESSAGE, allowed_origins, static_page
 from deadlock_winprob.swings import SwingConfig, load_config
-from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
+from deadlock_winprob.teams import (
+    STARTING_TEAMS,
+    TEAMS_FILE,
+    clean_name,
+    load_teams,
+    save_logo,
+    save_teams,
+)
 
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-PAGES = {f"/{name}": name for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")}
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
-ASSETS = FRONTEND / "assets"
-FONTS = FRONTEND / "fonts"
-FONT_TYPES = {".ttf": "font/ttf"}
-# A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
-ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
+PORT = 8765
 RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
-WARNING = "warning"  # an event from this program, not from the live feed
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
-
-
-def pages_version(folder: Path) -> str:
-    files = [path for path in sorted(folder.rglob("*")) if path.suffix in CONTENT_TYPES]
-    return hashlib.sha256(b"".join(path.read_bytes() for path in files)).hexdigest()[:12]
-
-
-# The first message of every connection. A page left open while the program was updated and started again
-# finds another version than its own, and loads its new files.
-PAGES_MESSAGE = json.dumps({"type": "pages", "version": pages_version(FRONTEND)})
 
 
 def sync_offset(stream_clock_s: float, feed_clock_s: float) -> dict[str, float]:
@@ -110,24 +96,6 @@ def parse_clock(text: str) -> float:
 
 
 GAME_CLOCK = re.compile(r"([0-9]{1,3}):([0-5][0-9])")
-
-
-def reason(error: Exception) -> str:
-    """Why a file could not be written, in words: "No space left on device"."""
-    return (error.strerror if isinstance(error, OSError) else None) or str(error)
-
-
-def append_line(path: Path, line: str) -> None:
-    """Add a line to a file, whole or not at all: half of one, left by a full disk, would damage the next."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    old = path.read_bytes() if path.exists() else b""
-    cut = bool(old) and not old.endswith(b"\n")  # a crash left half a line
-    data = (("\n" if cut else "") + line + "\n").encode()
-    with path.open("ab", buffering=0) as f:
-        size = f.tell()
-        if f.write(data) < len(data):
-            f.truncate(size)
-            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
 class StreamServer:
@@ -155,7 +123,8 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
-        self.swung_at: dict[str, float] = {}  # swing id -> where its delay counts from, for the cards waiting in manual mode
+        # Swing id -> where its delay counts from, for the cards waiting in manual mode.
+        self.swung_at: dict[str, float] = {}
         self.card_log = CardLog(settings.card_s)
         self.clock = FeedClock()
         self.on_panels = Shown(self.clock)
@@ -165,7 +134,8 @@ class StreamServer:
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
-        self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
+        # The last tick and rejuv the overlays got, for one that connects late.
+        self.on_stream: dict[str, dict[str, Any]] = {}
         self.starts: set[ServerConnection] = set()  # start pages, which show the settings too
         self.last_teams: dict[int, str] = {}  # account id -> the team they last played for, for this match
         self.players: Players = ((), ())
@@ -174,6 +144,22 @@ class StreamServer:
         self.wrong_teams = False  # it says that a team is wrong: swapping would not help
         self.testing = False  # the recorded match plays: everything says TEST, with no delay
         self.test_card: dict[str, Any] | None = None
+        self.commands: dict[str, Callable[[Any], None]] = {
+            "send": self.send_card,
+            "drop": self.drop_card,
+            "mode": self.set_mode,
+            "delay": self.set_delay,
+            "display": self.set_display,
+            "names": self.rename,
+            "pick_team": self.pick_team,
+            "add_team": self.add_team,
+            "remove_team": self.remove_team,
+            "swap_sides": lambda _: self.swap_sides(),
+            "keep_sides": lambda _: self.keep_sides(),
+            "overlay_rejuv": self.show_rejuv,
+            "note": self.add_note,
+            "sync": self.sync,
+        }
 
     def reset(self, notes: Path | None, same_match: bool = False, testing: bool = False) -> None:
         """Forget the match shown so far, before another one: its cards, what waits, and its notes file. The
@@ -340,70 +326,94 @@ class StreamServer:
         self.check_sides()
 
     def command(self, message: Any) -> None:
-        if not isinstance(message, dict):
+        """What a page asks for, {"cmd": ..., "value": ...}. Anything malformed changes nothing."""
+        if isinstance(message, dict) and (run := self.commands.get(message.get("cmd"))) is not None:
+            run(message.get("value"))
+
+    def send_card(self, card_id: Any) -> None:
+        for passed in self.gate.send(str(card_id)):
+            self.delay.push(passed, self.swung_at.pop(passed["id"]))  # from the swing, not from the click
+        self.send_status()
+
+    def drop_card(self, card_id: Any) -> None:
+        if str(card_id) in self.gate.pending():
+            self.card_log.settle(str(card_id), "dropped")
+        self.gate.drop(str(card_id))
+        self.swung_at.pop(str(card_id), None)
+        self.send_status()
+
+    def set_mode(self, mode: Any) -> None:
+        self.gate.set_mode(str(mode))
+        self.settings.mode = self.gate.mode
+        self.send_settings()
+
+    def set_delay(self, seconds: Any) -> None:
+        delay_s = float(seconds)
+        if not math.isfinite(delay_s) or not 0 <= delay_s <= MAX_DELAY_S:
             return
-        cmd, value = message.get("cmd"), message.get("value")
-        if cmd == "send":
-            for passed in self.gate.send(str(value)):
-                self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
-            self.send_status()
-        elif cmd == "drop":
-            if str(value) in self.gate.pending():
-                self.card_log.settle(str(value), "dropped")
-            self.gate.drop(str(value))
-            self.swung_at.pop(str(value), None)
-            self.send_status()
-        elif cmd == "mode":
-            self.gate.set_mode(str(value))
-            self.settings.mode = self.gate.mode
+        self.settings.delay_s = delay_s
+        self.warning = ""
+        if not self.testing:
+            self.delay.set_delay(delay_s)
+        self.send_settings()
+
+    def set_display(self, display: Any) -> None:
+        if display in DISPLAYS:
+            self.settings.display = display
             self.send_settings()
-        elif cmd == "delay":
-            delay = float(value)
-            if not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S:
-                return
-            self.settings.delay_s = delay
-            self.warning = ""
-            if not self.testing:
-                self.delay.set_delay(self.settings.delay_s)
-            self.send_settings()
-        elif cmd == "display" and value in DISPLAYS:
-            self.settings.display = value
-            self.send_settings()
-        elif cmd == "names" and isinstance(value, list) and len(value) == 2:
-            self.set_names([clean_name(v) or old for v, old in zip(value, self.settings.team_names)])
-        elif cmd == "pick_team" and isinstance(value, dict) and value.get("side") in (0, 1) and value.get("name") in self.teams:
+
+    def rename(self, names: Any) -> None:
+        if isinstance(names, list) and len(names) == 2:
+            self.set_names([clean_name(new) or old for new, old in zip(names, self.settings.team_names)])
+
+    def pick_team(self, pick: Any) -> None:
+        if isinstance(pick, dict) and pick.get("side") in (0, 1) and pick.get("name") in self.teams:
             names = list(self.settings.team_names)
-            names[value["side"]] = value["name"]
+            names[pick["side"]] = pick["name"]
             self.set_names(names)
-        elif cmd == "add_team" and isinstance(value, dict):
-            name = clean_name(value.get("name"))
-            self.change_teams(lambda: self.with_team(name, value))
-            if name in self.settings.team_names:
-                self.set_names(self.settings.team_names)
-        elif cmd == "remove_team" and value in self.teams:
-            self.change_teams(lambda: {name: logo for name, logo in self.teams.items() if name != value})
-        elif cmd == "swap_sides":
-            self.set_names(self.settings.team_names[::-1])
-        elif cmd == "keep_sides":
-            self.kept = self.names()
-            self.check_sides()
-        elif cmd == "overlay_rejuv":
-            self.settings.overlay_rejuv = bool(value)
-            self.send_settings()
-        elif cmd == "note" and isinstance(value, dict) and value.get("kind") in NOTE_KINDS:
-            self.save_note(value["kind"], str(value.get("text", ""))[:500])
-        elif cmd == "sync" and self.last_tick is not None:
-            feed = self.feed_state(time.monotonic())
-            if feed["state"] == "late" and feed["behind_s"]:  # the clock of the feed is an old one
-                error = f"the feed is {feed['behind_s']} s behind, so the delay would be wrong"
-                broadcast(self.panels, encode({"type": "sync", "error": error}))
-                return
-            stream_s = parse_clock(value)
-            if not math.isfinite(stream_s):
-                return  # "nan" or "1e400" would be written to the notes as invalid JSON
-            result = sync_offset(stream_s, self.last_tick["t_s"])
-            broadcast(self.panels, encode({"type": "sync", **result}))
-            self.save_note("sync", describe_offset(result["offset_s"]), **result)
+
+    def add_team(self, team: Any) -> None:
+        if not isinstance(team, dict):
+            return
+        name = clean_name(team.get("name"))
+        self.change_teams(lambda: self.with_team(name, team))
+        if name in self.settings.team_names:
+            self.set_names(self.settings.team_names)
+
+    def remove_team(self, removed: Any) -> None:
+        if removed in self.teams:
+            self.change_teams(lambda: {name: logo for name, logo in self.teams.items() if name != removed})
+
+    def swap_sides(self) -> None:
+        self.set_names(self.settings.team_names[::-1])
+
+    def keep_sides(self) -> None:
+        self.kept = self.names()
+        self.check_sides()
+
+    def show_rejuv(self, on: Any) -> None:
+        self.settings.overlay_rejuv = bool(on)
+        self.send_settings()
+
+    def add_note(self, note: Any) -> None:
+        if isinstance(note, dict) and note.get("kind") in NOTE_KINDS:
+            self.save_note(note["kind"], str(note.get("text", ""))[:500])
+
+    def sync(self, stream_clock: Any) -> None:
+        """Compare the game clock read on the stream with the feed's."""
+        if self.last_tick is None:
+            return
+        feed = self.feed_state(time.monotonic())
+        if feed["state"] == "late" and feed["behind_s"]:  # the clock of the feed is an old one
+            error = f"the feed is {feed['behind_s']} s behind, so the delay would be wrong"
+            broadcast(self.panels, encode({"type": "sync", "error": error}))
+            return
+        stream_s = parse_clock(stream_clock)
+        if not math.isfinite(stream_s):
+            return  # "nan" or "1e400" would be written to the notes as invalid JSON
+        result = sync_offset(stream_s, self.last_tick["t_s"])
+        broadcast(self.panels, encode({"type": "sync", **result}))
+        self.save_note("sync", describe_offset(result["offset_s"]), **result)
 
     def match_clock(self, typed: Any) -> dict[str, Any]:
         """The stream shows this game time now: set the delay with which that second leaves now. The answer is
@@ -413,7 +423,7 @@ class StreamServer:
             behind_s = self.stream_behind_s(typed, now)
         except ValueError as error:
             return {"type": "clock_matched", "error": str(error), "ahead_s": 0}
-        self.command({"cmd": "delay", "value": max(0, round(behind_s))})
+        self.set_delay(max(0, round(behind_s)))
         return {"type": "clock_matched", "error": "", "ahead_s": max(0, round(-behind_s))}
 
     def stream_behind_s(self, typed: Any, now: float) -> float:
@@ -498,7 +508,9 @@ class StreamServer:
         return {"type": "late", "late": self.told_late}
 
     def follow_cards(self, now: float) -> None:
-        self.card_log.update(now, self.overlays, NO_CARDS.get(self.settings.display), self.last_tick["t_s"] if self.last_tick else None)
+        self.card_log.update(
+            now, self.overlays, NO_CARDS.get(self.settings.display), self.last_tick["t_s"] if self.last_tick else None
+        )
 
     async def release_loop(self) -> None:
         while True:
@@ -542,38 +554,6 @@ class StreamServer:
                 await connection.wait_closed()
             finally:
                 self.overlays.discard(connection)
-
-
-def allowed_origins(port: int) -> list[str | None]:
-    """Who may open a WebSocket: our own pages (an OBS browser source is one, with the same address)
-    and programs, which send no Origin. Any other website open in the browser could otherwise send
-    panel commands and save files."""
-    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}", None]
-
-
-def static_page(connection: ServerConnection, request: Request) -> Response | None:
-    """Serve the frontend pages over plain HTTP; WebSocket paths go on to the handler."""
-    if request.path in ("/panel", "/overlay"):
-        return None
-    url_path = request.path.split("?")[0]
-    if url_path.startswith("/assets/"):
-        return asset(connection, ASSETS, url_path.removeprefix("/assets/"), IMAGE_TYPES)
-    if url_path.startswith("/fonts/"):
-        return asset(connection, FONTS, url_path.removeprefix("/fonts/"), FONT_TYPES)
-    name = PAGES.get(url_path)
-    if name is None:
-        return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    path = FRONTEND / name
-    headers = Headers({"Content-Type": CONTENT_TYPES[path.suffix], "Cache-Control": "no-store"})
-    return Response(HTTPStatus.OK, "OK", headers, path.read_bytes())
-
-
-def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str, str]) -> Response:
-    """A file from one frontend folder, by plain file name only."""
-    path = folder / name
-    if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in types or not path.is_file():
-        return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes())
 
 
 def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -668,7 +648,12 @@ async def serve_match(
     server = StreamServer(settings, notes, teams_file=TEAMS_FILE, starting_teams=STARTING_TEAMS, assets=ASSETS)
     loop = asyncio.get_running_loop()
     async with serve(
-        server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES
+        server.handler,
+        "localhost",
+        port,
+        process_request=static_page,
+        origins=allowed_origins(port),
+        max_size=MAX_MESSAGE_BYTES,
     ):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
         threading.Thread(target=feed, args=(server, loop, events, model, config, ratings, from_s), daemon=True).start()
@@ -684,12 +669,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--server", default=DEFAULT_SERVER, help="the deadlock-live-events server")
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
     parser.add_argument(
-        "--from", dest="from_s", type=parse_clock, default=0, metavar="12:34", help="with --recording: play from this game time, without the cards before it"
+        "--from",
+        dest="from_s",
+        type=parse_clock,
+        default=0,
+        metavar="12:34",
+        help="with --recording: play from this game time, without the cards before it",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    parser.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
-    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
+    parser.add_argument(
+        "--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame"
+    )
+    parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
     if args.from_s and not args.recording:
         parser.error("--from needs --recording")
@@ -714,10 +710,18 @@ def main() -> None:
             events = live_events(broadcast_events_url(args.broadcast_url or spectate(args.match_id), args.server))
         except urllib.error.URLError as error:
             raise SystemExit(f"match {args.match_id}: {error}") from error
-    try:
-        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port, ratings=ratings, from_s=args.from_s))
-    except KeyboardInterrupt:
-        pass
+    with suppress(KeyboardInterrupt):
+        asyncio.run(
+            serve_match(
+                events,
+                load(args.model),
+                load_config(),
+                load_stream_settings(),
+                args.port,
+                ratings=ratings,
+                from_s=args.from_s,
+            )
+        )
 
 
 if __name__ == "__main__":

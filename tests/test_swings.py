@@ -1,15 +1,24 @@
-"""Swing detection on synthetic probability series (brief test 1)."""
+"""Swing detection on synthetic probability series."""
 
 from dataclasses import replace
 
 import pytest
+from swing_fixtures import rows, step
 
 from deadlock_winprob.swings import SwingConfig, detect_swings, load_config
-from swing_fixtures import rows, step
 
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
 # objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
+CONFIG = SwingConfig(
+    threshold_pts=8,
+    hold_s=5,
+    quiet_s=20,
+    cooldown_s=60,
+    max_fight_s=120,
+    mid_boss_settle_s=20,
+    objective_settle_s=999,
+    lanes_end_cap_s=0,
+)
 LANING = replace(CONFIG, lanes_end_cap_s=840)
 
 
@@ -104,7 +113,7 @@ def test_a_held_card_does_not_start_a_new_cooldown():
     assert [(s.end_s, s.on_air) for s in swings] == [(220, True), (245, False), (280, True)]
 
 
-# Nothing on air before the end of lanes (decided 2026-12-21)
+# Nothing on air before the end of lanes
 
 
 def test_nothing_goes_on_air_before_the_end_of_lanes_card():
@@ -134,13 +143,30 @@ def test_every_default_comes_from_the_config_file():
     config = load_config()
 
     assert config == SwingConfig(
-        threshold_pts=8, hold_s=5, quiet_s=20, max_fight_s=120, cooldown_s=40, mid_boss_settle_s=20, objective_settle_s=10,
-        lanes_end_guardians=3, lanes_end_floor_s=360, lanes_end_cap_s=840,
+        threshold_pts=8,
+        hold_s=5,
+        quiet_s=20,
+        max_fight_s=120,
+        cooldown_s=40,
+        mid_boss_settle_s=20,
+        objective_settle_s=10,
+        lanes_end_guardians=3,
+        lanes_end_floor_s=360,
+        lanes_end_cap_s=840,
     )
 
 
 def test_a_higher_threshold_from_the_config_drops_the_card():
-    strict = SwingConfig(threshold_pts=12, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
+    strict = SwingConfig(
+        threshold_pts=12,
+        hold_s=5,
+        quiet_s=20,
+        cooldown_s=60,
+        max_fight_s=120,
+        mid_boss_settle_s=20,
+        objective_settle_s=999,
+        lanes_end_cap_s=0,
+    )
 
     assert detect_swings(rows(step(0.50, 0.60, 200), events=(200,)), strict) == []
 
@@ -153,7 +179,7 @@ def test_a_fight_does_not_carry_over_a_gap_in_the_stream():
     assert detect_swings(before + [gap] + after, CONFIG) == []
 
 
-# One card per fight, once it is over; a Mid Boss keeps its own (decided 2026-12-21).
+# One card per fight, once it is over; a Mid Boss keeps its own.
 
 
 def steps(*points: tuple[int, float]):
@@ -239,7 +265,9 @@ def test_a_building_taken_by_the_team_that_lost_the_fight_fires_no_building_card
     assert [(s.end_s, s.trigger) for s in swings] == [(220, None)]
 
 
-def mid_boss_info(killed_s: int, pickups: dict[int, list[int]], claimed_by: dict[int, int], window_end_s: int | None = None):
+def mid_boss_info(
+    killed_s: int, pickups: dict[int, list[int]], claimed_by: dict[int, int], window_end_s: int | None = None
+):
     """Mid Boss info at second t: pickups[t] and claimed_by[t] apply from second t on; the buff
     window end is known from the first pickup on."""
 
@@ -264,7 +292,10 @@ def mid_boss_info(killed_s: int, pickups: dict[int, list[int]], claimed_by: dict
 
 def test_a_stolen_mid_boss_fires_for_the_claiming_team_once_all_rejuvenators_are_picked_up():
     p = steps((0, 0.50), (200, 0.60), (207, 0.38))
-    changes = {200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}, 207: {"mid_boss_claims_0": -1, "mid_boss_claims_1": 1}}
+    changes = {
+        200: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1},
+        207: {"mid_boss_claims_0": -1, "mid_boss_claims_1": 1},
+    }
     info = mid_boss_info(200, {204: [1, 0], 207: [1, 1], 209: [1, 2]}, {200: 0, 207: 1})
 
     swings = detect_swings(rows(p, changes=changes, mid_bosses=info), CONFIG)
@@ -303,7 +334,9 @@ def test_a_rejuv_push_recaps_the_buff_when_it_ends():
     swings = detect_swings(rows(p, changes=changes, mid_bosses=info, stop=450), CONFIG)
 
     push = [s for s in swings if s.trigger == "Rejuv push"]
-    assert [(s.start_s, s.end_s, s.team, s.before, s.after, s.on_air) for s in push] == [(204, 384, 0, 0.62, 0.80, True)]
+    assert [(s.start_s, s.end_s, s.team, s.before, s.after, s.on_air) for s in push] == [
+        (204, 384, 0, 0.62, 0.80, True)
+    ]
 
 
 def test_a_rejuv_push_waits_for_the_fight_going_on_when_the_buff_ends():
@@ -322,8 +355,21 @@ def test_a_rejuv_push_is_sent_once_and_never_without_a_pickup():
     picked = mid_boss_info(200, {204: [3, 0]}, {200: 0}, window_end_s=384)
     unpicked = mid_boss_info(200, {}, {200: 0}, window_end_s=384)
 
-    assert len([s for s in detect_swings(rows(p, changes=changes, mid_bosses=picked, stop=500), CONFIG) if s.trigger == "Rejuv push"]) == 1
-    assert [s for s in detect_swings(rows(p, changes=changes, mid_bosses=unpicked, stop=500), CONFIG) if s.trigger == "Rejuv push"] == []
+    assert (
+        len(
+            [
+                s
+                for s in detect_swings(rows(p, changes=changes, mid_bosses=picked, stop=500), CONFIG)
+                if s.trigger == "Rejuv push"
+            ]
+        )
+        == 1
+    )
+    assert [
+        s
+        for s in detect_swings(rows(p, changes=changes, mid_bosses=unpicked, stop=500), CONFIG)
+        if s.trigger == "Rejuv push"
+    ] == []
 
 
 def test_only_the_recap_airs_while_a_rejuvenator_buff_runs():
@@ -413,7 +459,13 @@ def test_lanes_end_when_the_third_lane_guardian_falls_after_nine_minutes():
 def test_the_fight_the_lanes_end_in_is_cut_at_their_card():
     # Two Guardians, kills, then a Walker, never 20 s apart.
     p = steps((0, 0.56), (602, 0.65), (604, 0.75), (650, 0.90))
-    changes = {100: NO_GUARDIANS, 300: {"guardians_1": 1}, 602: {"guardians_0": 1}, 604: {"guardians_0": 1}, 650: {"walkers_0": 1}}
+    changes = {
+        100: NO_GUARDIANS,
+        300: {"guardians_1": 1},
+        602: {"guardians_0": 1},
+        604: {"guardians_0": 1},
+        650: {"walkers_0": 1},
+    }
 
     swings = detect_swings(rows(p, events=(612, 630), changes=changes, stop=750), LANING)
 
@@ -430,7 +482,10 @@ def test_lanes_end_when_a_walker_falls_first_and_it_keeps_its_own_card():
 
     swings = detect_swings(rows(p, changes=changes, stop=900), replace(LANING, objective_settle_s=10))
 
-    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [(731, "End of lanes", 0.35, 0.43), (741, None, 0.43, 0.56)]
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [
+        (731, "End of lanes", 0.35, 0.43),
+        (741, None, 0.43, 0.56),
+    ]
 
 
 @pytest.mark.parametrize(("walker_s", "card_s"), [(350, 360), (500, 500)])
@@ -444,11 +499,16 @@ def test_a_rift_in_the_fight_the_lanes_ended_in_does_not_tell_them_again():
     # Match 159604333: the third Guardian at 11:51, the Walker at 12:11 and a rift in between.
     p = steps((0, 0.35), (711, 0.43), (731, 0.54))
     changes = {100: NO_GUARDIANS, 300: {"guardians_0": 2}, 711: {"guardians_1": 1}, 731: {"walkers_0": 1}}
-    taken = lambda t: [{"appeared_s": 650, "secured_s": 720 if t >= 720 else None, "secured_by": 0 if t >= 720 else None}]
+    taken = lambda t: [
+        {"appeared_s": 650, "secured_s": 720 if t >= 720 else None, "secured_by": 0 if t >= 720 else None}
+    ]
 
     swings = detect_swings(rows(p, changes=changes, rifts=taken, stop=900), replace(LANING, objective_settle_s=10))
 
-    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [(711, "End of lanes", 0.35, 0.43), (741, None, 0.43, 0.54)]
+    assert [(s.end_s, s.trigger, s.before, s.after) for s in swings if s.on_air] == [
+        (711, "End of lanes", 0.35, 0.43),
+        (741, None, 0.43, 0.54),
+    ]
 
 
 def test_a_walker_right_after_the_end_of_lanes_does_not_wait():
@@ -548,9 +608,14 @@ def test_a_rift_recap_covers_the_fight_around_it_and_holds_that_fight_card():
 def test_a_building_inside_the_rift_fight_is_covered_by_the_recap():
     p = steps((0, 0.50), (240, 0.40), (250, 0.36), (255, 0.20))
 
-    swings = detect_swings(rows(p, events=(240, 255), changes={255: {"walkers_1": 1}}, rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG)
+    swings = detect_swings(
+        rows(p, events=(240, 255), changes={255: {"walkers_1": 1}}, rifts=rift_info(200, 250, 1, [0, 2814])), CONFIG
+    )
 
-    assert [(s.trigger, s.end_s, s.on_air, s.held) for s in swings] == [(None, 275, False, "in Rift"), ("Rift", 275, True, None)]
+    assert [(s.trigger, s.end_s, s.on_air, s.held) for s in swings] == [
+        (None, 275, False, "in Rift"),
+        ("Rift", 275, True, None),
+    ]
 
 
 def test_a_rift_card_goes_to_the_team_the_runner_credits_with_the_rift():
@@ -564,7 +629,10 @@ def test_a_fight_that_ends_as_a_quiet_rift_is_secured_keeps_its_own_card():
 
     swings = detect_swings(rows(p, events=(220, 230), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
-    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [(None, 220, 250, True, None), ("Rift", 250, 270, False, "cooldown")]
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [
+        (None, 220, 250, True, None),
+        ("Rift", 250, 270, False, "cooldown"),
+    ]
 
 
 def test_a_rift_secured_before_the_stream_was_joined_has_no_recap():
@@ -592,10 +660,13 @@ def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes
 
     swings = detect_swings(rows(p, events=(260, 279, 282), rifts=rift_info(200, 250, 1, [0, 1512])), CONFIG)
 
-    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, False, "cooldown")]
+    assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [
+        ("Rift", 250, 270, True, None),
+        (None, 260, 302, False, "cooldown"),
+    ]
 
 
-# What the module's review found (2026-12-21)
+# Edge cases of the rules above
 
 
 def test_a_card_held_for_the_pre_game_edge_does_not_start_the_cooldown():
@@ -622,7 +693,10 @@ def test_a_buff_recap_waits_for_the_fight_the_buff_ended_in_but_not_for_the_next
 
     swings = detect_swings(rows(p, events=tuple(range(370, 620, 10)), mid_bosses=info, stop=700), CONFIG)
 
-    assert [(s.trigger, s.end_s, s.before, s.after) for s in swings] == [("Rejuv push", 489, 0.50, 0.50), (None, 609, 0.50, 0.70)]
+    assert [(s.trigger, s.end_s, s.before, s.after) for s in swings] == [
+        ("Rejuv push", 489, 0.50, 0.50),
+        (None, 609, 0.50, 0.70),
+    ]
 
 
 def test_the_end_of_lanes_card_does_not_wait_for_the_fight_going_on():
@@ -664,7 +738,10 @@ def test_a_fight_that_began_before_the_first_pickup_keeps_its_card_during_the_bu
 
     swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)
 
-    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [(None, 200, 240, None), ("Rejuv push", 215, 395, None)]
+    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [
+        (None, 200, 240, None),
+        ("Rejuv push", 215, 395, None),
+    ]
 
 
 def test_a_fight_over_in_the_recaps_second_is_covered_by_it_whenever_it_began():
@@ -673,4 +750,7 @@ def test_a_fight_over_in_the_recaps_second_is_covered_by_it_whenever_it_began():
 
     swings = detect_swings(rows(p, events=(200, 210, 220), mid_bosses=info), CONFIG)
 
-    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [(None, 200, 240, "in Rejuv push"), ("Rejuv push", 215, 240, None)]
+    assert [(s.trigger, s.start_s, s.end_s, s.held) for s in swings] == [
+        (None, 200, 240, "in Rejuv push"),
+        ("Rejuv push", 215, 240, None),
+    ]

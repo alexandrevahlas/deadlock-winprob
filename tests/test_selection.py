@@ -59,7 +59,7 @@ def load(rows: list[tuple]) -> duckdb.DuckDBPyConnection:
     return con
 
 
-# 6. Filters drop exactly the bad fixture matches.
+# Filters drop exactly the bad fixture matches.
 
 
 def test_filters_drop_exactly_the_bad_matches():
@@ -134,7 +134,7 @@ def test_players_step_needs_twelve_distinct_slots_and_six_per_team():
     assert selection.drops["players"] == 2
 
 
-# 5. No match in two splits.
+# No match in two splits.
 
 
 def test_split_is_by_match_and_test_holds_the_newest_matches():

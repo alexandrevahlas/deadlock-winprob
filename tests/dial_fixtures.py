@@ -3,12 +3,13 @@
 import copy
 from typing import Any
 
+from model_fixtures import even_state
+from swing_fixtures import with_change
+
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings, swing_message
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
 from deadlock_winprob.swings import Swing, load_config
-from model_fixtures import even_state
-from swing_fixtures import with_change
 
 MODEL = load(DEFAULT_MODEL)
 CONFIG = load_config()
@@ -16,7 +17,9 @@ NAMES = ("Leviathan", "Buff Enjoyers")
 START_S, END_S = 1680, 1712
 
 
-def mid_boss(pickups: list[int], killed_by: int = 0, claimed_by: int = 0, killed_s: int = START_S - 1) -> dict[str, Any]:
+def mid_boss(
+    pickups: list[int], killed_by: int = 0, claimed_by: int = 0, killed_s: int = START_S - 1
+) -> dict[str, Any]:
     return {
         "killed_s": killed_s,
         "killed_by": killed_by,
@@ -27,7 +30,9 @@ def mid_boss(pickups: list[int], killed_by: int = 0, claimed_by: int = 0, killed
     }
 
 
-def row(t_s: int, p_team0: float, souls: list[int] | None, kills: list[int] | None, features: dict, **more: Any) -> dict[str, Any]:
+def row(
+    t_s: int, p_team0: float, souls: list[int] | None, kills: list[int] | None, features: dict, **more: Any
+) -> dict[str, Any]:
     out = {"t_s": t_s, "p_team0": p_team0, "features": features, "mid_bosses": [], "rifts": [], **more}
     if souls and kills:
         out["totals"] = {"souls": souls, "kills": kills}
@@ -53,7 +58,14 @@ def message(
     end_s = start_s + END_S - START_S
     start = row(start_s - 1, before, [250_000, 240_000] if totals else None, [30, 35], even_state(start_s - 1))
     changed = with_change(even_state(start_s - 1), **(taken or {}))
-    end = row(end_s, after, [250_000 + souls[0], 240_000 + souls[1]] if totals else None, [30 + kills[0], 35 + kills[1]], changed, **more)
+    end = row(
+        end_s,
+        after,
+        [250_000 + souls[0], 240_000 + souls[1]] if totals else None,
+        [30 + kills[0], 35 + kills[1]],
+        changed,
+        **more,
+    )
     swing = Swing(start_s, end_s, before, after, trigger=trigger, team=team, lead=lead, before_row=start, after_row=end)
     return swing_message(swing, MODEL, CONFIG, names)
 

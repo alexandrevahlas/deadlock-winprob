@@ -1,6 +1,7 @@
+from match_fixtures import make_match, swap_teams
+
 from deadlock_winprob.features import features
 from deadlock_winprob.training_data import game_state_at
-from match_fixtures import make_match, swap_teams
 
 T = 540  # the fixture's second mid boss dies exactly at 540
 

@@ -1,9 +1,10 @@
 """Rift and Soul Urn information on runner rows: shown on stream, never a model input."""
 
-from deadlock_winprob import live_runner
-from deadlock_winprob.swings import load_config, detect_swings
 from live_fixtures import hud_announcement, stream, team_msg
 from swing_fixtures import fitted_model
+
+from deadlock_winprob import live_runner
+from deadlock_winprob.swings import detect_swings, load_config
 
 MODEL = fitted_model()
 RIFT_WARNING = "#Citadel_HUD_Koth_Warning"
@@ -15,7 +16,12 @@ def run(changes: dict) -> list[dict]:
 
 
 def test_a_rift_is_dated_from_its_announcement_to_the_team_that_secures_it():
-    rows = run({100.0: [hud_announcement(100.0, RIFT_WARNING)], 155.5: [team_msg(155.5, RIFT_SECURED, 3, player=9, souls=1512)]})
+    rows = run(
+        {
+            100.0: [hud_announcement(100.0, RIFT_WARNING)],
+            155.5: [team_msg(155.5, RIFT_SECURED, 3, player=9, souls=1512)],
+        }
+    )
     by_s = {r["t_s"]: r for r in rows}
 
     assert by_s[99]["rifts"] == []
@@ -39,7 +45,10 @@ def test_each_announcement_starts_a_new_rift():
         }
     )
 
-    assert [(r["appeared_s"], r["secured_by"], r["souls"]) for r in rows[-1]["rifts"]] == [(50, 0, [1000, 0]), (200, 1, [0, 2000])]
+    assert [(r["appeared_s"], r["secured_by"], r["souls"]) for r in rows[-1]["rifts"]] == [
+        (50, 0, [1000, 0]),
+        (200, 1, [0, 2000]),
+    ]
 
 
 def test_a_repeated_message_counts_once():
@@ -85,7 +94,9 @@ def test_an_urn_taken_from_its_carrier_goes_to_the_team_that_returns_it():
 
 def test_an_urn_that_ran_out_of_time_was_returned_by_nobody():
     # Match 159751302: picked up at 22:28, gone 90 s later in a message without a player.
-    rows = run({100.0: [team_msg(100.0, URN_PICKUP, 2, player=1)], 190.0: [team_msg(190.0, URN_RETURN, 2, player=None)]})
+    rows = run(
+        {100.0: [team_msg(100.0, URN_PICKUP, 2, player=1)], 190.0: [team_msg(190.0, URN_RETURN, 2, player=None)]}
+    )
 
     assert rows[-1]["urns"] == [{"picked_s": 100, "team": None, "returned_s": 190, "souls": 0}]
 

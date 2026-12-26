@@ -14,7 +14,10 @@ WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 "
 
 
 def source(images, calls):
-    heroes = [{"id": 1, "name": "Infernus", "images": {"icon_image_small_webp": images}}, {"id": 2, "name": "Seven", "images": None}]
+    heroes = [
+        {"id": 1, "name": "Infernus", "images": {"icon_image_small_webp": images}},
+        {"id": 2, "name": "Seven", "images": None},
+    ]
 
     def get(url):
         calls.append(url)
@@ -59,14 +62,15 @@ def test_portraits_asked_for_together_on_the_first_run_all_come_whole(tmp_path, 
         return write(path, body)
 
     monkeypatch.setattr(Path, "write_bytes", slow)
-    monkeypatch.setattr(Path, "write_text", lambda path, text: slow(path, text.encode()))
     body = b"RIFF0000WEBPimage"
     lists = []
 
     def get(url: str) -> bytes:
         if url.endswith("/heroes"):
             lists.append(url)
-            return json.dumps([{"id": 1, "name": "Haze", "images": {"icon_image_small_webp": PORTRAIT_HOST + "haze.webp"}}]).encode()
+            return json.dumps(
+                [{"id": 1, "name": "Haze", "images": {"icon_image_small_webp": PORTRAIT_HOST + "haze.webp"}}]
+            ).encode()
         return body
 
     portraits = Portraits(tmp_path / "p", get)

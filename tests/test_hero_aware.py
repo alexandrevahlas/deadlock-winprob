@@ -1,9 +1,12 @@
-"""Module 06: each team's heroes and respawn wait, from training, live and through the model."""
+"""Each team's heroes and respawn wait, from training, live and through the model."""
 
 import dataclasses
 
 import numpy as np
 import pytest
+from live_fixtures import entity, hero_killed, pawn, stream
+from match_fixtures import make_match
+from model_fixtures import even_state, synthetic_rows
 from scipy.special import logit
 
 from deadlock_winprob.attribution import RESPAWNS, fight_causes, split_logit
@@ -21,14 +24,11 @@ from deadlock_winprob.model import Model, fit_and_select, hero_signs, model_inpu
 from deadlock_winprob.respawn_table import fit_deaths, respawn_table
 from deadlock_winprob.train_model import train_and_evaluate
 from deadlock_winprob.training_data import game_state_at
-from live_fixtures import entity, hero_killed, pawn, stream
-from match_fixtures import make_match
-from model_fixtures import even_state, synthetic_rows
 
 T = 540
 
 
-# 1. Feature values from a fixture match, by hand.
+# Feature values from a fixture match, by hand.
 
 
 def test_heroes_are_listed_per_team_in_increasing_order():
@@ -66,7 +66,7 @@ def test_a_team_without_player_details_has_unknown_heroes_and_no_wait():
     assert model_inputs(f)["respawn_wait_diff_100s"] == 0
 
 
-# 2. Team swap.
+# Team swap.
 
 
 def team_with(heroes: list[int], died: list[int | None]) -> TeamState:
@@ -125,7 +125,7 @@ def test_more_own_respawn_wait_never_raises_the_probability(hero_model):
         assert hero_model.predict(longer) <= hero_model.predict(f)
 
 
-# 3. The cause split stays exact with hero weights, whose part only moves with time.
+# The cause split stays exact with hero weights, whose part only moves with time.
 
 
 def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
@@ -138,13 +138,21 @@ def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
     assert all(terms[name] == 0 for name in terms if name.startswith("hero_"))
 
 
-# 4. Live gives the same heroes and respawn wait as training for the same deaths.
+# Live gives the same heroes and respawn wait as training for the same deaths.
 
 
 def controller_of(game_time: float, index: int, team: int, pawn_field: int) -> object:
     """A controller whose pawn field is not its pawn's index, as in recorded match 157312094."""
     return entity(
-        "player_controller", "update", game_time, index, team=team, hero_id=index, kills=0, net_worth=1000, pawn=pawn_field
+        "player_controller",
+        "update",
+        game_time,
+        index,
+        team=team,
+        hero_id=index,
+        kills=0,
+        net_worth=1000,
+        pawn=pawn_field,
     )
 
 
@@ -169,7 +177,17 @@ def test_live_charges_a_death_to_one_player_when_a_hero_is_played_twice():
     # Private lobbies can field the same hero twice. Controllers 1 and 2 both play hero 5; only
     # pawn 101 (controller 1) dies, so only one wait counts.
     def owned_pawn(game_time: float, index: int, health: int) -> object:
-        return entity("player_pawn", "update", game_time, index, team=2, hero_id=5, health=health, max_health=800, controller=index - 100)
+        return entity(
+            "player_pawn",
+            "update",
+            game_time,
+            index,
+            team=2,
+            hero_id=5,
+            health=health,
+            max_health=800,
+            controller=index - 100,
+        )
 
     changes = {
         0.25: [
@@ -205,7 +223,7 @@ def test_each_group_is_kept_on_its_own_validation_gain():
     assert 1 in info["models"]["logistic"].fitted["heroes"]
 
 
-# 6. Test and validation data never reach fitting.
+# Test and validation data never reach fitting.
 
 
 def test_changing_test_labels_and_heroes_leaves_the_hero_model_unchanged():
@@ -242,7 +260,9 @@ def test_the_respawn_table_uses_only_fit_match_deaths():
             {
                 "match_id": m,
                 "death_details.game_time_s": [60 * minute for minute in range(4)],
-                "death_details.death_duration_s": [10 + minute if m in fit_ids else valid_duration for minute in range(4)],
+                "death_details.death_duration_s": [
+                    10 + minute if m in fit_ids else valid_duration for minute in range(4)
+                ],
             }
             for m in [*fit_ids, *valid_ids, *range(90_000, 90_050)]  # 90_000 on are not in train, like test
         ]

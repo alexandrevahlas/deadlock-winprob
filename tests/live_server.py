@@ -85,7 +85,9 @@ class LiveServer:
 
         def urlopen(url, *args, **more):
             if isinstance(url, urllib.request.Request):  # Valve is asked if it has the match
-                assert url.get_method() == "HEAD" and url.full_url.startswith("http://dist1-ord1.steamcontent.com/tv/"), url.full_url
+                assert url.get_method() == "HEAD" and url.full_url.startswith(
+                    "http://dist1-ord1.steamcontent.com/tv/"
+                ), url.full_url
                 self.asked.append(url.full_url)
                 if "404 Not Found" in self.unavailable:
                     raise urllib.error.HTTPError(url.full_url, 404, "Not Found", {}, None)

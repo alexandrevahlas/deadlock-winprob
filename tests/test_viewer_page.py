@@ -17,23 +17,53 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
 def call(*calls: tuple) -> list:
-    run = subprocess.run([NODE, TESTS / "viewer_page.mjs", PAGE / "chart.js"], input=json.dumps(calls), capture_output=True, text=True, check=True)
+    run = subprocess.run(
+        [NODE, TESTS / "viewer_page.mjs", PAGE.parent],
+        input=json.dumps(calls),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     return json.loads(run.stdout)
 
 
 @needs_node
 def test_both_sides_add_up_to_100_and_never_reach_it():
-    assert call(("percents", 0.724), ("percents", 0.5), ("percents", 0.999), ("percents", 0)) == [[72, 28], [50, 50], [99, 1], [1, 99]]
+    assert call(("percents", 0.724), ("percents", 0.5), ("percents", 0.999), ("percents", 0)) == [
+        [72, 28],
+        [50, 50],
+        [99, 1],
+        [1, 99],
+    ]
     assert call(("percents", 0.125), ("percents", 0.375)) == [[12, 88], [38, 62]]  # as the dial and the server do
 
 
 @needs_node
 def test_every_kind_of_event_is_named_in_words():
-    events = [{"what": "kill", "count": 1}, {"what": "kill", "count": 3}, {"what": "Mid Boss kill", "count": 1}, {"what": "Mid Boss claim", "count": 1}]
-    assert call(*(("eventAction", e) for e in events)) == ["got a kill", "got 3 kills", "killed the Mid Boss", "claimed the Rejuvenator"]
+    events = [
+        {"what": "kill", "count": 1},
+        {"what": "kill", "count": 3},
+        {"what": "Mid Boss kill", "count": 1},
+        {"what": "Mid Boss claim", "count": 1},
+    ]
+    assert call(*(("eventAction", e) for e in events)) == [
+        "got a kill",
+        "got 3 kills",
+        "killed the Mid Boss",
+        "claimed the Rejuvenator",
+    ]
     one = call(*(("eventAction", {"what": cause, "count": 1}) for cause in BUILDING_CAUSES.values()))
-    assert one == ["destroyed a Guardian", "destroyed a Walker", "destroyed a Base Guardian", "destroyed a Shrine", "brought the Patron down a phase"]
-    assert call(("eventAction", {"what": "Base Guardians", "count": 2}), ("clock", 2537)) == ["destroyed 2 Base Guardians", "42:17"]
+    assert one == [
+        "destroyed a Guardian",
+        "destroyed a Walker",
+        "destroyed a Base Guardian",
+        "destroyed a Shrine",
+        "brought the Patron down a phase",
+    ]
+    assert call(("eventAction", {"what": "Base Guardians", "count": 2}), ("clock", 2537)) == [
+        "destroyed 2 Base Guardians",
+        "42:17",
+    ]
 
 
 @needs_node
@@ -42,7 +72,9 @@ def test_a_delay_with_nothing_to_show_says_so_without_telling_if_the_match_is_on
     assert call(("delayedText", 600)) == [text]
     script = (PAGE / "app.js").read_text()
     waiting = script[script.index("function waitingText") : script.index("function drawMatch")]
-    assert waiting.index('delay > 0 && ["connecting", "live"].includes(state)') < waiting.index("Waiting for the broadcast")
+    assert waiting.index('delay > 0 && ["connecting", "live"].includes(state)') < waiting.index(
+        "Waiting for the broadcast"
+    )
     assert 'delay > 0 ? "" : "Connecting"' in script
 
 
@@ -55,7 +87,12 @@ def test_the_change_over_the_last_minute_never_spans_the_night_shift_odds_coming
 
 @needs_node
 def test_the_page_says_why_the_night_shift_odds_are_off():
-    ruled_out, on, waiting = call(*(("nightShiftNote", state) for state in ({"on": False, "notPrivate": True}, {"on": True, "notPrivate": False}, {"on": False})))
+    ruled_out, on, waiting = call(
+        *(
+            ("nightShiftNote", state)
+            for state in ({"on": False, "notPrivate": True}, {"on": True, "notPrivate": False}, {"on": False})
+        )
+    )
     assert ruled_out == "Night Shift odds stay off: this match is not a private lobby."
     assert on.startswith("Night Shift odds are on")
     assert waiting.startswith("Night Shift odds are waiting")
@@ -85,7 +122,7 @@ def test_a_delay_typed_without_pressing_set_is_sent_before_the_match_is_opened()
 
 
 def test_the_pages_use_the_night_shift_flag_of_each_second():
-    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.html").read_text()
+    app, panel = (PAGE / "app.js").read_text(), (PAGE.parent / "panel.js").read_text()
     assert "p: m.p_team0, nightShift: m.pregame === true })" in app
     assert "const before = minuteAgo(ticks);" in app
     assert "match.ratings = m.applied;" in app and "match.notPrivate = m.public === true;" in app

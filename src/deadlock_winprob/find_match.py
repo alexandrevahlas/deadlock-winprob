@@ -6,29 +6,22 @@ import re
 import time
 import tomllib
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from deadlock_winprob.files import ROOT
+from deadlock_winprob.web import Fetch, fetch
 
 ACTIVE_URL = "https://api.deadlock-api.com/v1/matches/active"
 HEROES_URL = "https://api.deadlock-api.com/v1/assets/heroes"
 VANITY_URL = "https://steamcommunity.com/id/{name}?xml=1"
 STEAM_ID64_BASE = 76561197960265728
-HEROES_CACHE = Path(__file__).resolve().parents[2] / "data" / "heroes.json"
+HEROES_CACHE = ROOT / "data" / "heroes.json"
 STREAMERS = Path("streamers.toml")
 NORMAL_GAME_MODE = 1  # Street Brawl and other modes are left out
 OTHER_GAME = "Street Brawl or another game mode"
-
-Fetch = Callable[[str], bytes]
-
-
-def fetch(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read()
 
 
 def public_modes(get: Fetch = fetch) -> dict[int, str]:
@@ -130,7 +123,9 @@ def describe(match: dict[str, Any], heroes: dict[int, str], now: float | None = 
     return "\n".join(lines)
 
 
-def find_player(player: str, get: Fetch = fetch, streamers: dict[str, Streamer] | None = None) -> tuple[int, list[dict[str, Any]]]:
+def find_player(
+    player: str, get: Fetch = fetch, streamers: dict[str, Streamer] | None = None
+) -> tuple[int, list[dict[str, Any]]]:
     """The player's account id and the live matches they are in."""
     streamers = load_streamers() if streamers is None else streamers
     known = streamers.get(player.strip().lower())

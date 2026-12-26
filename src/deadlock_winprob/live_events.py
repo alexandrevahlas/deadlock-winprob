@@ -16,6 +16,8 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
+from deadlock_winprob.web import fetch
+
 DEFAULT_SERVER = "http://localhost:3000"
 TICKS_PER_S = 64  # of nearly every match: see TickRate
 # Spectating is limited to 6 matches an hour per IP, so the client spectates once and connects
@@ -39,7 +41,9 @@ RARE_RECONNECT_WAIT_S, GIVE_UP_AFTER_S = 300, 900
 RESTART_EVERY_S = 30  # at most, for the live server's container
 ANSWER_TIMEOUT_S = 120
 STOP_CHECK_S = 0.25
-TROUBLE = "trouble"  # an event from this program, never recorded: why the feed is lost, "" once the match goes on
+# Events from this program among those of the match. Neither is recorded.
+TROUBLE = "trouble"  # why the feed is lost, "" once the match goes on
+WARNING = "warning"  # what went wrong on this computer
 NO_SERVER = "The live server is not answering"
 NO_VALVE = "No connection to Valve"
 NO_DOCKER = "Docker is not running"
@@ -101,16 +105,15 @@ def parse_sse(lines: Iterable[str], clock: Callable[[], float] = time.time) -> I
 
 def spectate(match_id: int) -> str:
     """The broadcast URL of a live match. Each call spectates the match, which is rate limited."""
-    url = SPECTATE_URL.format(match_id=match_id)
-    request = urllib.request.Request(url, headers={"User-Agent": "deadlock-winprob"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)["broadcast_url"]
+    return json.loads(fetch(SPECTATE_URL.format(match_id=match_id), timeout_s=60))["broadcast_url"]
 
 
 def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> str:
     """The server's events URL for a broadcast. Unlike the server's match id route, connecting to it
     does not spectate again, so reconnects cost nothing."""
-    query = urllib.parse.urlencode({"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
+    query = urllib.parse.urlencode(
+        {"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)}
+    )
     return f"{server}/v1/live/demo/events?{query}"
 
 
@@ -119,7 +122,9 @@ def not_sent(url: str) -> bool:
     half a minute before it says so. Any other problem is for the live server to find."""
     broadcast_url = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("broadcast_url", [""])[0]
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S):
+        with urllib.request.urlopen(
+            urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S
+        ):
             return False
     except urllib.error.HTTPError as error:
         return error.code in (404, 405)  # 405: seen for 40 seconds just before a match came
@@ -208,12 +213,71 @@ def one_connection(url: str, still_open: Callable[[], None]) -> Iterator[RawEven
                     return
         raise Lost(why, "the stream closed before end")
     except urllib.error.HTTPError as error:
-        raise Lost(NO_MATCH if "404 Not Found" in reason_of(error) else NO_VALVE, f"HTTP {error.code} {error.reason}") from error
+        raise Lost(
+            NO_MATCH if "404 Not Found" in reason_of(error) else NO_VALVE, f"HTTP {error.code} {error.reason}"
+        ) from error
     except (OSError, HTTPException) as error:  # HTTPException: cut inside a chunk
         cause = getattr(error, "reason", error)
         if isinstance(cause, TimeoutError) and not answered:
             why = NO_VALVE  # the server answers once Valve did, and can ask for minutes
         raise Lost(why, error, refused=isinstance(cause, ConnectionRefusedError)) from error
+
+
+class Reconnector:
+    """One match followed over as many connections as it takes. See live_events for its arguments."""
+
+    def __init__(self, url: str, restart: Callable[[], None], forever: bool) -> None:
+        self.url, self.restart, self.forever = url, restart, forever
+        self.newest = 0  # the latest tick; each connection starts with a tick 0
+        self.new_at = time.monotonic()  # when it came
+        self.opened_at = 0.0  # when the last connection was made
+        self.told = ""  # the reason in the last TROUBLE event
+        self.restarted_at, self.no_docker = -math.inf, False
+
+    def silent_s(self) -> float:
+        return time.monotonic() - self.new_at
+
+    def still_open(self) -> None:
+        """Called while a connection is open: ends it when it brings nothing new for too long."""
+        if self.silent_s() < GIVE_UP_AFTER_S or time.monotonic() - self.opened_at < RECONNECT_WAIT_S:
+            return  # a connection that was just made can still bring the match back
+        if not self.forever:
+            raise NotBack(self.told or NO_VALVE, self.newest > 0)
+        if time.monotonic() - self.opened_at >= RARE_RECONNECT_WAIT_S:
+            raise Lost(NO_VALVE, "no new tick")
+
+    def connection(self) -> Iterator[RawEvent]:
+        """The events of the next connection, until `end`; anything else is a Lost."""
+        self.opened_at = time.monotonic()
+        if not self.newest and not_sent(self.url):
+            raise Lost(NO_MATCH, "not sent")
+        for event in one_connection(self.url, self.still_open):
+            if (tick := tick_and_time(event)[0]) > self.newest:
+                self.newest, self.new_at = tick, time.monotonic()
+                yield from self.tell("")
+            yield event
+
+    def tell(self, why: str) -> Iterator[RawEvent]:
+        """A TROUBLE event, if the reason changed."""
+        if why != self.told:
+            self.told = why
+            yield RawEvent(TROUBLE, why, time.time())
+
+    def reason(self, lost: Lost) -> str:
+        """Why the feed is lost, once the server was started again if it refused the connection."""
+        if lost.refused and time.monotonic() - self.restarted_at >= RESTART_EVERY_S:
+            self.restarted_at = time.monotonic()
+            try:
+                self.restart()
+                self.no_docker = False
+            except Exception as error:  # whatever it is, the next try may do better
+                self.no_docker = str(error).startswith(NO_DOCKER)
+        self.no_docker = self.no_docker and lost.refused
+        if self.no_docker:
+            return NO_DOCKER
+        if lost.why == NO_MATCH and not self.newest:
+            return NEVER_SENT if self.silent_s() >= NEVER_SENT_AFTER_S else NOT_SENT
+        return lost.why
 
 
 def live_events(
@@ -226,59 +290,19 @@ def live_events(
     given up on after the same time, also with forever. stop ends the wait between two tries. restart starts
     the server again when it refuses the connection. TROUBLE events say why the feed is lost, and that it is
     back."""
-    newest, new_at = 0, time.monotonic()  # the latest tick and when it came. Each connection starts with a tick 0
-    told = ""  # the reason in the last TROUBLE event
-    restarted_at, no_docker = -math.inf, False
-    opened_at = 0.0
-
-    def silent_s() -> float:
-        return time.monotonic() - new_at
-
-    def still_open() -> None:
-        if silent_s() < GIVE_UP_AFTER_S or time.monotonic() - opened_at < RECONNECT_WAIT_S:
-            return  # a connection that was just made can still bring the match back
-        if not forever:
-            raise NotBack(told or NO_VALVE, newest > 0)
-        if time.monotonic() - opened_at >= RARE_RECONNECT_WAIT_S:
-            raise Lost(NO_VALVE, "no new tick")
-
+    feed = Reconnector(url, restart, forever)
     while stop is None or not stop.is_set():
-        opened_at = time.monotonic()
         try:
-            if not newest and not_sent(url):
-                raise Lost(NO_MATCH, "not sent")
-            for event in one_connection(url, still_open):
-                if (tick := tick_and_time(event)[0]) > newest:
-                    newest, new_at = tick, time.monotonic()
-                    if told:
-                        told = ""
-                        yield RawEvent(TROUBLE, "", time.time())
-                yield event
-                if event.name == "end":
-                    return
+            yield from feed.connection()
+            return
         except Lost as lost:
-            why = lost.why
-            if why == NO_MATCH and not newest:
-                why = NEVER_SENT if silent_s() >= NEVER_SENT_AFTER_S else NOT_SENT
-            if lost.refused and time.monotonic() - restarted_at >= RESTART_EVERY_S:
-                restarted_at = time.monotonic()
-                try:
-                    restart()
-                    no_docker = False
-                except Exception as error:  # whatever it is, the next try may do better
-                    no_docker = str(error).startswith(NO_DOCKER)
-            no_docker = no_docker and lost.refused
-            if no_docker:
-                why = NO_DOCKER
-        given_up = silent_s() >= GIVE_UP_AFTER_S
-        if given_up and forever and newest:
-            why = NOT_BACK
-        if why != told:
-            told = why
-            yield RawEvent(TROUBLE, why, time.time())
-        if given_up and not (forever and newest):
-            raise NotBack(told, newest > 0)
-        (time.sleep if stop is None else stop.wait)(wait_s(silent_s()))
+            why = feed.reason(lost)
+        given_up = feed.silent_s() >= GIVE_UP_AFTER_S
+        never_ends = forever and feed.newest > 0
+        yield from feed.tell(NOT_BACK if given_up and never_ends else why)
+        if given_up and not never_ends:
+            raise NotBack(feed.told, feed.newest > 0)
+        (time.sleep if stop is None else stop.wait)(wait_s(feed.silent_s()))
 
 
 def trying_again(why: str) -> str:

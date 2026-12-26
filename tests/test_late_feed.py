@@ -10,12 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from live_fixtures import tick_end, tick_of, ticks
 
 from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.feed_clock import FeedClock, noted
 from deadlock_winprob.stream_server import StreamServer
-from live_fixtures import tick_end, tick_of, ticks
 
 TICKS_PER_S = 64
 GAME_S = 1000  # the game clock at the first second
@@ -57,7 +57,9 @@ class Broadcast:
         self.server.release()
 
     def swing(self, name: str) -> None:
-        self.server.publish({"type": "swing", "id": name, "t_s": GAME_S, "on_air": True, "held": None, "card": {"lines": ["", ""]}})
+        self.server.publish(
+            {"type": "swing", "id": name, "t_s": GAME_S, "on_air": True, "held": None, "card": {"lines": ["", ""]}}
+        )
         self.server.release()
 
     def publish(self, message: dict) -> None:
@@ -116,7 +118,12 @@ def test_a_stall_is_late_until_the_feed_has_caught_up_and_not_only_until_the_nex
     assert seen[69.9] == {"state": "live"}
     assert seen[70] == {"state": "late", "silent_s": 10, "behind_s": 10, "on_stream": True}
     assert seen[99.9] == {"state": "late", "silent_s": 39, "behind_s": 39, "on_stream": True}
-    assert seen[100.1] == {"state": "late", "silent_s": 0, "behind_s": 39, "on_stream": True}  # data again, and an old %
+    assert seen[100.1] == {
+        "state": "late",
+        "silent_s": 0,
+        "behind_s": 39,
+        "on_stream": True,
+    }  # data again, and an old %
     assert seen[105.1] == {"state": "late", "silent_s": 0, "behind_s": 19, "on_stream": True}
     assert seen[108.1] == {"state": "late", "silent_s": 0, "behind_s": 7, "on_stream": True}  # under 10, not yet live
     assert {json.dumps(state) for now, state in seen.items() if now >= 109} == {'{"state": "live"}'}
@@ -129,8 +136,12 @@ def test_a_match_40_s_behind_that_is_opened_again_is_not_live(broadcast, same):
     at.server.reset(None, same_match=same)
     at.play([(s, s, s + 40) for s in range(61, 64)])
 
-    assert at.feed() == ({"state": "late", "silent_s": 0, "behind_s": 40, "on_stream": True} if same else {"state": "live"})
-    assert [m["late"] for moment, m in at.to_overlay if m["type"] == "late" and moment > 100] == ([True] if same else [])
+    assert at.feed() == (
+        {"state": "late", "silent_s": 0, "behind_s": 40, "on_stream": True} if same else {"state": "live"}
+    )
+    assert [m["late"] for moment, m in at.to_overlay if m["type"] == "late" and moment > 100] == (
+        [True] if same else []
+    )
 
 
 def test_a_feed_seven_seconds_behind_is_live(broadcast):
@@ -169,7 +180,9 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
     """Late is counted from the best second of the match, so one early tick would add its 3 s to all that follow."""
 
     def at_rate(event):
-        return replace(event, data=json.dumps(json.loads(event.data) | {"tick": json.loads(event.data)["tick"] * per_s // 64}))
+        return replace(
+            event, data=json.dumps(json.loads(event.data) | {"tick": json.loads(event.data)["tick"] * per_s // 64})
+        )
 
     in_time = [(100.0 + i / 4, at_rate(tick)) for i, tick in enumerate(ticks(1.0, 60.0))]
     early = (in_time[116][0], at_rate(tick_end(33.0)))  # with the tick of 30 s
@@ -177,7 +190,8 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
 
     def events():
         nonlocal now
-        for now, event in [*in_time[:117], early, *in_time[117:]]:
+        for at, event in [*in_time[:117], early, *in_time[117:]]:
+            now = at
             yield event
 
     now = 0.0
@@ -193,7 +207,11 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
 
 def paused(first: int, last: int, late_by: float = 0) -> list[tuple[str, float, float]]:
     """A pause of the game, by the server's clock: its data comes every second."""
-    return [("pause", first, first + late_by), *(("data", s, s + late_by) for s in range(first + 1, last)), ("go", last, last + late_by)]
+    return [
+        ("pause", first, first + late_by),
+        *(("data", s, s + late_by) for s in range(first + 1, last)),
+        ("go", last, last + late_by),
+    ]
 
 
 def test_a_pause_of_five_minutes_is_never_late(broadcast):
@@ -222,7 +240,12 @@ def test_a_stall_that_begins_in_a_pause_and_ends_after_it_is_late(broadcast):
 def test_a_stall_that_begins_before_a_pause_and_ends_in_it_is_not_late_in_the_pause(broadcast):
     at, seen = broadcast(), {}
     missed = [(s, s, 100) for s in range(61, 71)]
-    pause = [("pause", 70, 100), *(("data", s, 100) for s in range(71, 101)), *(("data", s, s) for s in range(101, 120)), ("go", 120, 120)]
+    pause = [
+        ("pause", 70, 100),
+        *(("data", s, 100) for s in range(71, 101)),
+        *(("data", s, s) for s in range(101, 120)),
+        ("go", 120, 120),
+    ]
     after = [(70 + i, 120 + i, 120 + i) for i in range(1, 40)]
     at.play([*steady(0, 60), *missed, *pause, *after], each=lambda now: seen.update({now: at.feed()["state"]}))
 
@@ -250,7 +273,13 @@ def test_a_feed_lost_in_a_pause_is_late_since_the_game_may_go_on(broadcast):
     at.server.trouble("No connection to Valve, trying again by itself")
 
     assert at.wait(69).feed() == {"state": "paused", "silent_s": 0}
-    late = {"state": "late", "silent_s": 30, "behind_s": 30, "on_stream": True, "why": "No connection to Valve, trying again by itself"}
+    late = {
+        "state": "late",
+        "silent_s": 30,
+        "behind_s": 30,
+        "on_stream": True,
+        "why": "No connection to Valve, trying again by itself",
+    }
     assert at.wait(90).feed() == late and at.hidden()
     at.server.trouble("")
     at.server.heard(tick=90 * TICKS_PER_S)
@@ -307,7 +336,9 @@ def test_a_long_enough_delay_hides_a_stall_whole(broadcast):
 
     times = dict(at.seconds_on_stream())
     assert sorted(times) == list(range(201))
-    assert all(60 <= moment - s <= 64.1 for s, moment in times.items())  # each at its own time, as if it had come in time
+    assert all(
+        60 <= moment - s <= 64.1 for s, moment in times.items()
+    )  # each at its own time, as if it had come in time
     assert not any(m["type"] == "late" for _, m in at.to_overlay)
 
 
@@ -434,7 +465,10 @@ def test_the_end_clears_the_late_state_of_the_overlay_once_it_has_gone_out(broad
     at.wait(130)
 
     assert not at.hidden()
-    assert [m["type"] for _, m in at.to_overlay][-2:] == ["end", "late"]  # the old line is gone before it could come back
+    assert [m["type"] for _, m in at.to_overlay][-2:] == [
+        "end",
+        "late",
+    ]  # the old line is gone before it could come back
 
 
 # An overlay opened during a stall
@@ -456,7 +490,9 @@ class Page:
 
 
 @pytest.mark.parametrize(("moment", "late"), [(65, False), (85, True)])
-def test_an_overlay_opened_during_a_stall_hears_that_it_is_late_before_any_percent(broadcast, monkeypatch, moment, late):
+def test_an_overlay_opened_during_a_stall_hears_that_it_is_late_before_any_percent(
+    broadcast, monkeypatch, moment, late
+):
     at, page = broadcast(), Page()
     at.play(STALL[:61]).wait(moment)
     monkeypatch.setattr(stream_server, "broadcast", lambda connections, text: page.got.append(json.loads(text)))
@@ -481,7 +517,11 @@ def test_a_sync_is_refused_while_the_feed_is_late_and_works_after(broadcast, tmp
 
     at.play(STALL[81:])
     at.server.command({"cmd": "sync", "value": str(GAME_S + 170)})
-    assert [m for _, m in at.to_panel if m["type"] == "sync"][-1] == {"type": "sync", "offset_s": -30, "suggested_delay_s": 30}
+    assert [m for _, m in at.to_panel if m["type"] == "sync"][-1] == {
+        "type": "sync",
+        "offset_s": -30,
+        "suggested_delay_s": 30,
+    }
     assert notes.exists()
 
 
@@ -517,7 +557,7 @@ def test_how_long_the_stream_is_late_in_our_recordings(broadcast, match, delay_s
 
 
 def test_the_panel_never_says_live_over_an_old_percent_in_157312444(broadcast):
-    """The match of the audit: after 63 s of nothing the panel said "live" over a % up to 64 s old."""
+    """In this match, after 63 s of nothing, the panel said "live" over a % up to 64 s old."""
     at, wrong = broadcast(), []
     rows = ARRIVALS["157312444"]
 

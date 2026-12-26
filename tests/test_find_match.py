@@ -1,4 +1,4 @@
-"""Finding a live match by player or by rank (brief test 2)."""
+"""Finding a live match by player or by rank."""
 
 import json
 from pathlib import Path
@@ -47,7 +47,9 @@ def test_a_vanity_name_or_url_is_looked_up_without_a_key(player):
 
 
 def test_an_unknown_vanity_name_says_so():
-    get = fake_get({"https://steamcommunity.com/id/": b"<?xml version='1.0'?><response><error>not found</error></response>"})
+    get = fake_get(
+        {"https://steamcommunity.com/id/": b"<?xml version='1.0'?><response><error>not found</error></response>"}
+    )
 
     with pytest.raises(LookupError, match="nobody"):
         account_id("nobody", get)

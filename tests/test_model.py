@@ -5,11 +5,11 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from model_fixtures import synthetic_rows
 
 from deadlock_winprob.features import GameState, TeamState, features
 from deadlock_winprob.model import Model, fit_and_select, load, read_rows, save, swap_features, train
 from deadlock_winprob.train_model import train_and_evaluate
-from model_fixtures import synthetic_rows
 
 TRAIN = synthetic_rows(400, seed=1)
 TEST = synthetic_rows(100, seed=2, first_match_id=10_000)
@@ -43,7 +43,11 @@ def team(**changes) -> TeamState:
 GRID = [
     (t_s, a, b)
     for t_s in (540, 1200, 1800, 2400)
-    for a in (team(), team(net_worth=26_000, guardians=2, walkers=2), team(heroes_alive=2, mid_boss_claims=1, last_mid_boss_claim_s=t_s - 200))
+    for a in (
+        team(),
+        team(net_worth=26_000, guardians=2, walkers=2),
+        team(heroes_alive=2, mid_boss_claims=1, last_mid_boss_claim_s=t_s - 200),
+    )
     for b in (team(), team(net_worth=15_000, guardians=0, walkers=0, heroes_alive=3))
 ]
 
@@ -68,7 +72,7 @@ def own_advantages(s: TeamState, t_s: int) -> list[TeamState]:
     return better
 
 
-# 1. Output in [0, 1], and p(x) + p(swap(x)) = 1.
+# Output in [0, 1], and p(x) + p(swap(x)) = 1.
 
 
 @pytest.mark.parametrize("kind", ["net_worth_logistic", "logistic", "lightgbm", "picked"])
@@ -92,7 +96,7 @@ def test_constant_model_predicts_one_half():
     assert all(model.predict(r) == 0.5 for r in TEST[:20])
 
 
-# 2. Monotonicity: own advantages never lower p, enemy advantages never raise it.
+# Monotonicity: own advantages never lower p, enemy advantages never raise it.
 
 
 @pytest.mark.parametrize("kind", ["logistic", "lightgbm", "picked"])
@@ -106,7 +110,7 @@ def test_own_advantages_never_lower_team0_probability(models, kind):
             assert p_of(model, t_s, a, enemy_better) <= p + PAIR_TOLERANCE, (t_s, b, enemy_better)
 
 
-# 3. Test data never reaches fitting.
+# Test data never reaches fitting.
 
 
 def test_changing_test_labels_leaves_the_model_unchanged():
@@ -127,7 +131,7 @@ def test_fit_and_select_never_sees_more_than_train(models):
         assert p_of(models["picked"], t_s, a, b) == p_of(picked_again, t_s, a, b)
 
 
-# 4. Save then load gives identical predictions.
+# Save then load gives identical predictions.
 
 
 @pytest.mark.parametrize("kind", ["net_worth_logistic", "logistic", "lightgbm", "picked"])
@@ -140,7 +144,7 @@ def test_save_then_load_gives_identical_predictions(models, kind, tmp_path: Path
     assert [loaded.predict(r) for r in TEST] == [models[kind].predict(r) for r in TEST]
 
 
-# 7. None values give the same prediction through the training path and through predict.
+# None values give the same prediction through the training path and through predict.
 
 
 def rows_with_missing_values() -> list[dict]:
@@ -180,4 +184,3 @@ def test_none_values_predict_the_same_through_parquet_and_predict(models, tmp_pa
         through_predict = [model.predict(r) for r in rows]
         assert through_table == pytest.approx(through_predict, abs=1e-12)
         assert all(math.isfinite(p) for p in through_table)
-

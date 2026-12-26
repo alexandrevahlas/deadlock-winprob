@@ -1,10 +1,13 @@
-"""Pre-game odds: DLNS reader, player ratings, fade and the live runner (module 09)."""
+"""Pre-game odds: DLNS reader, player ratings, fade and the live runner."""
 
 import json
 import math
 from pathlib import Path
 
 import pytest
+from live_fixtures import controllers, entity, stream
+from swing_fixtures import fitted_model
+from test_delivery import LOOSE, fight_stream
 
 from deadlock_winprob import live_runner
 from deadlock_winprob.cards import PREGAME_CAUSE, card_causes, percent
@@ -25,9 +28,6 @@ from deadlock_winprob.pregame import (
     sigmoid,
     walk_forward,
 )
-from live_fixtures import controllers, entity, stream
-from swing_fixtures import fitted_model
-from test_delivery import LOOSE, fight_stream
 
 FIXTURE = Path(__file__).parent / "fixtures" / "dlns_stats_page.json"
 MODEL = fitted_model()
@@ -160,8 +160,7 @@ def with_accounts(events: list, accounts: dict[int, int]) -> list:
     """The stream with each controller's steam_id set in the opening snapshot's tick."""
     first_tick = next(i for i, e in enumerate(events) if e.name == "tick_end")
     updates = [
-        entity("player_controller", "update", 0.0, index, steam_id=account)
-        for index, account in accounts.items()
+        entity("player_controller", "update", 0.0, index, steam_id=account) for index, account in accounts.items()
     ]
     return [*events[:first_tick], *updates, *events[first_tick:]]
 
@@ -193,7 +192,9 @@ def test_without_ratings_the_rows_are_unchanged():
     plain = list(live_runner.run(events, MODEL))
 
     assert all("p_model" not in r and "prior_logit" not in r for r in plain)
-    assert [r["p_team0"] for r in plain if "t_s" in r] == [r["p_model"] for r in live_runner.run(events, MODEL, Ratings()) if "t_s" in r]
+    assert [r["p_team0"] for r in plain if "t_s" in r] == [
+        r["p_model"] for r in live_runner.run(events, MODEL, Ratings()) if "t_s" in r
+    ]
 
 
 def test_the_fading_edge_moves_the_odds_but_never_makes_or_names_a_card():
@@ -246,7 +247,7 @@ def test_a_replayed_dlns_game_is_rated_only_from_the_games_before_it(tmp_path: P
     assert load_ratings(saved).edge(g.team0, g.team1, g.start_time) != pytest.approx(walk_forward(games)[1])
 
 
-# Cards print what the overlay shows (strategist review)
+# Cards print what the overlay shows
 
 
 def pipeline_rows(events: list, ratings: Ratings) -> list[dict]:
@@ -294,7 +295,7 @@ def test_ticks_say_whether_pre_game_odds_are_on():
     assert all("pregame" not in m for m in pipeline(events, MODEL, LOOSE) if m["type"] == "tick")
 
 
-# Only for Night Shift games (strategist review): ratings are used only when asked for
+# Only for Night Shift games: ratings are used only when asked for
 
 
 def test_a_replay_without_pregame_equals_the_model_even_with_a_ratings_file(tmp_path: Path):
@@ -339,17 +340,20 @@ def test_ratings_are_read_at_the_streams_first_receive_time():
     stamped = [type(e)(e.name, e.data, stamp + i) for i, e in enumerate(events)]
     row = next(r for r in live_runner.run(stamped, MODEL, ratings) if "t_s" in r)
 
-    assert row["prior_logit"] == pytest.approx(ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6)
+    assert row["prior_logit"] == pytest.approx(
+        ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6
+    )
 
 
-# A card the fading edge outweighs stays on the panel (strategist review)
+# A card the fading edge outweighs stays on the panel
 
 
 def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     from dataclasses import replace
 
-    from deadlock_winprob.delivery import Gate
     from live_fixtures import building, buildings, controller, hero_killed, pawn
+
+    from deadlock_winprob.delivery import Gate
 
     kind, index, lane = buildings(3)[0]
     events = with_accounts(
@@ -368,7 +372,7 @@ def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():
     )
     config = replace(LOOSE, threshold_pts=6.0)
     favourite = Ratings()
-    favourite.players = {a: (3.0, 0) for a in TEAM_A}  # Amber far ahead before the game: its edge fades fast
+    favourite.players = dict.fromkeys(TEAM_A, (3.0, 0))  # Amber far ahead before the game: its edge fades fast
 
     plain = [m for m in pipeline(events, MODEL, config) if m["type"] == "swing"]
     with_prior = [m for m in pipeline(events, MODEL, config, ratings=favourite) if m["type"] == "swing"]
@@ -411,7 +415,7 @@ def test_a_flat_rejuv_recap_airs_without_its_change(killed_s):
 
 def test_a_recap_whose_shown_percent_moved_only_with_the_fading_edge_shows_no_change():
     favourite = Ratings()
-    favourite.players = {a: (3.0, 0) for a in TEAM_A}
+    favourite.players = dict.fromkeys(TEAM_A, (3.0, 0))
     recap = rejuv_recap(150, favourite)
 
     assert (percent(recap["before"]), percent(recap["after"])) == (90, 79)
@@ -424,7 +428,11 @@ def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not()
     def rows(game: tuple[float, float], shown: tuple[float, float]) -> tuple[dict, dict]:
         return {"p_team0": game[0], "p_shown": shown[0]}, {"p_team0": game[1], "p_shown": shown[1]}
 
-    moved, cancelled, flat = rows((0.5, 0.56), (0.6, 0.65)), rows((0.5, 0.56), (0.6, 0.64)), rows((0.5, 0.54), (0.7, 0.6))
+    moved, cancelled, flat = (
+        rows((0.5, 0.56), (0.6, 0.65)),
+        rows((0.5, 0.56), (0.6, 0.64)),
+        rows((0.5, 0.54), (0.7, 0.6)),
+    )
 
     assert (is_flat(*moved, 10), pregame_outweighs(0, *moved, 10)) == (False, False)
     assert (is_flat(*cancelled, 10), pregame_outweighs(0, *cancelled, 10)) == (False, True)

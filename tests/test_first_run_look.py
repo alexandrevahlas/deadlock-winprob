@@ -1,9 +1,8 @@
-"""The problems on the start page before a match, each with one button, in a real browser (brief 19, part C)."""
+"""The problems on the start page before a match, each with one button, in a real browser."""
 
 from functools import cache
 
 import pytest
-
 from dial_fixtures import settings
 from pages import needs_browser, play
 from test_panel_page import scene
@@ -15,11 +14,19 @@ pytestmark = needs_browser
 
 
 def needs(*lines):
-    return {"type": "setup", "lines": [{"id": name, "text": text, "button": button, "link": link} for name, text, button, link in lines]}
+    return {
+        "type": "setup",
+        "lines": [{"id": name, "text": text, "button": button, "link": link} for name, text, button, link in lines],
+    }
 
 
 DOCKER = ("docker", "Docker is not running", "Start Docker", "")
-GET_DOCKER = ("docker", "Docker is not installed", "Get Docker Desktop", "https://www.docker.com/products/docker-desktop/")
+GET_DOCKER = (
+    "docker",
+    "Docker is not installed",
+    "Get Docker Desktop",
+    "https://www.docker.com/products/docker-desktop/",
+)
 FEED = ("feed", "The live feed is not installed", "Install", "")
 BUSY = ("feed", "Installing the live feed, about 5 min: 2 min so far", "", "")
 FAILED = ("feed", "The live feed was not installed: " + "https://a-long-address.example/" + "x" * 160, "Install", "")
@@ -35,7 +42,16 @@ def back(name, updated):
     first, later = {"type": "pages", "version": "old"}, {"type": "pages", "version": "new" if updated else "old"}
     more = [settings()] if name in ("panel.html", "overlay.html") else []
     gone, again = {"run": GONE}, "overlaySocket.onopen?.()"
-    steps = [{"at": 1, "messages": [first]}, {"at": 2, **gone}, {"at": 5, "run": again}, {"at": 5.5, "messages": [first, *more]}, {"at": 6, **gone}, {"at": 9, "run": again}, {"at": 9.5, "messages": [later]}, {"at": 10}]
+    steps = [
+        {"at": 1, "messages": [first]},
+        {"at": 2, **gone},
+        {"at": 5, "run": again},
+        {"at": 5.5, "messages": [first, *more]},
+        {"at": 6, **gone},
+        {"at": 9, "run": again},
+        {"at": 9.5, "messages": [later]},
+        {"at": 10},
+    ]
     made = viewer_scene(steps=steps) if name == "index.html" else scene(page=name, steps=steps)
     return {**made, "look": KEPT}
 
@@ -43,7 +59,9 @@ def back(name, updated):
 SCENES = {
     **{f"at {width}": page([needs(DOCKER, FAILED, RESULTS, UPDATE)], size=(width, 900)) for width in WIDTHS},
     "all is well": page([needs()]),
-    "pressed": page([needs(FEED, RESULTS)], click("setup-feed"), [needs(BUSY, RESULTS)], click("setup-results"), [needs()]),
+    "pressed": page(
+        [needs(FEED, RESULTS)], click("setup-feed"), [needs(BUSY, RESULTS)], click("setup-results"), [needs()]
+    ),
     "no docker": page([needs(GET_DOCKER)]),
     "in a match": page([needs(DOCKER)], click("setup-docker"), match=LIVE),
     "a name that looks like a page": page([needs(("feed", "Not installed: <b>bold</b>", "Install", ""))]),
@@ -63,7 +81,9 @@ def views(name):
 def test_nothing_shows_when_all_is_well():
     before = views("all is well")[0]
 
-    assert "docker" not in before["page"].lower() and not [name for name in before["controls"] if name.startswith("setup-")]
+    assert "docker" not in before["page"].lower() and not [
+        name for name in before["controls"] if name.startswith("setup-")
+    ]
 
 
 def test_each_problem_has_its_line_and_its_button():
@@ -79,7 +99,10 @@ def test_each_problem_has_its_line_and_its_button():
 def test_docker_is_a_link_when_it_is_missing():
     seen = views("no docker")[0]
 
-    assert seen["controls"]["setup-docker"]["href"] == GET_DOCKER[3] and seen["controls"]["setup-docker"]["text"] == "Get Docker Desktop"
+    assert (
+        seen["controls"]["setup-docker"]["href"] == GET_DOCKER[3]
+        and seen["controls"]["setup-docker"]["text"] == "Get Docker Desktop"
+    )
 
 
 def test_docker_can_be_started_during_a_match():

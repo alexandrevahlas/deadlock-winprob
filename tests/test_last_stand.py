@@ -1,6 +1,7 @@
+from match_fixtures import make_match
+
 from deadlock_winprob.features import features
 from deadlock_winprob.training_data import game_state_at, respawn_s
-from match_fixtures import make_match
 
 PATRON_FELL_S = 1250  # the fixture's Team1 Patron loses its first phase at 1250
 

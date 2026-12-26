@@ -1,9 +1,10 @@
 from datetime import datetime
 from pathlib import Path
 
+from model_fixtures import synthetic_rows
+
 from deadlock_winprob.fresh_test import keep_after, newer_partitions, score_saved
 from deadlock_winprob.model import KINDS, save, train
-from model_fixtures import synthetic_rows
 
 
 def _manifest(base_files: dict[int, int]) -> dict:

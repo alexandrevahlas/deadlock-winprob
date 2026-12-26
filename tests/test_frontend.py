@@ -1,4 +1,4 @@
-"""The overlay and panel are text and CSS only, plus the bundled fonts and the files in frontend/assets (brief test 8)."""
+"""The overlay and panel are text and CSS only, plus the bundled fonts and the files in frontend/assets."""
 
 import re
 from pathlib import Path
@@ -52,7 +52,7 @@ def test_the_fonts_folder_holds_only_the_font_files_and_their_licence():
 
 def test_the_panel_shows_every_held_card_as_held_not_on_air():
     # Held reasons beyond laning and cooldown ("in Rejuv push", "in Rift") must not fall through to "on air".
-    panel = (FRONTEND / "panel.html").read_text()
+    panel = (FRONTEND / "panel.js").read_text()
 
     assert 'laning: "before the end of lanes"' in panel
     held = 'if (swing.held) return "Held: " + (HELD[swing.held] ?? swing.held);'

@@ -12,7 +12,7 @@ from typing import Any
 
 from deadlock_winprob.attribution import cause_points, fight_points, team_worth
 from deadlock_winprob.model import Model
-from deadlock_winprob.swings import Swing, percent
+from deadlock_winprob.swings import BUILDING_CAUSES, Swing, percent
 
 DEFAULT_NAMES = ("Amber", "Sapphire")  # Team0 is Hidden King (amber), Team1 Archmother (sapphire)
 
@@ -78,16 +78,9 @@ LOST_ICONS = {
     "Patron": ("Hidden King Down", "Archmother Down"),
     "Shrine": ("Hidden King Shrine Down", "Archmother Shrine Down"),
 }
-BUILDING_FEATURE = {
-    "Shrine": "shrines",
-    "Walker": "walkers",
-    "Guardian": "guardians",
-    "Base Guardians": "barrack_bosses",
-    "Patron": "patrons",
-}
+BUILDING_FEATURE = {cause: feature for feature, cause in BUILDING_CAUSES.items()}
 TOP_CAUSES = 3
 NOT_NAMED = {"Guardian"}  # lane Guardians barely move a game: named only as the biggest cause
-BUILDINGS = ("guardians", "walkers", "barrack_bosses", "shrines", "patrons")
 
 
 def stat(label: str, values: list[float], text: list[str]) -> dict[str, Any]:
@@ -104,7 +97,9 @@ def thousands(n: float, sign: bool = False) -> str:
     return f"{plus}0" if abs(n) < 50 else f"{plus}{n / 1000:.1f}k"
 
 
-def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None) -> list[dict[str, Any]]:
+def card_stats(
+    cause: str, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None
+) -> list[dict[str, Any]]:
     """The stat rows under a card, Team0 first: totals at the end of lanes, else what each team did
     from before to after."""
     out = []
@@ -124,7 +119,10 @@ def card_stats(cause: str, before: dict[str, Any], after: dict[str, Any], mid_bo
     if s0 and s1:
         gained = [max(0.0, s1[team] - s0[team]) for team in (0, 1)]
         out.append(stat("souls gained", gained, [thousands(v, sign=True) for v in gained]))
-    taken = [sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDINGS) for team in (0, 1)]
+    taken = [
+        sum(after["features"][f"{b}_{team}"] - before["features"][f"{b}_{team}"] for b in BUILDING_CAUSES)
+        for team in (0, 1)
+    ]
     if cause == "Rift":
         rift_souls = [0, 0]
         for rift in after.get("rifts") or []:
@@ -144,7 +142,10 @@ def card_rows(cause: str, before: dict[str, Any], after: dict[str, Any]) -> list
     0:00 at the end of lanes. No row at zero on both sides, and none whose numbers are not known."""
     stats = {s["label"]: s for s in card_stats(cause, before, after, None)}
     kills, gained = stats.get(TEXT["kills"]), stats.get(TEXT["souls gained"]) or stats.get(TEXT["souls"])
-    rows = [("kills", kills if kills and any(kills["values"]) else None), ("souls", gained if gained and set(gained["text"]) != {"+0"} else None)]
+    rows = [
+        ("kills", kills if kills and any(kills["values"]) else None),
+        ("souls", gained if gained and set(gained["text"]) != {"+0"} else None),
+    ]
     return [{"label": TEXT[label], "text": found["text"]} for label, found in rows if found]
 
 
@@ -158,7 +159,9 @@ def buff_credit(cause: str, team: int, owner: int | None, after: dict[str, Any],
         if all(pickups):
             return {"team": None, "text": TEXT["split buff"], "pickups": pickups}
     if cause in ("Takes the lead", "Comeback"):
-        rift = any(r["secured_by"] == team and start_s <= r["secured_s"] <= after["t_s"] for r in after.get("rifts") or [])
+        rift = any(
+            r["secured_by"] == team and start_s <= r["secured_s"] <= after["t_s"] for r in after.get("rifts") or []
+        )
         return {"team": team, "text": TEXT["took the rift"], "pickups": None} if rift else None
     if owner is None or cause not in ("Rejuv push", "Rift"):
         return None
@@ -166,7 +169,7 @@ def buff_credit(cause: str, team: int, owner: int | None, after: dict[str, Any],
 
 
 def fight_mid_boss(row: dict[str, Any], start_s: int) -> dict[str, Any] | None:
-    """The Mid Boss killed during the fight that ends at row, if module 03 saw it."""
+    """The Mid Boss killed during the fight that ends at row, if the feed showed it."""
     bosses = [m for m in row.get("mid_bosses", []) if start_s <= m["killed_s"] <= row["t_s"]]
     return bosses[-1] if bosses else None
 
@@ -179,7 +182,12 @@ def is_stolen(mid_boss: dict[str, Any] | None) -> bool:
 
 
 def cause_line(
-    cause: str, team: int, before: dict[str, Any], after: dict[str, Any], mid_boss: dict[str, Any] | None, table: dict[str, Any] = TEXT
+    cause: str,
+    team: int,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    mid_boss: dict[str, Any] | None,
+    table: dict[str, Any] = TEXT,
 ) -> str:
     """The cause as the panel's second line (TEXT) or as the overlay's header (HEADERS, no Rejuvs)."""
     if cause == "Mid Boss":
@@ -223,7 +231,9 @@ def named_cause(gained: dict[str, float], team: int, before: dict[str, Any], aft
     for cause in ("Shrine", "Walker"):
         if cause in taken:
             return cause  # both teams lost one, so their points cancel out
-    if after[f"guardians_{team}"] > before[f"guardians_{team}"] and gained["Guardian"] == max(pts for cause, pts in gained.items() if cause != PREGAME_CAUSE):
+    if after[f"guardians_{team}"] > before[f"guardians_{team}"] and gained["Guardian"] == max(
+        pts for cause, pts in gained.items() if cause != PREGAME_CAUSE
+    ):
         return "Guardian"
     kills_won = (after["kill_diff"] - before["kill_diff"]) * (1 if team == 0 else -1) > 0
     if kills_won:
@@ -249,7 +259,9 @@ def card_causes(
     return split
 
 
-def printed_cause(split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None, lead: bool) -> str:
+def printed_cause(
+    split: dict[str, float], before: dict[str, Any], after: dict[str, Any], trigger: str | None, lead: bool
+) -> str:
     """The cause a card prints: its trigger, or what the fight is named after."""
     if trigger is not None:
         return trigger
@@ -288,7 +300,9 @@ def make_card(
     split = card_causes(model, before, after, rows)
     gained = {cause: sign * pts for cause, pts in split.items()}
     ranked = sorted(gained.items(), key=lambda item: (-item[1], item[0]))
-    top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [[ranked[0][0], round(ranked[0][1], 1)]]
+    top = [[cause, round(pts, 1)] for cause, pts in ranked if round(pts, 1) > 0][:TOP_CAUSES] or [
+        [ranked[0][0], round(ranked[0][1], 1)]
+    ]
     cause = printed_cause(split, before, after, trigger, lead)
     mid_boss = (after.get("mid_bosses") or [None])[-1] if trigger == "Mid Boss" else fight_mid_boss(after, start_s)
     shown_before, shown_after = before.get("p_shown", before["p_team0"]), after.get("p_shown", after["p_team0"])

@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from dial_fixtures import START_S, message, mid_boss
 
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from dial_fixtures import START_S, message, mid_boss
 
 ASSETS = Path(__file__).parent.parent / "frontend" / "assets"
 
@@ -22,7 +22,12 @@ def card(*args, **kwargs) -> dict:
 def test_a_lead_card_names_the_team_and_always_says_takes(before, after, team):
     made = card(before, after, lead=True)
 
-    assert (made["cause"], made["header"], made["header_team"], made["team"]) == ("Takes the lead", "Takes the Lead", team, team)
+    assert (made["cause"], made["header"], made["header_team"], made["team"]) == (
+        "Takes the lead",
+        "Takes the Lead",
+        team,
+        team,
+    )
 
 
 def test_in_a_list_the_words_say_it_is_the_win_probability():
@@ -31,7 +36,9 @@ def test_in_a_list_the_words_say_it_is_the_win_probability():
     assert made["lines"] == ["Buff Enjoyers 21% → 62%", "Buff Enjoyers takes the lead in win probability"]
     # The viewer lists a card by its header; this one is never shown alone.
     app = (ASSETS.parent / "viewer" / "app.js").read_text()
-    assert "listTitle(card, teamNames())" in app and "card.header}, " not in app and 'node("span", card.header)' not in app
+    assert (
+        "listTitle(card, teamNames())" in app and "card.header}, " not in app and 'node("span", card.header)' not in app
+    )
 
 
 # Who had the buff
@@ -67,7 +74,15 @@ def test_a_rift_card_says_who_took_it():
 RIFT_OF_THE_OTHERS = {"appeared_s": START_S - 30, "secured_s": START_S + 2, "secured_by": 1, "souls": [0, 2800]}
 
 
-@pytest.mark.parametrize("kwargs", [{"taken": {"walkers_0": 1}}, {"lead": True}, {"lead": True, "rifts": [RIFT_OF_THE_OTHERS]}, {"trigger": "End of lanes"}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"taken": {"walkers_0": 1}},
+        {"lead": True},
+        {"lead": True, "rifts": [RIFT_OF_THE_OTHERS]},
+        {"trigger": "End of lanes"},
+    ],
+)
 def test_other_cards_credit_nobody(kwargs):
     assert card(0.40, 0.62, **kwargs)["credit"] is None
 
@@ -83,7 +98,14 @@ def test_other_cards_credit_nobody(kwargs):
 )
 def test_a_mid_boss_is_stolen_only_if_the_other_team_picked_up_more(killed_by, pickups, claimed_by, header):
     bosses = [mid_boss(pickups, killed_by, claimed_by, killed_s=START_S)]
-    made = card(0.60, 0.45 if claimed_by else 0.75, {f"mid_boss_claims_{claimed_by}": 1}, trigger="Mid Boss", team=claimed_by, mid_bosses=bosses)
+    made = card(
+        0.60,
+        0.45 if claimed_by else 0.75,
+        {f"mid_boss_claims_{claimed_by}": 1},
+        trigger="Mid Boss",
+        team=claimed_by,
+        mid_bosses=bosses,
+    )
 
     assert (made["header"], made["icon"], made["stolen"]) == (header, header, header == "Mid Boss Stolen")
 
@@ -102,7 +124,8 @@ def test_a_shrine_or_patron_card_shows_the_one_that_fell(feature, word, taker, s
 
 @pytest.mark.parametrize("team", [0, 1])
 @pytest.mark.parametrize(
-    ("took", "lost", "header"), [(2, 0, "2 Shrines Down"), (1, 1, "Shrine Down"), (2, 1, "2 Shrines Down"), (1, 2, "Shrine Down")]
+    ("took", "lost", "header"),
+    [(2, 0, "2 Shrines Down"), (1, 1, "Shrine Down"), (2, 1, "2 Shrines Down"), (1, 2, "Shrine Down")],
 )
 def test_a_shrine_card_counts_and_shows_only_what_the_gaining_team_took(team, took, lost, header):
     taken = {f"shrines_{team}": took, f"shrines_{1 - team}": lost}
@@ -119,17 +142,37 @@ def test_a_patron_that_falls_with_shrines_names_the_card(taker, side, shrines, w
     taken = {f"shrines_{taker}": shrines, f"patrons_{taker}": 1, f"walkers_{taker}": walkers}
     made = card(0.60 if taker == 0 else 0.40, 0.90 if taker == 0 else 0.10, taken)
 
-    assert (made["team"], made["cause"], made["header"], made["icon"]) == (taker, "Patron", "Patron Down", f"{side} Down")
+    assert (made["team"], made["cause"], made["header"], made["icon"]) == (
+        taker,
+        "Patron",
+        "Patron Down",
+        f"{side} Down",
+    )
 
 
 @pytest.mark.parametrize(("taker", "side"), [(0, "Archmother"), (1, "Hidden King")])
-@pytest.mark.parametrize("also", [{"walkers": 1}, {"barrack_bosses": 1}, {"barrack_bosses": 4}, {"mid_boss_claims": 1}, {"walkers": 1, "mid_boss_claims": 1}, {}])
+@pytest.mark.parametrize(
+    "also",
+    [
+        {"walkers": 1},
+        {"barrack_bosses": 1},
+        {"barrack_bosses": 4},
+        {"mid_boss_claims": 1},
+        {"walkers": 1, "mid_boss_claims": 1},
+        {},
+    ],
+)
 def test_a_patron_always_names_the_card(taker, side, also):
     # The Shrines can fall in an earlier fight, and at 20:00 a Walker is worth more than the Patron's first phase.
     taken = {f"{feature}_{taker}": n for feature, n in {"patrons": 1, **also}.items()}
     made = card(0.60 if taker == 0 else 0.40, 0.90 if taker == 0 else 0.10, taken, start_s=1200)
 
-    assert (made["team"], made["cause"], made["header"], made["icon"]) == (taker, "Patron", "Patron Down", f"{side} Down")
+    assert (made["team"], made["cause"], made["header"], made["icon"]) == (
+        taker,
+        "Patron",
+        "Patron Down",
+        f"{side} Down",
+    )
 
 
 @pytest.mark.parametrize("team", [0, 1])
@@ -142,7 +185,9 @@ def test_a_patron_the_gaining_team_lost_does_not_name_its_card(team):
 
 def test_every_picture_ships_with_the_repo_with_its_owner_and_nothing_else_is_left():
     icons = load_stream_settings().icons
-    listed = subprocess.run(["git", "ls-files", "frontend/assets"], cwd=ASSETS.parents[1], capture_output=True, text=True, check=True)
+    listed = subprocess.run(
+        ["git", "ls-files", "frontend/assets"], cwd=ASSETS.parents[1], capture_output=True, text=True, check=True
+    )
     tracked = {Path(file).name for file in listed.stdout.splitlines()}
     readme = (ASSETS / "README.md").read_text()
 
@@ -167,7 +212,10 @@ def test_no_picture_is_larger_than_512_pixels():
 
 
 def test_the_rows_are_the_kills_then_the_souls_of_the_swing_itself():
-    assert card(0.787, 0.378, lead=True)["rows"] == [{"label": "Kills", "text": ["2", "4"]}, {"label": "Souls", "text": ["+9.6k", "+10.4k"]}]
+    assert card(0.787, 0.378, lead=True)["rows"] == [
+        {"label": "Kills", "text": ["2", "4"]},
+        {"label": "Souls", "text": ["+9.6k", "+10.4k"]},
+    ]
 
 
 @pytest.mark.parametrize("trigger", ["Mid Boss", "Rejuv push", "Rift", None])

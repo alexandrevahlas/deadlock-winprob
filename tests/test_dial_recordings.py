@@ -47,4 +47,6 @@ def test_every_card_on_air_names_an_objective_a_recap_or_a_team(match_id):
         assert recap.on_air  # though the Patron card went out 27 s before
         assert swing_message(recap, model, config, ("Amber", "Sapphire"))["card"]["credit"]["pickups"] == [2, 1]
     if match_id == 157778559:
-        assert [(c["header"], c["icon"]) for s, c in zip(on_air, cards) if s.end_s == 29 * 60 + 31] == [("Patron Down", "Hidden King Down")]
+        assert [(c["header"], c["icon"]) for s, c in zip(on_air, cards) if s.end_s == 29 * 60 + 31] == [
+            ("Patron Down", "Hidden King Down")
+        ]

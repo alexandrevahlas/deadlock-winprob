@@ -6,9 +6,10 @@ from http.client import RemoteDisconnected
 import pytest
 
 from deadlock_winprob.broadcasts import ConfirmSpectate, broadcast_for, open_broadcasts
-from deadlock_winprob.find_match import OTHER_GAME, public_modes
 from deadlock_winprob.doctor import check_quota
-from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
+from deadlock_winprob.find_match import OTHER_GAME, public_modes
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.spectates import spectate_logged, spectates_left
 
 NOW = 1_797_864_000.0
 VALVE = "http://dist1-ord1.steamcontent.com/tv/{}_258606302"
@@ -35,18 +36,28 @@ def test_open_broadcasts_keeps_only_valve_addresses_for_the_right_match():
 
 
 def test_public_modes_reads_the_match_list():
-    listed = [{"match_id": 7, "game_mode": 1, "match_mode_parsed": "Ranked"}, {"match_id": 8, "match_mode_parsed": None}, {"match_id": 9, "game_mode": 4}, {"game_mode": 4}, None]
+    listed = [
+        {"match_id": 7, "game_mode": 1, "match_mode_parsed": "Ranked"},
+        {"match_id": 8, "match_mode_parsed": None},
+        {"match_id": 9, "game_mode": 4},
+        {"game_mode": 4},
+        None,
+    ]
     # Never None: a listed match is public, whatever its mode.
     assert public_modes(lambda url: json.dumps(listed).encode()) == {7: "Ranked", 8: "Unknown mode", 9: OTHER_GAME}
 
 
-@pytest.mark.parametrize("bad", [{"match_id": 2}, {"match_id": 2, "broadcast_url": "x", "updated_at": None}, {"match_id": None}, None])
+@pytest.mark.parametrize(
+    "bad", [{"match_id": 2}, {"match_id": 2, "broadcast_url": "x", "updated_at": None}, {"match_id": None}, None]
+)
 def test_a_malformed_entry_does_not_hide_the_open_broadcasts(bad):
     entries = [bad, {"match_id": 1, "broadcast_url": VALVE.format(1), "updated_at": NOW - 60}]
     assert open_broadcasts(lambda url: json.dumps(entries).encode(), NOW) == {1: VALVE.format(1)}
 
 
-@pytest.mark.parametrize("failure", [TimeoutError("timed out"), KeyError("broadcast_url"), RemoteDisconnected("closed"), TypeError("null")])
+@pytest.mark.parametrize(
+    "failure", [TimeoutError("timed out"), KeyError("broadcast_url"), RemoteDisconnected("closed"), TypeError("null")]
+)
 def test_a_spectate_whose_answer_is_lost_still_counts(tmp_path, failure):
     def lost(match_id):
         raise failure

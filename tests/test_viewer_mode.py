@@ -4,14 +4,14 @@ says is left out: a ranked match must never be described as a private one."""
 import threading
 
 import pytest
-
-from deadlock_winprob import watch
-from deadlock_winprob.viewer_session import Session, load_session
 from pages import needs_browser, play
 from test_viewer import Api, files, follow, viewer_for, with_pages  # noqa: F401 -- files is a fixture
 from test_viewer_dial import NOW_S, more, scene, session, tick
 from test_viewer_page import call, needs_node
 from viewer_feed import entity, match_feed
+
+from deadlock_winprob.recorder import recorded
+from deadlock_winprob.viewer_session import Session, load_session
 
 MATCH = 158000001
 OPEN = {"cmd": "open", "match_id": MATCH}
@@ -31,9 +31,9 @@ def modes_sent(seen: list[dict]) -> list[dict]:
     return [m for m in seen if m["type"] == "mode"]
 
 
-def test_a_recording_takes_the_mode_of_its_feed(files, tmp_path):  # noqa: F811
+def test_a_recording_takes_the_mode_of_its_feed(files, tmp_path):
     recording = tmp_path / f"{MATCH}.jsonl.gz"
-    list(watch.recorded(feed_with((0, 4)), recording, threading.Event()))
+    list(recorded(feed_with((0, 4)), recording, threading.Event()))
     viewer = viewer_for(files, Api())
 
     async def follow_it(page):
@@ -48,7 +48,7 @@ def test_a_recording_takes_the_mode_of_its_feed(files, tmp_path):  # noqa: F811
 
 
 @pytest.mark.parametrize("number, mode", [(1, "Unranked"), (2, "Private lobby"), (4, "Ranked")])
-def test_the_mode_of_the_feed_reaches_the_page_once_and_before_the_first_second(files, number, mode):  # noqa: F811
+def test_the_mode_of_the_feed_reaches_the_page_once_and_before_the_first_second(files, number, mode):
     _, seen = follow(viewer_for(files, Api(), lambda url: feed_with((0, number), (5, number), (9, 0))), OPEN)
 
     assert modes_sent(seen) == [{"type": "mode", "mode": mode}]
@@ -56,14 +56,14 @@ def test_the_mode_of_the_feed_reaches_the_page_once_and_before_the_first_second(
     assert kinds.index("mode") < kinds.index("tick")
 
 
-def test_a_mode_that_is_not_set_yet_is_not_sent(files):  # noqa: F811
+def test_a_mode_that_is_not_set_yet_is_not_sent(files):
     _, seen = follow(viewer_for(files, Api(), lambda url: feed_with((0, None), (1, 0), (5, 2))), OPEN)
 
     assert modes_sent(seen) == [{"type": "mode", "mode": "Private lobby"}]
 
 
 @pytest.mark.parametrize("feed", [match_feed, lambda: feed_with((0, 9))])
-def test_a_feed_without_the_mode_or_with_one_that_has_no_name_sends_none(files, feed):  # noqa: F811
+def test_a_feed_without_the_mode_or_with_one_that_has_no_name_sends_none(files, feed):
     _, seen = follow(viewer_for(files, Api(), lambda url: feed()), OPEN)
 
     assert modes_sent(seen) == [] and seen[-1]["type"] == "end"
