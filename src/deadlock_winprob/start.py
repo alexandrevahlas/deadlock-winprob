@@ -14,7 +14,7 @@ import time
 import traceback
 import urllib.request
 import webbrowser
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -291,7 +291,11 @@ class Start:
         self.cancel_opening()
         self.opening = new
         self.send_match()
-        task = asyncio.create_task(self.start(client, new))
+        self.run_beside(self.start(client, new))
+
+    def run_beside(self, work: Coroutine[Any, Any, None]) -> None:
+        """Do this while everything else goes on. The set keeps the task alive until it is done."""
+        task = asyncio.create_task(work)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
@@ -431,6 +435,8 @@ class Start:
         self.send_match()
 
     def show_test_card(self, on: bool) -> None:
+        if on:
+            self.refuse_in_a_match()
         if self.hide_card is not None:
             self.hide_card.cancel()
         self.hide_card = self.loop.call_later(TEST_CARD_S, self.show_test_card, False) if on else None
@@ -450,6 +456,7 @@ class Start:
 
     def play_sample(self) -> None:
         """The recorded match, on the panel and the overlay."""
+        self.refuse_in_a_match()
         found = sorted(self.files.samples.glob("*.jsonl"))
         if not found:
             raise Refused("The recorded match is not on this computer.")
@@ -462,11 +469,7 @@ class Start:
         self.match.closed.set()  # it has no recording
         self.server.reset(None, testing=True)
         self.send_match()
-        task = asyncio.create_task(
-            self.follow_sample(self.match, [m for m in messages if m["type"] in SAMPLE_MESSAGES])
-        )
-        self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        self.run_beside(self.follow_sample(self.match, [m for m in messages if m["type"] in SAMPLE_MESSAGES]))
 
     async def follow_sample(self, match: Match, messages: list[dict[str, Any]]) -> None:
         began, first_s = time.monotonic(), next(m["t_s"] for m in messages if m["type"] == "tick")
@@ -503,42 +506,49 @@ class Start:
         ]
 
     def command(self, client: ServerConnection, message: Any) -> None:
-        confirmed = {str(c) for c in message.get("confirmed", [])}
-        if message.get("cmd") == "open":
-            match_id = message["match_id"]
-            if type(match_id) is not int or match_id <= 0:
-                raise ValueError(match_id)
-            if self.setup is not None and (why := self.setup.in_the_way()):
-                raise Refused(why)
-            self.open(
-                client, Match(match_id, message.get("night_shift") is not False, picked_teams(message), confirmed)
-            )
-        elif message.get("cmd") == "again":
-            if self.match is not None and self.match.state == "lost" and self.opening is None:
-                self.open(client, Match(self.match.match_id, self.match.night_shift, None, {"delay"}, again=True))
-        elif message.get("cmd") == "stop":
-            self.stop(confirmed, picked_teams(message))
-        elif message.get("cmd") == "test_card":
-            if message.get("value") is True:
-                self.refuse_in_a_match()
-            self.show_test_card(message.get("value") is True)
-        elif message.get("cmd") == "sample":
-            self.refuse_in_a_match()
+        """What the start page asks for. A malformed message is a KeyError, TypeError, ValueError or AttributeError."""
+        cmd, value = message.get("cmd"), message.get("value")
+        if cmd == "open":
+            self.open(client, self.match_asked(message))
+        elif cmd == "again":
+            self.open_again(client)
+        elif cmd == "stop":
+            self.stop(confirmed_in(message), picked_teams(message))
+        elif cmd == "test_card":
+            self.show_test_card(value is True)
+        elif cmd == "sample":
             self.play_sample()
-        elif message.get("cmd") == "setup" and self.setup is not None:
-            if message.get("value") != "docker":
-                self.refuse_in_a_match()
-                if self.in_the_viewer():
-                    raise Refused("Not while a match is open in the viewer: stop it first.")
-            self.setup.press(message.get("value"))
-        elif message.get("cmd") == "public":
-            task = asyncio.create_task(self.send_public(client))
-            self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
-        elif message.get("cmd") == "match_clock":
-            broadcast({client}, encode(self.server.match_clock(message.get("value"))))
-        elif message.get("cmd") in PANEL_COMMANDS:
+        elif cmd == "setup":
+            self.press_setup(value)
+        elif cmd == "public":
+            self.run_beside(self.send_public(client))
+        elif cmd == "match_clock":
+            broadcast({client}, encode(self.server.match_clock(value)))
+        elif cmd in PANEL_COMMANDS:
             self.server.command(message)
+
+    def match_asked(self, message: dict[str, Any]) -> Match:
+        match_id = message["match_id"]
+        if type(match_id) is not int or match_id <= 0:
+            raise ValueError(match_id)
+        if self.setup is not None and (why := self.setup.in_the_way()):
+            raise Refused(why)
+        return Match(match_id, message.get("night_shift") is not False, picked_teams(message), confirmed_in(message))
+
+    def open_again(self, client: ServerConnection) -> None:
+        """The match on stream, whose feed was given up on."""
+        lost = self.match
+        if lost is not None and lost.state == "lost" and self.opening is None:
+            self.open(client, Match(lost.match_id, lost.night_shift, None, {"delay"}, again=True))
+
+    def press_setup(self, button: Any) -> None:
+        if self.setup is None:
+            return
+        if button != "docker":
+            self.refuse_in_a_match()
+            if self.in_the_viewer():
+                raise Refused("Not while a match is open in the viewer: stop it first.")
+        self.setup.press(button)
 
     async def handler(self, client: ServerConnection) -> None:
         if client.request.path != "/start":
@@ -634,6 +644,11 @@ class Start:
             print("warning: the viewer stopped; the overlay and the panel go on. Start again to get it back.")
             self.viewer_on = False
             self.send_match()
+
+
+def confirmed_in(message: dict[str, Any]) -> set[str]:
+    """The questions already answered with yes."""
+    return {str(c) for c in message.get("confirmed", [])}
 
 
 def picked_teams(message: dict[str, Any]) -> list[str] | None:
