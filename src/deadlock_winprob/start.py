@@ -47,16 +47,12 @@ from deadlock_winprob.pregame import (
 from deadlock_winprob.recorder import keep_ratings, recorded
 from deadlock_winprob.sides import last_teams
 from deadlock_winprob.spectates import spectates_left
+from deadlock_winprob.static_files import ASSETS, FRONTEND, PAGES_MESSAGE, allowed_origins, static_page
 from deadlock_winprob.stream_server import (
-    ASSETS,
-    FRONTEND,
     MAX_MESSAGE_BYTES,
-    PAGES_MESSAGE,
     PORT,
     StreamServer,
-    allowed_origins,
     feed,
-    static_page,
 )
 from deadlock_winprob.teams import STARTING_TEAMS, clean_name
 from deadlock_winprob.viewer import PORT as VIEWER_PORT

@@ -2,7 +2,8 @@
 
 from http import HTTPStatus
 
-from deadlock_winprob.stream_server import FONT_TYPES, FONTS, IMAGE_TYPES, asset
+from deadlock_winprob.static_files import FONT_TYPES, FONTS, asset
+from deadlock_winprob.teams import IMAGE_TYPES
 
 
 class Connection:

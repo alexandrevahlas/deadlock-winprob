@@ -12,7 +12,6 @@ It plays a match (live, or a recording at game speed) through the swing pipeline
 
 import argparse
 import asyncio
-import hashlib
 import json
 import math
 import re
@@ -22,13 +21,10 @@ import traceback
 import urllib.error
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import suppress
-from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Protocol
 
 from websockets.asyncio.server import ServerConnection, broadcast, serve
-from websockets.datastructures import Headers
-from websockets.http11 import Request, Response
 
 from deadlock_winprob.card_log import CardLog
 from deadlock_winprob.delivery import (
@@ -44,7 +40,7 @@ from deadlock_winprob.delivery import (
     save_settings,
 )
 from deadlock_winprob.feed_clock import FeedClock, Moment, Shown, clock_of_same_match, noted
-from deadlock_winprob.files import ROOT, append_line, reason
+from deadlock_winprob.files import append_line, reason
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
@@ -62,9 +58,9 @@ from deadlock_winprob.live_runner import DEFAULT_MODEL, Players, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.sides import swapped_sides, wrong_teams
+from deadlock_winprob.static_files import ASSETS, PAGES_MESSAGE, allowed_origins, static_page
 from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.teams import (
-    IMAGE_TYPES,
     STARTING_TEAMS,
     TEAMS_FILE,
     clean_name,
@@ -73,38 +69,10 @@ from deadlock_winprob.teams import (
     save_teams,
 )
 
-FRONTEND = ROOT / "frontend"
-PAGE_FILES = (
-    "overlay.html", "overlay.js", "panel.html", "panel.js", "style.css", "start.css", "start.js", "dial.css", "dial.js",
-)  # fmt: skip
-PAGES = {f"/{name}": name for name in PAGE_FILES}
-CONTENT_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-}
-ASSETS = FRONTEND / "assets"
-FONTS = FRONTEND / "fonts"
-FONT_TYPES = {".ttf": "font/ttf"}
-# A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
-ASSET_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
-    "X-Content-Type-Options": "nosniff",
-}
 PORT = 8765
 RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
-
-
-def pages_version(folder: Path) -> str:
-    files = [path for path in sorted(folder.rglob("*")) if path.suffix in CONTENT_TYPES]
-    return hashlib.sha256(b"".join(path.read_bytes() for path in files)).hexdigest()[:12]
-
-
-# The first message of every connection. A page left open while the program was updated and started again
-# finds another version than its own, and loads its new files.
-PAGES_MESSAGE = json.dumps({"type": "pages", "version": pages_version(FRONTEND)})
 
 
 def sync_offset(stream_clock_s: float, feed_clock_s: float) -> dict[str, float]:
@@ -586,40 +554,6 @@ class StreamServer:
                 await connection.wait_closed()
             finally:
                 self.overlays.discard(connection)
-
-
-def allowed_origins(port: int) -> list[str | None]:
-    """Who may open a WebSocket: our own pages (an OBS browser source is one, with the same address)
-    and programs, which send no Origin. Any other website open in the browser could otherwise send
-    panel commands and save files."""
-    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}", None]
-
-
-def static_page(connection: ServerConnection, request: Request) -> Response | None:
-    """Serve the frontend pages over plain HTTP; WebSocket paths go on to the handler."""
-    if request.path in ("/panel", "/overlay"):
-        return None
-    url_path = request.path.split("?")[0]
-    if url_path.startswith("/assets/"):
-        return asset(connection, ASSETS, url_path.removeprefix("/assets/"), IMAGE_TYPES)
-    if url_path.startswith("/fonts/"):
-        return asset(connection, FONTS, url_path.removeprefix("/fonts/"), FONT_TYPES)
-    name = PAGES.get(url_path)
-    if name is None:
-        return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    path = FRONTEND / name
-    headers = Headers({"Content-Type": CONTENT_TYPES[path.suffix], "Cache-Control": "no-store"})
-    return Response(HTTPStatus.OK, "OK", headers, path.read_bytes())
-
-
-def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str, str]) -> Response:
-    """A file from one frontend folder, by plain file name only."""
-    path = folder / name
-    if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in types or not path.is_file():
-        return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    return Response(
-        HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes()
-    )
 
 
 def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:

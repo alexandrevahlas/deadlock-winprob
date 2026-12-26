@@ -53,7 +53,7 @@ from deadlock_winprob.pregame import (
 )
 from deadlock_winprob.recorder import RECORDINGS
 from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
-from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, PAGES_MESSAGE, asset
+from deadlock_winprob.static_files import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, PAGES_MESSAGE, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
 from deadlock_winprob.viewer_session import (

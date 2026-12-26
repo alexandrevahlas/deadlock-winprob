@@ -16,7 +16,8 @@ from websockets.exceptions import InvalidStatus
 from deadlock_winprob import stream_server
 from deadlock_winprob.cards import HEADERS, TEAM_CAUSES, icon_name
 from deadlock_winprob.delivery import StreamSettings, load_stream_settings
-from deadlock_winprob.stream_server import StreamServer, allowed_origins, asset
+from deadlock_winprob.static_files import allowed_origins, asset
+from deadlock_winprob.stream_server import StreamServer
 from deadlock_winprob.teams import IMAGE_TYPES, MAX_LOGO_BYTES, STARTING_TEAMS, load_teams
 
 ROOT = Path(__file__).parent.parent

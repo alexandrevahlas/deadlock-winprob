@@ -29,7 +29,7 @@ from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.pregame import aired_ratings_file
 from deadlock_winprob.recorder import recorded
 from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
-from deadlock_winprob.stream_server import ASSETS
+from deadlock_winprob.static_files import ASSETS
 from deadlock_winprob.viewer import SAMPLES, Files, Viewer
 
 
