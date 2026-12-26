@@ -75,9 +75,10 @@ You need a Mac or a Windows computer, and Docker for live matches.
 1. **Download.** On this page, press **Code**, then **Download ZIP**, and extract the zip: the program does not start from inside it. Or clone it with git.
 2. **Start it.**
    - **Mac:** double-click `Start.command`. macOS blocks it the first time: open System Settings, Privacy & Security, and press **Open Anyway**.
-   - **Windows:** double-click `Start.bat`. It has not been tried on a real Windows computer yet.
+   - **Windows:** double-click `Start.bat`. Tried on Windows 11.
 3. **Answer `y`** if it asks to install [uv](https://docs.astral.sh/uv/), the free tool that runs the program. After a few minutes the start page opens in your browser.
 4. **Get what is missing.** The start page has a button for each thing: [Docker](https://www.docker.com/products/docker-desktop/), the live feed (about 5 minutes and 4 GB of free disk) and the past Night Shift results.
+   - **Docker on Windows:** if it says that Virtual Machine Platform is not enabled, choose **All-users installation**, then restart the computer.
 
 **Only want to try it?** After step 3, press **Play it** on the start page. A recorded match runs on the overlay and the panel, marked TEST. It needs no Docker and no network.
 
@@ -114,7 +115,6 @@ This table says how far the % was from how often teams really won, on matches th
 ## Known limits
 
 - **Not tried on a live Night Shift game yet.** Live, it has only run on public matches.
-- **Not tried on Windows yet.**
 - **It cannot be ahead of Valve's spectator feed.** Casters inside the lobby see a fight before the panel does, and a broadcast that is ahead of the feed gets its cards late. The start page says by how much.
 - **OBS's own Stream Delay** holds back the overlay too. Adding the overlay after that delay, in a second OBS, should solve it. This has not been tried.
 - **Valve does not send every match.** One connection can open 6 new matches an hour.
