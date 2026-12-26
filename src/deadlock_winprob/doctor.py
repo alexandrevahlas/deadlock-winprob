@@ -8,10 +8,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from deadlock_winprob.container import IMAGE, Run, container_state, run_command
 from deadlock_winprob.files import ROOT
 from deadlock_winprob.find_match import HEROES_CACHE
 from deadlock_winprob.live_runner import DEFAULT_MODEL
-from deadlock_winprob.watch import IMAGE, SPECTATE_LOG, Run, container_state, run_command, spectates_left
+from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
 
 PATCH = ROOT / "server" / "live-events.patch"
 PATCH_LABEL = "winprob.patch"

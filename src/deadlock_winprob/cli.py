@@ -10,13 +10,15 @@ from deadlock_winprob import doctor
 from deadlock_winprob.find_match import active_matches, describe, find_player, hero_names, top
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.recorder import RECORDINGS
 from deadlock_winprob.session_report import later_parts, official, report
 from deadlock_winprob.start import run_start
 from deadlock_winprob.stream_server import PORT
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import run_viewer
-from deadlock_winprob.watch import RECORDINGS, WatchError, watch
+from deadlock_winprob.watch import watch
 
 
 def player_matches(player: str) -> tuple[int, list[dict]] | None:

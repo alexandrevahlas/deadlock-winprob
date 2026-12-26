@@ -10,7 +10,7 @@ from test_viewer_dial import NOW_S, more, scene, session, tick
 from test_viewer_page import call, needs_node
 from viewer_feed import entity, match_feed
 
-from deadlock_winprob import watch
+from deadlock_winprob.recorder import recorded
 from deadlock_winprob.viewer_session import Session, load_session
 
 MATCH = 158000001
@@ -33,7 +33,7 @@ def modes_sent(seen: list[dict]) -> list[dict]:
 
 def test_a_recording_takes_the_mode_of_its_feed(files, tmp_path):
     recording = tmp_path / f"{MATCH}.jsonl.gz"
-    list(watch.recorded(feed_with((0, 4)), recording, threading.Event()))
+    list(recorded(feed_with((0, 4)), recording, threading.Event()))
     viewer = viewer_for(files, Api())
 
     async def follow_it(page):

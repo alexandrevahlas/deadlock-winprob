@@ -23,10 +23,11 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake
 
 from deadlock_winprob import first_run
+from deadlock_winprob.container import ensure_container, run_command
 from deadlock_winprob.doctor import PATCH, checks
 from deadlock_winprob.first_run import UPDATED, Setup
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.stream_server import FRONTEND, pages_version
-from deadlock_winprob.watch import WatchError, ensure_container, run_command
 
 assert files  # the fixture, used by name
 ROOT = Path(__file__).resolve().parents[1]

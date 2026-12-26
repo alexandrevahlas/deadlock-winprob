@@ -28,12 +28,14 @@ from websockets.http11 import Request, Response
 
 from deadlock_winprob import first_run
 from deadlock_winprob.broadcasts import ConfirmSpectate
+from deadlock_winprob.container import ensure_container
 from deadlock_winprob.delivery import encode, load_saved_settings
 from deadlock_winprob.find_match import OTHER_GAME, active_matches, hero_names, public_modes, top
 from deadlock_winprob.first_run import UPDATED, Setup
 from deadlock_winprob.live_events import TROUBLE, RawEvent, spectate
 from deadlock_winprob.live_runner import Players
 from deadlock_winprob.model import Model
+from deadlock_winprob.preflight import WatchError, check_port_number, port_problem, read_configs
 from deadlock_winprob.pregame import (
     LIST_UNREADABLE,
     MIN_RATED,
@@ -42,7 +44,9 @@ from deadlock_winprob.pregame import (
     night_shift_ratings,
     read_history,
 )
+from deadlock_winprob.recorder import keep_ratings, recorded
 from deadlock_winprob.sides import last_teams
+from deadlock_winprob.spectates import spectates_left
 from deadlock_winprob.stream_server import (
     ASSETS,
     FRONTEND,
@@ -57,17 +61,7 @@ from deadlock_winprob.stream_server import (
 from deadlock_winprob.teams import STARTING_TEAMS, clean_name
 from deadlock_winprob.viewer import PORT as VIEWER_PORT
 from deadlock_winprob.viewer import Files, Viewer, load_model
-from deadlock_winprob.watch import (
-    STOP_WAIT_S,
-    WatchError,
-    check_port_number,
-    ensure_container,
-    keep_ratings,
-    port_problem,
-    read_configs,
-    recorded,
-    spectates_left,
-)
+from deadlock_winprob.watch import STOP_WAIT_S
 from deadlock_winprob.web import Fetch, fetch
 
 PUBLIC_MATCH = "Off: public match"

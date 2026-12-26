@@ -21,7 +21,7 @@ import pytest
 
 from deadlock_winprob import live_events as live_module
 from deadlock_winprob.live_events import TROUBLE, GaveUp, live_events
-from deadlock_winprob.watch import WatchError
+from deadlock_winprob.preflight import WatchError
 
 URL = "http://localhost:3000/v1/live/demo/events?broadcast_url=x"
 MINUTE = 60

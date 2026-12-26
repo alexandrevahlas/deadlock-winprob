@@ -48,6 +48,7 @@ from deadlock_winprob.files import ROOT, append_line, reason
 from deadlock_winprob.live_events import (
     DEFAULT_SERVER,
     TROUBLE,
+    WARNING,
     GaveUp,
     NotBack,
     RawEvent,
@@ -93,7 +94,6 @@ ASSET_HEADERS = {
 PORT = 8765
 RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
-WARNING = "warning"  # an event from this program, not from the live feed
 NOTE_KINDS = ("card right", "card wrong", "missed swing", "% looks off", "text", "sync")
 
 

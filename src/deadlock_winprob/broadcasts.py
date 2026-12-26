@@ -8,7 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from deadlock_winprob.live_events import spectate
-from deadlock_winprob.watch import WatchError, spectate_logged, spectates_left
+from deadlock_winprob.preflight import WatchError
+from deadlock_winprob.spectates import spectate_logged, spectates_left
 from deadlock_winprob.web import Fetch, fetch
 
 BROADCASTS_URL = "https://api.deadlock-api.com/v1/matches/live/urls"

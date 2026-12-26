@@ -20,14 +20,17 @@ from viewer_feed import match_feed
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from deadlock_winprob import cli, doctor, watch
+from deadlock_winprob import cli, container, doctor, watch
 from deadlock_winprob import viewer as viewer_module
+from deadlock_winprob.container import ensure_container
 from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.model import Model, save
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.pregame import aired_ratings_file
+from deadlock_winprob.recorder import recorded
+from deadlock_winprob.spectates import SPECTATE_LOG, spectates_left
 from deadlock_winprob.stream_server import ASSETS
 from deadlock_winprob.viewer import SAMPLES, Files, Viewer
-from deadlock_winprob.watch import WatchError, spectates_left
 
 
 class Api:
@@ -270,9 +273,9 @@ def test_the_sample_match_holds_no_player_name_or_account():
 
 
 def test_a_spectate_from_the_viewer_counts_in_doctor_and_watch_from_any_folder(files, tmp_path, monkeypatch):
-    assert viewer_module.SPECTATE_LOG == doctor.SPECTATE_LOG == watch.SPECTATE_LOG
+    assert viewer_module.SPECTATE_LOG == doctor.SPECTATE_LOG == SPECTATE_LOG
     for path in (
-        watch.SPECTATE_LOG,
+        SPECTATE_LOG,
         Files().sessions,
         Files().portraits,
         Files().model,
@@ -294,14 +297,14 @@ def test_neither_watch_nor_the_viewer_ever_stops_the_container(files):
         commands.append(args)
         return subprocess.CompletedProcess(args, 0, stdout="false\n", stderr="")
 
-    viewer = viewer_for(files, Api(), start_server=lambda: watch.ensure_container(run))
+    viewer = viewer_for(files, Api(), start_server=lambda: ensure_container(run))
     follow(viewer, {"cmd": "open", "match_id": 158000001})
     viewer.stop()
     assert [c[1] for c in commands] == ["inspect", "start"]
-    for module in (watch, viewer_module):
+    for module in (container, watch, viewer_module):
         source = Path(module.__file__).read_text()
         assert not re.search(r"[\"'](stop|kill|rm|restart|down)[\"']\s*,\s*CONTAINER", source)
-        assert source.count('"docker"') == (3 if module is watch else 0)  # inspect, start and run
+        assert source.count('"docker"') == (3 if module is container else 0)  # inspect, start and run
 
 
 def test_pages_portraits_and_files_outside_their_folder(files):
@@ -838,7 +841,7 @@ def test_a_model_that_does_not_fit_the_code_says_so(files, content):
 
 def test_the_options_of_the_command_reach_the_match(files, tmp_path, monkeypatch):
     recording = tmp_path / "157000001-late.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     opened, served = [], []
 
     class Fake(Viewer):
@@ -862,7 +865,7 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
         raise AssertionError("a recording needs nothing live")
 
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     aired_ratings_file(recording).write_text(files.ratings.read_text())  # watched with the Night Shift odds
     viewer = Viewer(files, refuse, refuse, refuse, refuse)
 
@@ -878,7 +881,7 @@ def test_a_recording_plays_without_docker_a_spectate_or_a_saved_file(files, tmp_
 
 def test_a_recording_with_a_damaged_ratings_file_says_so_on_the_page(files, tmp_path):
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     aired_ratings_file(recording).write_text("{")
     viewer = viewer_for(files, Api())
 
@@ -895,7 +898,7 @@ def test_a_recording_with_a_damaged_ratings_file_says_so_on_the_page(files, tmp_
 
 def test_a_recording_not_known_to_be_night_shift_plays_without_the_ratings(files, tmp_path):
     recording = tmp_path / "157000001.jsonl.gz"
-    list(watch.recorded(match_feed(), recording, threading.Event()))
+    list(recorded(match_feed(), recording, threading.Event()))
     viewer = viewer_for(files, Api())
 
     async def play(page):

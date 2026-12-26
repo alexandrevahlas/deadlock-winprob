@@ -70,6 +70,8 @@ The dump is in Vortex format, read with DuckDB's `httpfs` and `vortex` extension
 | `viewer.py`, `viewer_session.py`, `broadcasts.py`, `portraits.py`, `frontend/viewer/`, `samples/` | the match viewer and its sample match |
 | `pregame.py`, `pregame_report.py`, `night_shift_report.py` | player ratings, the pre-game edge and the Night Shift correction |
 | `cli.py`, `watch.py`, `find_match.py`, `doctor.py`, `session_report.py` | the `winprob` command for live sessions |
+| `preflight.py`, `container.py`, `spectates.py`, `recorder.py` | opening a live match: the checks before it, the live-events container, the new matches of the hour, the recording |
+| `files.py`, `web.py` | writing files whole, fetching web pages |
 | `replays.py`, `replay_parity.py` | full match replays through the live code, and their parity check |
 | `Start.command`, `Start.bat`, `first_run.py` | the files to double-click, and what is missing before a live match |
 | `server/` | the live-events server: its Dockerfile and patch, and `replay-events.patch`, which adds a route that reads replay files |

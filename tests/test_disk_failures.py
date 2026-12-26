@@ -20,9 +20,10 @@ from deadlock_winprob.delivery import StreamSettings, pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.model import save
 from deadlock_winprob.pregame import Ratings, aired_ratings, aired_ratings_file
+from deadlock_winprob.recorder import keep_ratings, recorded
 from deadlock_winprob.session_report import report
+from deadlock_winprob.spectates import spectate_logged, spectates_left
 from deadlock_winprob.stream_server import StreamServer, feed, static_page
-from deadlock_winprob.watch import keep_ratings, recorded, spectate_logged, spectates_left
 
 resource = pytest.importorskip("resource")  # not on Windows
 
@@ -255,7 +256,6 @@ def test_watch_plays_the_match_when_nothing_can_be_written(tmp_path, monkeypatch
     monkeypatch.setattr(watch_module, "live_events", lambda url, *more: iter(EVENTS))
     monkeypatch.setattr(watch_module, "ensure_container", lambda: None)
     monkeypatch.setattr(watch_module, "live_night_shift_ratings", lambda *args: (ratings, ""))
-    monkeypatch.setattr(watch_module, "spectate", lambda match_id: "https://broadcast")
     monkeypatch.setattr(watch_module, "RECORDINGS", recordings)
     monkeypatch.setattr(
         watch_module,

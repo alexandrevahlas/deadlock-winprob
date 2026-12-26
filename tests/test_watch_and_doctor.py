@@ -13,13 +13,16 @@ from live_fixtures import hero_killed, pawn, stream
 from swing_fixtures import fitted_model
 from test_delivery import LOOSE
 
-from deadlock_winprob import doctor
+from deadlock_winprob import doctor, preflight
 from deadlock_winprob import watch as watch_module
+from deadlock_winprob.container import ensure_container
 from deadlock_winprob.delivery import encode, pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.model import Model, save
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.pregame import NightShiftRatings, Ratings, aired_ratings, aired_ratings_file
-from deadlock_winprob.watch import WatchError, ensure_container, recorded, spectate_logged, spectates_left
+from deadlock_winprob.recorder import recorded
+from deadlock_winprob.spectates import spectate_logged, spectates_left
 
 MODEL = fitted_model()
 
@@ -214,8 +217,8 @@ def test_a_mistake_in_a_config_file_takes_no_spectate(ratings_used, tmp_path, mo
     spectates = []
     config = tmp_path / "config.toml"
     config.write_text("dleay_s = 30")
-    read = getattr(watch_module, name)
-    monkeypatch.setattr(watch_module, name, lambda: read(config))
+    read = getattr(preflight, name)
+    monkeypatch.setattr(preflight, name, lambda: read(config))
     monkeypatch.setattr(watch_module, "spectate_logged", lambda *args: spectates.append(args))
 
     with pytest.raises(WatchError, match="config/ has a mistake.*dleay_s"):

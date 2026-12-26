@@ -41,7 +41,9 @@ RARE_RECONNECT_WAIT_S, GIVE_UP_AFTER_S = 300, 900
 RESTART_EVERY_S = 30  # at most, for the live server's container
 ANSWER_TIMEOUT_S = 120
 STOP_CHECK_S = 0.25
-TROUBLE = "trouble"  # an event from this program, never recorded: why the feed is lost, "" once the match goes on
+# Events from this program among those of the match. Neither is recorded.
+TROUBLE = "trouble"  # why the feed is lost, "" once the match goes on
+WARNING = "warning"  # what went wrong on this computer
 NO_SERVER = "The live server is not answering"
 NO_VALVE = "No connection to Valve"
 NO_DOCKER = "Docker is not running"

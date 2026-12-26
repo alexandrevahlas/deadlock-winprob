@@ -48,8 +48,8 @@ from viewer_feed import match_feed
 from deadlock_winprob import start as start_module
 from deadlock_winprob.live_events import GaveUp
 from deadlock_winprob.pregame import night_shift_ratings
+from deadlock_winprob.spectates import log_spectate
 from deadlock_winprob.start import Match, Start
-from deadlock_winprob.watch import log_spectate
 
 assert files  # the fixture, used by name
 SAMPLE = 157337251

@@ -33,17 +33,18 @@ from viewer_feed import match_feed
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from deadlock_winprob import cli, feed_clock
+from deadlock_winprob import cli, feed_clock, preflight, recorder
 from deadlock_winprob import start as start_module
 from deadlock_winprob import viewer as viewer_module
 from deadlock_winprob import watch as watch_module
 from deadlock_winprob.delivery import load_stream_settings
 from deadlock_winprob.live_events import GaveUp, read_recording
 from deadlock_winprob.model import save
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.pregame import aired_ratings_file
+from deadlock_winprob.spectates import SPECTATES_PER_HOUR, log_spectate
 from deadlock_winprob.start import MatchScreen, Start
 from deadlock_winprob.viewer import Files
-from deadlock_winprob.watch import SPECTATES_PER_HOUR, WatchError, log_spectate
 
 FIRST, SECOND = 158000001, 158000002
 WALKER = next(index for kind, index, lane in buildings(3) if kind == "boss_tier2")
@@ -841,9 +842,7 @@ def test_a_match_that_never_sends_anything_leaves_no_file(files):
 
 
 def test_a_recording_that_never_starts_leaves_no_ratings_behind(files, monkeypatch):
-    monkeypatch.setattr(
-        watch_module, "recording_line", Mock(side_effect=OSError(errno.ENOSPC, "No space left on device"))
-    )
+    monkeypatch.setattr(recorder, "recording_line", Mock(side_effect=OSError(errno.ENOSPC, "No space left on device")))
     api = Broadcasts({FIRST: night_shift_feed()})
 
     async def play(desk):
@@ -1495,13 +1494,13 @@ def test_a_computer_without_one_of_the_addresses_of_localhost_can_still_watch(mo
     missing = (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("192.0.2.1", 0))  # an address no computer has
     monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [missing])
 
-    watch_module.check_port(0)
+    preflight.check_port(0)
 
 
 def test_a_port_that_is_not_allowed_is_not_called_used():
     refused = PermissionError(errno.EACCES, "Permission denied")
     assert (
-        watch_module.port_problem(80, "--port", refused)
+        preflight.port_problem(80, "--port", refused)
         == "port 80 cannot be used (Permission denied): choose another port with --port."
     )
 
@@ -1515,14 +1514,14 @@ def test_a_port_that_does_not_exist_is_refused(browser, capsys, port):
             capsys.readouterr().err == f"error: port {port} does not exist: choose one from 0 to 65535 with {option}.\n"
         )
     with pytest.raises(WatchError, match=f"{port} does not exist"):
-        watch_module.check_port(port)
+        preflight.check_port(port)
     assert browser == []
 
 
 def test_a_mistake_in_a_config_file_is_one_error_line(browser, capsys, monkeypatch, tmp_path):
     config = tmp_path / "stream.toml"
     config.write_text("dleay_s = 30")
-    monkeypatch.setattr(watch_module, "load_stream_settings", lambda: load_stream_settings(config))
+    monkeypatch.setattr(preflight, "load_stream_settings", lambda: load_stream_settings(config))
 
     assert start_command(free_port()) == 1
     assert capsys.readouterr().err.startswith("error: a file in config/ has a mistake") and browser == []

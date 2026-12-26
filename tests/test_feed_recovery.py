@@ -53,8 +53,8 @@ from deadlock_winprob import (
 )
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import read_recording
+from deadlock_winprob.preflight import WatchError
 from deadlock_winprob.start import MatchScreen, Start
-from deadlock_winprob.watch import WatchError
 
 GAME = stream({130.0: WALKER_DOWN}, until=200.0)[:-1]  # one card at 2:20, still live
 TRYING = ", trying again by itself"
