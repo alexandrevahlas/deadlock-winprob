@@ -28,6 +28,10 @@ def _report(picked_ece: float, raw_ece: float, calibration: str | None) -> dict:
 
 
 def test_checks_stop_when_calibration_makes_test_worse():
-    assert "- STOP: platt calibration on test ECE 0.0157, uncalibrated 0.0101." in checks(_report(0.0157, 0.0101, "platt"), [])
-    assert "- OK: platt calibration on test ECE 0.0090, uncalibrated 0.0101." in checks(_report(0.0090, 0.0101, "platt"), [])
+    assert "- STOP: platt calibration on test ECE 0.0157, uncalibrated 0.0101." in checks(
+        _report(0.0157, 0.0101, "platt"), []
+    )
+    assert "- OK: platt calibration on test ECE 0.0090, uncalibrated 0.0101." in checks(
+        _report(0.0090, 0.0101, "platt"), []
+    )
     assert not any("calibration" in line for line in checks(_report(0.0101, 0.0101, None), []))

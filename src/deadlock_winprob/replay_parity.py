@@ -138,8 +138,14 @@ def add_matches(dump_rows: list[Row], count: int, replay_dir: Path, server: str)
     with (replay_dir / "matches.jsonl").open("a") as log:
         for match_id in newest({m: rows_by_match[m] for m in salts}, count):
             try:
-                reason = read_match(match_id, replay_url(match_id, *salts[match_id]), rows_by_match[match_id], replay_dir, server)
-            except (OSError, HTTPException, ZstdError) as error:  # a bad download: not logged, so the next run tries again
+                reason = read_match(
+                    match_id, replay_url(match_id, *salts[match_id]), rows_by_match[match_id], replay_dir, server
+                )
+            except (
+                OSError,
+                HTTPException,
+                ZstdError,
+            ) as error:  # a bad download: not logged, so the next run tries again
                 print(f"{match_id}: {error!r}", flush=True)
                 continue
             log.write(json.dumps({"match_id": match_id, "dropped": reason}) + "\n")
@@ -168,7 +174,9 @@ def paired_rows(con: duckdb.DuckDBPyConnection, replay_rows: str, dump_files: li
             SELECT match_id, t_s + shift AS t_s, shift FROM official, range({SHIFTS_S.start}, {SHIFTS_S.stop}) s(shift)"""
     )
     pairs: Pairs = {shift: [] for shift in SHIFTS_S}
-    for row in read_rows(con, "SELECT replay.*, shift FROM replay JOIN shifted USING (match_id, t_s) ORDER BY match_id, t_s, shift"):
+    for row in read_rows(
+        con, "SELECT replay.*, shift FROM replay JOIN shifted USING (match_id, t_s) ORDER BY match_id, t_s, shift"
+    ):
         shift = row.pop("shift")
         pairs[shift].append((row, official[row["match_id"], row["t_s"] - shift]))
     return pairs, len(official) - len(pairs[0])
@@ -200,7 +208,8 @@ def compare(pairs: Pairs, model: Model) -> dict[str, Any]:
         "equal": sum(counts_equal(a, b) for a, b in same_second),
         "equal_within_1s": sum((b["match_id"], b["t_s"]) in close for b in official),
         "differ_by_input": {
-            name: sum(any(a[f"{name}_{s}"] != b[f"{name}_{s}"] for s in (0, 1)) for a, b in same_second) for name in (*COUNTS, *TIMES)
+            name: sum(any(a[f"{name}_{s}"] != b[f"{name}_{s}"] for s in (0, 1)) for a, b in same_second)
+            for name in (*COUNTS, *TIMES)
         },
         "souls_gap": np.array([abs(a["net_worth_diff"] - b["net_worth_diff"]) for a, b in same_second]),
         "kills_gap": np.array([abs(a["kill_diff"] - b["kill_diff"]) for a, b in same_second]),
@@ -263,7 +272,12 @@ def main() -> None:
     con = duckdb.connect()
     if args.new:
         files = ", ".join(f"'{path}'" for path in dump_files)
-        add_matches(read_rows(con, f"SELECT * FROM read_parquet([{files}]) ORDER BY match_id, t_s"), args.new, replay_dir, args.server)
+        add_matches(
+            read_rows(con, f"SELECT * FROM read_parquet([{files}]) ORDER BY match_id, t_s"),
+            args.new,
+            replay_dir,
+            args.server,
+        )
     if not list((replay_dir / "rows").glob("*.parquet")):
         raise SystemExit("no replay rows yet: run with --new N")
     pairs, left_out = paired_rows(con, str(replay_dir / "rows" / "*.parquet"), dump_files)

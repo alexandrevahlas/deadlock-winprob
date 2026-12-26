@@ -40,7 +40,14 @@ LOOK = """(() => {
 
 
 def scene(*messages, steps=({"at": 1},), missing=(), **changes):
-    return {"page": "overlay.html", "look": LOOK, "settings": settings(**changes), "messages": messages, "steps": list(steps), "missing": list(missing)}
+    return {
+        "page": "overlay.html",
+        "look": LOOK,
+        "settings": settings(**changes),
+        "messages": messages,
+        "steps": list(steps),
+        "missing": list(missing),
+    }
 
 
 NOW = tick(NOW_S, 0.59)
@@ -52,13 +59,39 @@ KINDS = {
     "no pictures at all": lambda display: scene(NOW, display=display, team_logos=["", ""], icons={}),
     "long names": lambda display: scene(NOW, display=display, team_names=list(LONG)),
     "one-word names": lambda display: scene(NOW, display=display, team_names=list(ONE_WORD)),
-    "seconds": lambda display: scene(NOW, display=display, steps=[{"at": 1}, {"at": 2, "messages": [tick(NOW_S + 1, 0.04)]}, {"at": 3, "messages": [tick(NOW_S + 2, 0.997)]}]),
-    "other teams": lambda display: scene(NOW, display=display, steps=[{"at": 1}, {"at": 2, "messages": [settings(display=display, team_names=list(NAMES[::-1]), team_logos=LOGOS[::-1])]}]),
+    "seconds": lambda display: scene(
+        NOW,
+        display=display,
+        steps=[
+            {"at": 1},
+            {"at": 2, "messages": [tick(NOW_S + 1, 0.04)]},
+            {"at": 3, "messages": [tick(NOW_S + 2, 0.997)]},
+        ],
+    ),
+    "other teams": lambda display: scene(
+        NOW,
+        display=display,
+        steps=[
+            {"at": 1},
+            {"at": 2, "messages": [settings(display=display, team_names=list(NAMES[::-1]), team_logos=LOGOS[::-1])]},
+        ],
+    ),
     "test card": lambda display: scene(ON, NOW, display=display),
-    "recorded match": lambda display: scene({**NOW, **MARKED}, display=display, steps=[{"at": 1}, {"at": 2, "messages": [tick(NOW_S + 1, 0.6)]}]),
+    "recorded match": lambda display: scene(
+        {**NOW, **MARKED}, display=display, steps=[{"at": 1}, {"at": 2, "messages": [tick(NOW_S + 1, 0.6)]}]
+    ),
 }
 SCENES = {(kind, display): make(display) for (kind, make), display in product(KINDS.items(), ["odds", "dial"])}
-SCENES["switched"] = scene(NOW, display="odds", steps=[{"at": 1}, {"at": 2, "messages": [settings(display="dial")]}, {"at": 3, "messages": [settings(display="odds")]}, {"at": 4, "messages": [settings()]}])
+SCENES["switched"] = scene(
+    NOW,
+    display="odds",
+    steps=[
+        {"at": 1},
+        {"at": 2, "messages": [settings(display="dial")]},
+        {"at": 3, "messages": [settings(display="odds")]},
+        {"at": 4, "messages": [settings()]},
+    ],
+)
 SCENES["left"] = scene(NOW, display="dial", card_side="left", card_edge_px=30, card_bottom_px=595)
 
 both = pytest.mark.parametrize("display", ["odds", "dial"])
@@ -71,12 +104,19 @@ def played():
 
 
 def inside(inner, outer, slack=0.5):
-    return outer["left"] - slack <= inner["left"] and inner["right"] <= outer["right"] + slack and outer["top"] - slack <= inner["top"] and inner["bottom"] <= outer["bottom"] + slack
+    return (
+        outer["left"] - slack <= inner["left"]
+        and inner["right"] <= outer["right"] + slack
+        and outer["top"] - slack <= inner["top"]
+        and inner["bottom"] <= outer["bottom"] + slack
+    )
 
 
 def apart(a, b):
     """A line of text is a few pixels higher than its letters."""
-    return a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] + 3 or b["bottom"] <= a["top"] + 3
+    return (
+        a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] + 3 or b["bottom"] <= a["top"] + 3
+    )
 
 
 @both
@@ -85,7 +125,9 @@ def test_both_teams_have_their_logo_name_and_percent_each_on_its_side(display):
 
     assert [name["text"].upper() for name in seen["names"]] == [name.upper() for name in NAMES]
     assert [pct["text"] for pct in seen["pct"]] == ["59%", "41%"]
-    assert sorted((logo["box"]["left"], logo["files"]) for logo in seen["logos"]) == [(logo["box"]["left"], [file]) for logo, file in zip(seen["logos"], LOGOS)]
+    assert sorted((logo["box"]["left"], logo["files"]) for logo in seen["logos"]) == [
+        (logo["box"]["left"], [file]) for logo, file in zip(seen["logos"], LOGOS)
+    ]
     for amber, sapphire in (seen["names"], seen["pct"]):
         assert (amber.get("box") or amber["ink"])["right"] <= (sapphire.get("box") or sapphire["ink"])["left"]
 
@@ -96,7 +138,10 @@ def test_it_says_what_the_percents_are(display):
 
 
 @both
-@pytest.mark.parametrize(("kind", "files"), [("no logos", EMBLEMS), ("one logo", [EMBLEMS[0], LOGOS[1]]), ("logo does not load", [EMBLEMS[0], LOGOS[1]])])
+@pytest.mark.parametrize(
+    ("kind", "files"),
+    [("no logos", EMBLEMS), ("one logo", [EMBLEMS[0], LOGOS[1]]), ("logo does not load", [EMBLEMS[0], LOGOS[1]])],
+)
 def test_a_team_without_a_logo_has_the_emblem_of_its_side(display, kind, files):
     [seen] = played()[kind, display]
 
@@ -107,11 +152,20 @@ def test_a_team_without_a_logo_has_the_emblem_of_its_side(display, kind, files):
 @pytest.mark.parametrize("kind", NAMED)
 def test_everything_fits_in_it_and_nothing_overlaps(display, kind):
     [seen] = played()[kind, display]
-    parts = [name["ink"] for name in seen["names"]] + [pct["ink"] for pct in seen["pct"]] + [logo["box"] for logo in seen["logos"]]
+    parts = (
+        [name["ink"] for name in seen["names"]]
+        + [pct["ink"] for pct in seen["pct"]]
+        + [logo["box"] for logo in seen["logos"]]
+    )
 
-    capitals = [text["ink"] | {"top": text["ink"]["top"] + 0.3 * text["size"]} for text in seen["names"] + seen["pct"]]  # where the letters begin
+    capitals = [
+        text["ink"] | {"top": text["ink"]["top"] + 0.3 * text["size"]} for text in seen["names"] + seen["pct"]
+    ]  # where the letters begin
     title = seen["title"]["box"]
-    assert all(part["top"] >= title["bottom"] or part["right"] <= title["left"] or part["left"] >= title["right"] for part in capitals)
+    assert all(
+        part["top"] >= title["bottom"] or part["right"] <= title["left"] or part["left"] >= title["right"]
+        for part in capitals
+    )
     assert all(inside(name["ink"], name["box"], slack=2) for name in seen["names"])
     assert all(inside(part, seen["box"]) for part in parts)
     assert all(apart(a, b) for i, a in enumerate(parts) for b in parts[:i])
@@ -140,7 +194,11 @@ def test_the_small_dial_moves_with_the_place_of_the_cards():
 def test_every_second_changes_the_odds_and_loads_no_logo_again(display):
     first, second, third = played()["seconds", display]
 
-    assert [[pct["text"] for pct in seen["pct"]] for seen in (first, second, third)] == [["59%", "41%"], ["4%", "96%"], ["99%", "1%"]]
+    assert [[pct["text"] for pct in seen["pct"]] for seen in (first, second, third)] == [
+        ["59%", "41%"],
+        ["4%", "96%"],
+        ["99%", "1%"],
+    ]
     assert [float(seen["share"].rstrip("%")) for seen in (first, second, third)] == pytest.approx([59, 4, 99.7])
     assert second["same"] and third["same"]
     if display == "dial":

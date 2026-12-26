@@ -79,16 +79,26 @@ class CardLog:
                 if hidden:
                     self.free_at = now
 
-    def states(self, now: float, leaving: dict[str, float], waiting: dict[str, float], delay_s: float) -> dict[str, dict[str, Any]]:
+    def states(
+        self, now: float, leaving: dict[str, float], waiting: dict[str, float], delay_s: float
+    ) -> dict[str, dict[str, Any]]:
         """Every card's state. leaving: card id -> when its delay is over; waiting: card id -> when its
         swing came, for the cards that wait for a click, oldest first."""
         out = dict(self.settled)
         for card_id, at in leaving.items():
             out[card_id] = {"state": "queued", "in_s": whole_s(at - now)}
         for card in self.screen:
-            out[card.card_id] = {"state": "on air"} if card.card_id in self.on_air else {"state": "queued", "in_s": whole_s(card.start - now)}
+            out[card.card_id] = (
+                {"state": "on air"}
+                if card.card_id in self.on_air
+                else {"state": "queued", "in_s": whole_s(card.start - now)}
+            )
         for card_id, came_at in waiting.items():
             age = now - came_at
             newest = card_id == list(waiting)[-1]
-            out[card_id] = {"state": "waiting", "age_s": int(round(age, 2)), "fresh_s": whole_s(max(FRESH_S, delay_s) - age) if newest else 0}
+            out[card_id] = {
+                "state": "waiting",
+                "age_s": int(round(age, 2)),
+                "fresh_s": whole_s(max(FRESH_S, delay_s) - age) if newest else 0,
+            }
         return out

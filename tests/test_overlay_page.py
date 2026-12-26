@@ -25,7 +25,9 @@ LIVE_ODDS = ["odds", "dial"]
 def play(*messages: dict, **settings) -> dict:
     """What the overlay shows after the settings and these messages."""
     script = json.dumps([StreamSettings(**settings).public(), *messages])
-    run = subprocess.run([NODE, TESTS / "overlay_page.js", OVERLAY], input=script, capture_output=True, text=True, check=True)
+    run = subprocess.run(
+        [NODE, TESTS / "overlay_page.js", OVERLAY], input=script, capture_output=True, text=True, check=True
+    )
     return json.loads(run.stdout)
 
 
@@ -34,16 +36,39 @@ def tick(p_team0: float, t_s: int = 600) -> dict:
 
 
 def swing(before: float, after: float) -> dict:
-    card = {"header": "Walker Down", "header_team": None, "icon": "Walker Down", "cause": "Walker", "team": 0, "credit": None, "rows": []}
+    card = {
+        "header": "Walker Down",
+        "header_team": None,
+        "icon": "Walker Down",
+        "cause": "Walker",
+        "team": 0,
+        "credit": None,
+        "rows": [],
+    }
     return {"type": "swing", "t_s": 600, "before": before, "after": after, "trigger": None, "card": card}
 
 
-REJUV = {"type": "rejuv", "t_s": 590, "claimed_by": 1, "window_end_s": 770, "buffs": [None, {"window_end_s": 770, "revives_left": 3}]}
+REJUV = {
+    "type": "rejuv",
+    "t_s": 590,
+    "claimed_by": 1,
+    "window_end_s": 770,
+    "buffs": [None, {"window_end_s": 770, "revives_left": 3}],
+}
 
 
 @pytest.mark.parametrize(
     ("p", "expected"),
-    [(0.725, [72, 28]), (0.125, [12, 88]), (0.5, [50, 50]), (0.995, [99, 1]), (0.996, [99, 1]), (0.004, [1, 99]), (0, [1, 99]), (1, [99, 1])],
+    [
+        (0.725, [72, 28]),
+        (0.125, [12, 88]),
+        (0.5, [50, 50]),
+        (0.995, [99, 1]),
+        (0.996, [99, 1]),
+        (0.004, [1, 99]),
+        (0, [1, 99]),
+        (1, [99, 1]),
+    ],
 )
 def test_the_two_sides_of_a_card_add_up_to_100_and_never_reach_it(p, expected):
     shown = play(swing(before=p, after=p))

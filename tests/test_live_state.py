@@ -32,7 +32,9 @@ from live_fixtures import (
 )
 
 
-def entity_with_max_health(kind: str, game_time: float, index: int, team: int, lane: int, health: int, max_health: int) -> RawEvent:
+def entity_with_max_health(
+    kind: str, game_time: float, index: int, team: int, lane: int, health: int, max_health: int
+) -> RawEvent:
     return entity(kind, "update", game_time, index, team=team, lane=lane, health=health, max_health=max_health)
 
 
@@ -328,7 +330,9 @@ def test_a_pause_does_not_advance_game_time_when_the_server_clock_runs_on_and_ju
 PAUSE_AT, PAUSE_S = 50, 300  # game second and length of the pause in paused_match
 
 
-def paused_match(start: float, stop: float, earlier_s: int = 0, joined: bool = False, per_s: int = TICKS_PER_S, **changed_rules) -> list[RawEvent]:
+def paused_match(
+    start: float, stop: float, earlier_s: int = 0, joined: bool = False, per_s: int = TICKS_PER_S, **changed_rules
+) -> list[RawEvent]:
     """Ticks of a match paused for PAUSE_S at PAUSE_AT, from `start` to `stop` in seconds since 0:00
     with that pause counted, and earlier_s of pauses before. joined: it opens with a full snapshot."""
     events = []
@@ -371,7 +375,9 @@ def test_a_match_joined_during_a_pause_starts_at_the_second_the_pause_began(earl
 
 @pytest.mark.parametrize("earlier_s", [0, 40])
 def test_a_reconnect_during_a_pause_goes_on_from_the_second_the_pause_began(earlier_s):
-    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True))
+    seconds, gaps = seconds_and_gaps(
+        paused_match(0, 60, earlier_s, joined=True) + paused_match(200, 360, earlier_s, joined=True)
+    )
 
     assert seconds == list(range(0, 61))
     assert gaps == [Gap(from_s=50, to_s=50)]
@@ -386,13 +392,17 @@ def test_a_feed_cut_before_a_pause_and_back_during_it_misses_only_the_seconds_pl
 
 @pytest.mark.parametrize("earlier_s", [0, 40])
 def test_a_pause_that_ends_while_disconnected_leaves_a_gap_of_the_seconds_played(earlier_s):
-    seconds, gaps = seconds_and_gaps(paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True))
+    seconds, gaps = seconds_and_gaps(
+        paused_match(0, 60, earlier_s, joined=True) + paused_match(355, 360, earlier_s, joined=True)
+    )
 
     assert seconds == [*range(0, 51), *range(55, 61)]
     assert gaps == [Gap(from_s=50, to_s=55)]
 
 
-@pytest.mark.parametrize("unusable", [{"pause_start_tick": None}, {"total_paused_ticks": None}, {"pause_start_tick": 0}])
+@pytest.mark.parametrize(
+    "unusable", [{"pause_start_tick": None}, {"total_paused_ticks": None}, {"pause_start_tick": 0}]
+)
 def test_without_the_fields_of_a_pause_the_servers_clock_is_used(unusable):
     seconds, _ = seconds_and_gaps(paused_match(200, 360, joined=True, **unusable))
 
@@ -403,7 +413,9 @@ def test_the_clock_starts_after_the_game_rules_arrive():
     # The server's first tick carries a game_time computed before it knows the pauses and the start.
     events = [event("message", status="connected")]
     first_tick = tick_of(244.0) - 1
-    events += [controller(346.7, index, 2, kills=0, net_worth=1000, delta="create", tick=first_tick) for index in range(1, 7)]
+    events += [
+        controller(346.7, index, 2, kills=0, net_worth=1000, delta="create", tick=first_tick) for index in range(1, 7)
+    ]
     events += [tick_end(346.7, tick=first_tick)]
     events += at(244.0, rules(244.0, delta="create"))
     events += ticks(244.25, 250.0) + [end()]
@@ -492,7 +504,14 @@ def test_a_hero_killed_arriving_after_the_respawn_is_ignored():
 def test_events_with_unexpected_types_are_skipped():
     bad = [
         event("player_pawn_entity_update", tick=None, entity_index=101, entity_type="player_pawn", delta="update"),
-        event("player_pawn_entity_update", tick=tick_of(5.0), entity_index=101, entity_type="player_pawn", delta="update", health="x"),
+        event(
+            "player_pawn_entity_update",
+            tick=tick_of(5.0),
+            entity_index=101,
+            entity_type="player_pawn",
+            delta="update",
+            health="x",
+        ),
         event("hero_killed", tick=tick_of(5.0), entindex_victim=[101]),
         event("tick_end", tick=tick_of(5.0), game_time="5.0"),
     ]
@@ -572,7 +591,9 @@ def test_seconds_that_are_really_missing_still_make_a_gap(first):
 
 def at_32(events: list[RawEvent]) -> list[RawEvent]:
     return [
-        RawEvent(e.name, json.dumps(data | {"tick": data["tick"] // 2}), e.received) if "tick" in (data := json.loads(e.data)) else e
+        RawEvent(e.name, json.dumps(data | {"tick": data["tick"] // 2}), e.received)
+        if "tick" in (data := json.loads(e.data))
+        else e
         for e in events[:-1]
     ] + events[-1:]
 

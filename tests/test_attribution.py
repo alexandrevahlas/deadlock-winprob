@@ -23,7 +23,15 @@ def raw_logit(features: dict) -> float:
 
 def a_fight(t0: int = 1180, t1: int = 1210) -> tuple[dict, dict]:
     before = even_state(t0)
-    after = with_change(even_state(t1), kill_diff=3, net_worth_diff=4000, heroes_alive_1=-3, walkers_0=1, mid_boss_claims_0=1, mid_boss_kills_0=1)
+    after = with_change(
+        even_state(t1),
+        kill_diff=3,
+        net_worth_diff=4000,
+        heroes_alive_1=-3,
+        walkers_0=1,
+        mid_boss_claims_0=1,
+        mid_boss_kills_0=1,
+    )
     after["since_mid_boss_claim_s_0"] = 5
     after["net_worth_ratio"] = (after["net_worth_diff"] / 2 + 27_000) / (27_000 - after["net_worth_diff"] / 2)
     return before, after

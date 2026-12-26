@@ -34,7 +34,9 @@ def tick_of(game_time: float) -> int:
 
 
 def tick_end(game_time: float, tick: int | None = None) -> RawEvent:
-    return event("tick_end", tick=tick_of(game_time) if tick is None else tick, game_time=game_time, event_type="tick_end")
+    return event(
+        "tick_end", tick=tick_of(game_time) if tick is None else tick, game_time=game_time, event_type="tick_end"
+    )
 
 
 def at(game_time: float, *events: RawEvent) -> list[RawEvent]:
@@ -76,7 +78,15 @@ def controller(
     game_time: float, index: int, team: int, kills: int, net_worth: int, delta: str = "update", tick: int | None = None
 ) -> RawEvent:
     return entity(
-        "player_controller", delta, game_time, index, tick=tick, team=team, hero_id=index, kills=kills, net_worth=net_worth
+        "player_controller",
+        delta,
+        game_time,
+        index,
+        tick=tick,
+        team=team,
+        hero_id=index,
+        kills=kills,
+        net_worth=net_worth,
     )
 
 
@@ -140,7 +150,9 @@ def hero_killed(game_time: float, victim: int, attacker: int, victim_team: int) 
     )
 
 
-def rejuv(game_time: float, player: int, user_team: int, killing_team: int | None, status: int = REJUV_PICKUP) -> RawEvent:
+def rejuv(
+    game_time: float, player: int, user_team: int, killing_team: int | None, status: int = REJUV_PICKUP
+) -> RawEvent:
     """A Rejuvenator event about one player pawn; status 4 is a pickup."""
     return event(
         "rejuv_status",
@@ -212,7 +224,9 @@ def stream(
 
 def hud_announcement(game_time: float, title: str) -> RawEvent:
     """A HUD announcement, such as the rift appearing (#Citadel_HUD_Koth_Warning)."""
-    return event("hud_announcement", tick=tick_of(game_time), game_time=game_time, event_type="hud_announcement", title=title)
+    return event(
+        "hud_announcement", tick=tick_of(game_time), game_time=game_time, event_type="hud_announcement", title=title
+    )
 
 
 def team_msg(game_time: float, kind: int, team: int, player: int | None = None, souls: int = 0) -> RawEvent:

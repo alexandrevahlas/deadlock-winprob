@@ -39,7 +39,14 @@ def rejuv(t_s: int, buffs: list[dict | None], pickups: list[int], claimed_by: in
     return {"type": "rejuv", "t_s": t_s, **mid_boss(pickups, claimed_by=claimed_by), "buffs": buffs}
 
 
-def scene(*messages: dict, steps: list[dict] | None = None, shot: bool = False, missing: tuple[str, ...] = (), page: str = "panel.html", **changes) -> dict:
+def scene(
+    *messages: dict,
+    steps: list[dict] | None = None,
+    shot: bool = False,
+    missing: tuple[str, ...] = (),
+    page: str = "panel.html",
+    **changes,
+) -> dict:
     return {
         "page": page, "look": LOOK, "size": SIZE, "settings": settings(**changes), "messages": messages,
         "steps": steps or [{"at": 2}], "shot": shot, "missing": missing,
@@ -67,7 +74,9 @@ STATES = {
     "fight": {"state": "held", "why": "no objective"},
 }
 HELD = {name: state["why"] for name, state in STATES.items() if state["state"] == "held"}
-SWINGS = [swing(name, 0.322, 0.562, {} if name == "fight" else WALKER, held=HELD.get(name)) for name in reversed(STATES)]
+SWINGS = [
+    swing(name, 0.322, 0.562, {} if name == "fight" else WALKER, held=HELD.get(name)) for name in reversed(STATES)
+]
 PRESS = "document.querySelectorAll('#swings > li')[{}].querySelector('.buttons button:last-child').click()"
 KEEP = "window.kept = document.querySelector('#swings .buttons button:last-child')"
 WARNING = {"type": "warning", "text": "The recording stopped: No space left on device. The match goes on."}
@@ -234,7 +243,10 @@ def test_the_dial_at_the_top_shows_the_live_percent_of_both_teams_in_white():
     assert min(p["size"] for p in seen["pct"]) >= 80
     assert seen["dial"]["share"] == pytest.approx(0.562)
     assert seen["clock"]["text"] == "35:25"
-    assert seen["pct"][0]["box"]["right"] < seen["dial"]["box"]["left"] and seen["dial"]["box"]["right"] < seen["pct"][1]["box"]["left"]
+    assert (
+        seen["pct"][0]["box"]["right"] < seen["dial"]["box"]["left"]
+        and seen["dial"]["box"]["right"] < seen["pct"][1]["box"]["left"]
+    )
 
 
 @pytest.mark.parametrize(("name", "share"), [("live", 0.562), ("certain", 0.999)])
@@ -279,7 +291,13 @@ def test_the_dial_stands_on_a_gold_line():
 def test_the_panel_says_live_paused_late_lost_or_over_and_always_that_its_numbers_are_not_delayed(name):
     for seen in played()[name]:
         feed = seen["feed"]["text"] if seen["feed"] else ""
-        words = {"No new data": "late", "Catching up": "late", "Game paused": "paused", "Game over": "over", "live feed lost": "lost"}
+        words = {
+            "No new data": "late",
+            "Catching up": "late",
+            "Game paused": "paused",
+            "Game over": "over",
+            "live feed lost": "lost",
+        }
         word = next((word for text, word in words.items() if feed.startswith(text)), "live")
         assert seen["tab"]["text"].lower() == f"{word}, no stream delay"
         assert seen["needles"] == 0
@@ -332,10 +350,15 @@ def test_only_a_waiting_card_has_buttons_and_the_fresh_one_has_the_big_one():
 
     assert [len(s["buttons"]) for s in seen] == [2, 2, 2] + [0] * (len(STATES) - 3)
     assert [s["fresh"] for s in seen] == [True] + [False] * (len(STATES) - 1)
-    assert [b["text"] for b in seen[0]["buttons"]] == [b["text"] for b in seen[1]["buttons"]] == ["Drop", "Send to stream"]
+    assert (
+        [b["text"] for b in seen[0]["buttons"]] == [b["text"] for b in seen[1]["buttons"]] == ["Drop", "Send to stream"]
+    )
     heights = [s["buttons"][1]["box"]["bottom"] - s["buttons"][1]["box"]["top"] for s in seen[:3]]
     assert heights[0] >= 36 and heights[0] > 1.25 * max(heights[1:])
-    assert seen[0]["dial"]["box"]["right"] - seen[0]["dial"]["box"]["left"] > seen[1]["dial"]["box"]["right"] - seen[1]["dial"]["box"]["left"]
+    assert (
+        seen[0]["dial"]["box"]["right"] - seen[0]["dial"]["box"]["left"]
+        > seen[1]["dial"]["box"]["right"] - seen[1]["dial"]["box"]["left"]
+    )
 
 
 def test_a_fresh_card_is_sent_with_one_click():
@@ -353,14 +376,22 @@ def test_an_old_card_asks_for_a_second_click():
     asked, still, sent = played()["send old"]
 
     assert asked["sent"] == still["sent"] == []
-    assert asked["swings"][1]["buttons"][1]["text"] == still["swings"][1]["buttons"][1]["text"] == "Old numbers, send anyway?"
+    assert (
+        asked["swings"][1]["buttons"][1]["text"]
+        == still["swings"][1]["buttons"][1]["text"]
+        == "Old numbers, send anyway?"
+    )
     assert sent["sent"] == [{"cmd": "send", "value": "old"}]
 
 
 def test_a_countdown_never_replaces_the_button_under_the_pointer():
     first, second, third = (view("button stays", i)["swings"][0] for i in range(3))
 
-    assert [first["state"], second["state"], third["state"]] == ["Fresh for 50 s", "Fresh for 49 s", "Waiting, 1 min old"]
+    assert [first["state"], second["state"], third["state"]] == [
+        "Fresh for 50 s",
+        "Fresh for 49 s",
+        "Waiting, 1 min old",
+    ]
     assert first["buttons"][1]["box"] == second["buttons"][1]["box"]
     assert [view("button stays", i)["kept"] for i in range(2)] == [True, True]  # the same button, not one made again
 
@@ -417,7 +448,13 @@ def test_a_team_that_takes_the_lead_is_named_with_win_probability():
 def test_the_small_dials_have_the_pictures_of_the_stream_card():
     pictures = [s["dial"]["picture"] for s in view("kinds")["swings"]]
 
-    assert pictures == ["mid_boss_portrait.png", "shrine_hidden_king.png", "guardian_portrait.png", "rejuvenator_gold.png", "buff_enjoyers.png"]
+    assert pictures == [
+        "mid_boss_portrait.png",
+        "shrine_hidden_king.png",
+        "guardian_portrait.png",
+        "rejuvenator_gold.png",
+        "buff_enjoyers.png",
+    ]
     assert view("states")["swings"][-1]["dial"]["picture"] is None  # a fight with no objective has none
     assert view("picture does not load")["swings"][0]["dial"]["picture"] is None
 
@@ -546,7 +583,9 @@ def test_a_match_watched_from_the_start_can_say_that_there_was_no_mid_boss(name)
     assert "no Mid Boss yet" in page and "no urn picked up yet" in page and "seen since" not in page
 
 
-@pytest.mark.parametrize(("name", "since"), [("joined late", "16:46"), ("a hole in the feed", "20:00"), ("two holes", "20:00")])
+@pytest.mark.parametrize(
+    ("name", "since"), [("joined late", "16:46"), ("a hole in the feed", "20:00"), ("two holes", "20:00")]
+)
 def test_a_match_joined_late_or_with_a_hole_says_since_when_it_has_seen_none(name, since):
     """What fell in a hole is not known either, so it counts from the end of the last one."""
     page = view(name)["page"]
@@ -596,8 +635,15 @@ def is_filled(name: str, minute: float) -> bool:
     """Is the chart coloured between "Even" and Leviathan's 80% at this minute? The match goes from 0:00 to 30:00."""
     seen = view(name)
     image, box = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"]))), seen["curve"]
-    left, right, top, bottom = box["left"] + 46, box["right"] - 52, box["top"] + 10, box["bottom"] - 26  # inside the labels
-    above, under = (image[int(bottom - p * (bottom - top)), int(left + (right - left) * minute / 30), :3] for p in (0.9, 0.65))
+    left, right, top, bottom = (
+        box["left"] + 46,
+        box["right"] - 52,
+        box["top"] + 10,
+        box["bottom"] - 26,
+    )  # inside the labels
+    above, under = (
+        image[int(bottom - p * (bottom - top)), int(left + (right - left) * minute / 30), :3] for p in (0.9, 0.65)
+    )
     return bool(abs(above - under).max() > 0.02)
 
 
@@ -605,7 +651,11 @@ def has_line(name: str, minute: float) -> bool:
     """Is there any of the curve itself, in Leviathan's colour, at this minute?"""
     seen = view(name)
     image, box = matplotlib.image.imread(io.BytesIO(base64.b64decode(seen["png"]))), seen["curve"]
-    column = image[int(box["top"]) : int(box["bottom"]), int(box["left"] + 46 + (box["right"] - box["left"] - 98) * minute / 30), :3]
+    column = image[
+        int(box["top"]) : int(box["bottom"]),
+        int(box["left"] + 46 + (box["right"] - box["left"] - 98) * minute / 30),
+        :3,
+    ]
     return any(hue(pixel) == AMBER for pixel in column.tolist())
 
 
@@ -667,7 +717,10 @@ def test_the_chart_says_the_percent_of_the_team_ahead():
 def test_the_buff_box_follows_each_team_with_a_rejuvenator():
     assert view("one team's buff")["rejuv"]["text"] == "Buff Enjoyers: buff 2:10 left, 2 revives left"
     assert view("split")["rejuv"]["text"] == "Leviathan: buff over Buff Enjoyers: buff 2:10 left, 1 revive left"
-    assert view("both")["rejuv"]["text"] == "Leviathan: buff 1:00 left, 1 revive left Buff Enjoyers: buff 1:10 left, 2 revives left"
+    assert (
+        view("both")["rejuv"]["text"]
+        == "Leviathan: buff 1:00 left, 1 revive left Buff Enjoyers: buff 1:10 left, 2 revives left"
+    )
     assert view("both over")["rejuv"]["text"] == "Leviathan: buff over Buff Enjoyers: buff over"
 
 

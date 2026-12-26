@@ -16,7 +16,17 @@ from swing_fixtures import rows
 MODEL = load(DEFAULT_MODEL)
 # lanes_end_cap_s=0: the stream is joined after the end of lanes, so nothing is held as laning.
 # objective_settle_s=999: every card waits for the end of its fight. The quick ones are in test_quick_cards.py.
-CONFIG = SwingConfig(threshold_pts=10, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0, lead_pts=20)
+CONFIG = SwingConfig(
+    threshold_pts=10,
+    hold_s=5,
+    quiet_s=20,
+    cooldown_s=60,
+    max_fight_s=120,
+    mid_boss_settle_s=20,
+    objective_settle_s=999,
+    lanes_end_cap_s=0,
+    lead_pts=20,
+)
 
 
 def cause(swing: Swing) -> str:
@@ -41,7 +51,9 @@ def buff(from_s: int, to_s: int):
 def rift(secured_s: int, team: int | None):
     """A rift the team takes at secured_s: with no fight around it, its card is due 20 s later."""
     seen_from = {"appeared_s": 150, "secured_s": None, "secured_by": None, "souls": [0, 0]}
-    return lambda t: [] if t < 150 else [{**seen_from, "secured_s": secured_s, "secured_by": team} if t >= secured_s else seen_from]
+    return lambda t: (
+        [] if t < 150 else [{**seen_from, "secured_s": secured_s, "secured_by": team} if t >= secured_s else seen_from]
+    )
 
 
 def told(swings: list[Swing]) -> list[tuple]:
@@ -96,14 +108,26 @@ def test_the_older_reasons_come_before_no_objective():
     assert [s.held for s in detect_swings(walker_then_kill, CONFIG, cause)] == [None, "cooldown"]
 
     laning = replace(CONFIG, lanes_end_cap_s=840)
-    assert [s.held for s in detect_swings(rows(steps((0, 0.60), (200, 0.75)), events=(200,)), laning, cause)] == ["laning"]
+    assert [s.held for s in detect_swings(rows(steps((0, 0.60), (200, 0.75)), events=(200,)), laning, cause)] == [
+        "laning"
+    ]
 
 
 def test_what_airs_is_decided_by_the_cause_the_card_prints():
     for changes in ({"walkers_0": 1}, {"walkers_1": 1}, {"guardians_0": 2}, {"shrines_0": 1, "walkers_1": 1}, {}):
-        swings = detect_swings(rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes={201: changes}), CONFIG, cause)
+        swings = detect_swings(
+            rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes={201: changes}), CONFIG, cause
+        )
         [swing] = swings
-        card = make_card(MODEL, swing.before_row, swing.after_row, swing.start_s, trigger=swing.trigger, rows=swing.rows, lead=swing.lead)
+        card = make_card(
+            MODEL,
+            swing.before_row,
+            swing.after_row,
+            swing.start_s,
+            trigger=swing.trigger,
+            rows=swing.rows,
+            lead=swing.lead,
+        )
 
         assert cause(swing) == card["cause"]
         assert swing.on_air == (card["cause"] in OBJECTIVES)
@@ -119,7 +143,10 @@ def test_a_night_shift_swing_is_decided_and_named_with_the_same_model():
 
 def test_the_live_program_decides_what_airs_with_the_model_that_splits_the_card(monkeypatch):
     changes = {200: {"walkers_0": 1}}
-    made = [{**r, "night_shift": 12, "urns": []} for r in rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes=changes)]
+    made = [
+        {**r, "night_shift": 12, "urns": []}
+        for r in rows(steps((0, 0.60), (200, 0.75)), events=(200,), changes=changes)
+    ]
     monkeypatch.setattr(delivery, "run", lambda events, model, ratings, seen: made)
     used = []
     monkeypatch.setattr(delivery, "swing_cause", lambda model, swing: used.append(model) or swing_cause(model, swing))
@@ -161,7 +188,9 @@ def test_a_rift_card_needs_ten_points(change, held, team):
 def test_a_small_buff_recap_does_not_hold_the_fight_that_ends_with_it():
     p = steps((0, 0.40), (200, 0.52), (205, 0.55))  # the Walker falls before the first pickup at 205
 
-    swings = detect_swings(rows(p, events=(215,), changes={200: {"walkers_0": 1}}, mid_bosses=buff(205, 225)), CONFIG, cause)
+    swings = detect_swings(
+        rows(p, events=(215,), changes={200: {"walkers_0": 1}}, mid_bosses=buff(205, 225)), CONFIG, cause
+    )
 
     assert told(swings) == [(235, None, None), (235, "Rejuv push", "small change")]
 
@@ -216,7 +245,9 @@ def test_a_walker_of_the_other_team_is_told_instead_of_the_rift(walker_s):
 def test_a_rift_the_other_team_gained_from_makes_no_card_and_starts_no_cooldown():
     p = steps((0, 0.55), (240, 0.67), (290, 0.80))
 
-    swings = detect_swings(rows(p, events=(240, 255), changes={290: {"walkers_0": 1}}, rifts=rift(250, 1)), CONFIG, cause)
+    swings = detect_swings(
+        rows(p, events=(240, 255), changes={290: {"walkers_0": 1}}, rifts=rift(250, 1)), CONFIG, cause
+    )
 
     assert told(swings) == [(275, None, "no objective"), (275, "Rift", "other team gained"), (310, None, None)]
 
@@ -267,7 +298,9 @@ def test_a_walker_that_moved_nine_points_during_a_buff_makes_no_card():
 def test_a_second_walker_40_seconds_later_in_the_buff_waits_for_the_cooldown():
     p = steps((0, 0.40), (220, 0.52), (260, 0.64))
 
-    swings = detect_swings(rows(p, changes={220: {"walkers_0": 1}, 260: {"walkers_0": 1}}, mid_bosses=buff(200, 380)), CONFIG, cause)
+    swings = detect_swings(
+        rows(p, changes={220: {"walkers_0": 1}, 260: {"walkers_0": 1}}, mid_bosses=buff(200, 380)), CONFIG, cause
+    )
 
     assert told(swings) == [(240, None, None), (280, None, "cooldown"), (380, "Rejuv push", None)]
 
@@ -297,7 +330,9 @@ def test_a_rift_taken_during_a_buff_does_not_hold_the_walker_of_its_fight():
     p = steps((0, 0.50), (220, 0.65))
     changes = {220: {"walkers_0": 1}}
 
-    swings = detect_swings(rows(p, events=(235,), changes=changes, mid_bosses=buff(200, 380), rifts=rift(225, 0)), CONFIG, cause)
+    swings = detect_swings(
+        rows(p, events=(235,), changes=changes, mid_bosses=buff(200, 380), rifts=rift(225, 0)), CONFIG, cause
+    )
 
     assert told(swings) == [(255, None, None), (255, "Rift", "in Rejuv push"), (380, "Rejuv push", None)]
 

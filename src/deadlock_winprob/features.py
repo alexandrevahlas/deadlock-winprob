@@ -12,7 +12,7 @@ RESPAWN_S_BY_MINUTE = (
     40, 43, 46, 50, 53, 56, 59, 62, 66, 69,
     71, 72, 74, 75, 77, 78, 80, 81, 83, 84,
     85,
-)
+)  # fmt: skip
 
 
 def expected_respawn_s(died_s: int) -> int:

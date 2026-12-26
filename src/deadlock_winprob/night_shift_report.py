@@ -42,7 +42,13 @@ CONTROL_PER_GAME = 20  # public matches kept per Night Shift game of a dump file
 THREE_LANES = datetime(2025, 2, 25)
 DRAWS = 2000  # bootstrap draws: Night Shift by series, the control by match
 BINS = 1000
-BUCKETS = {"0-10 min": (0, 600), "10-20 min": (600, 1200), "20-30 min": (1200, 1800), "30+ min": (1800, 10**6), "10-30 min": (600, 1800)}
+BUCKETS = {
+    "0-10 min": (0, 600),
+    "10-20 min": (600, 1200),
+    "20-30 min": (1200, 1800),
+    "30+ min": (1800, 10**6),
+    "10-30 min": (600, 1800),
+}
 DECIDES = "10-30 min"
 FITTED = [i for i, knot in enumerate(KNOTS_S) if knot < 2400]  # the slope is 1 from 40 min
 
@@ -87,10 +93,14 @@ def control_matches(con: duckdb.DuckDBPyConnection, url: str, count: int) -> lis
             SELECT {kept}, match_mode::VARCHAR AS real_mode, 'Ranked' AS match_mode, {RANK} AS player_rank_initial_display_rank
             FROM '{url}' WHERE game_mode = 'Normal' AND match_mode IN ('Ranked', 'Unranked')"""
     )
-    (ranked,) = con.execute("SELECT count(DISTINCT match_id) FROM public_rows WHERE real_mode = 'Ranked' AND player_rank_initial_display_rank > 0").fetchone()
+    (ranked,) = con.execute(
+        "SELECT count(DISTINCT match_id) FROM public_rows WHERE real_mode = 'Ranked' AND player_rank_initial_display_rank > 0"
+    ).fetchone()
     con.execute("DELETE FROM public_rows WHERE real_mode <> ?", ["Ranked" if ranked >= 100 else "Unranked"])
     high = select_matches(con, "public_rows", min_badge=RANK_LEVELS["Ascendant"], patch_start=datetime(2020, 1, 1)).main
-    picked = con.execute(f"SELECT m FROM unnest({sorted(high) or [0]}) t(m) WHERE m > 0 ORDER BY hash(m) LIMIT {count}").fetchall()
+    picked = con.execute(
+        f"SELECT m FROM unnest({sorted(high) or [0]}) t(m) WHERE m > 0 ORDER BY hash(m) LIMIT {count}"
+    ).fetchall()
     return [m for (m,) in picked]
 
 
@@ -102,10 +112,21 @@ def fetch_file(path: Path, kind: str, url: str, match_ids: list[int]) -> None:
     con.execute("SET TimeZone = 'UTC'; SET threads = 2; SET memory_limit = '2GB'; SET enable_progress_bar = false")
     dump.load_extensions(con)
     wanted = match_ids + (control_matches(con, url, CONTROL_PER_GAME * len(match_ids)) if kind == "base" else [])
-    columns = dict.fromkeys((*dump.FILTER_COLUMNS, *dump.PLAYER_COLUMNS, "account_id", "average_badge_team0", "average_badge_team1", "created_at"))
+    columns = dict.fromkeys(
+        (
+            *dump.FILTER_COLUMNS,
+            *dump.PLAYER_COLUMNS,
+            "account_id",
+            "average_badge_team0",
+            "average_badge_team1",
+            "created_at",
+        )
+    )
     names = ", ".join(f'"{c}"' for c in columns)
     tmp = path.with_suffix(".tmp")
-    con.execute(f"COPY (SELECT {names} FROM '{url}' WHERE match_id IN ({','.join(map(str, wanted))})) TO '{tmp}' (FORMAT parquet)")
+    con.execute(
+        f"COPY (SELECT {names} FROM '{url}' WHERE match_id IN ({','.join(map(str, wanted))})) TO '{tmp}' (FORMAT parquet)"
+    )
     tmp.rename(path)
 
 
@@ -140,8 +161,13 @@ def build(out: Path, match_ids: list[int]) -> dict[str, dict[str, int]]:
             QUALIFY row_number() OVER (PARTITION BY match_id, account_id ORDER BY created_at DESC) = 1"""
     )
     big_days, drops = dump.big_patch_days(), {}
-    for name, rows_are, mode in (("night_shift", "night_shift", "PrivateLobby"), ("control", "NOT night_shift", "Ranked")):
-        con.execute(f"CREATE OR REPLACE TEMP TABLE players AS SELECT *, '{mode}' AS match_mode FROM all_players WHERE {rows_are}")
+    for name, rows_are, mode in (
+        ("night_shift", "night_shift", "PrivateLobby"),
+        ("control", "NOT night_shift", "Ranked"),
+    ):
+        con.execute(
+            f"CREATE OR REPLACE TEMP TABLE players AS SELECT *, '{mode}' AS match_mode FROM all_players WHERE {rows_are}"
+        )
         chosen = select_matches(con, "players", min_badge=RANK_LEVELS["Ascendant"], patch_start=THREE_LANES)
         four_lanes = """SELECT match_id FROM players GROUP BY match_id
             HAVING any_value(len(list_distinct(list_filter("objectives.team_objective"::VARCHAR[], lambda x: x LIKE 'Tier1%')))) <> 3"""
@@ -154,10 +180,16 @@ def build(out: Path, match_ids: list[int]) -> dict[str, dict[str, int]]:
 def periods(out: Path) -> dict[int, str]:
     """For each match whose dump file has a control: the mode of that control, Unranked or Ranked."""
     con = duckdb.connect()
-    con.execute(f"CREATE TABLE f AS SELECT DISTINCT match_id, match_mode::VARCHAR AS real_mode, filename FROM read_parquet('{out}/[0-9]*.parquet', filename = true)")
+    con.execute(
+        f"CREATE TABLE f AS SELECT DISTINCT match_id, match_mode::VARCHAR AS real_mode, filename FROM read_parquet('{out}/[0-9]*.parquet', filename = true)"
+    )
     con.execute(f"CREATE TABLE c AS SELECT DISTINCT match_id FROM read_parquet('{out}/control_rows.parquet')")
-    con.execute("CREATE TABLE modes AS SELECT filename, any_value(real_mode) AS mode FROM f JOIN c USING (match_id) GROUP BY filename")
-    return dict(con.execute("SELECT match_id, any_value(mode) FROM f JOIN modes USING (filename) GROUP BY match_id").fetchall())
+    con.execute(
+        "CREATE TABLE modes AS SELECT filename, any_value(real_mode) AS mode FROM f JOIN c USING (match_id) GROUP BY filename"
+    )
+    return dict(
+        con.execute("SELECT match_id, any_value(mode) FROM f JOIN modes USING (filename) GROUP BY match_id").fetchall()
+    )
 
 
 # Measure
@@ -166,7 +198,9 @@ def periods(out: Path) -> dict[int, str]:
 class Sample:
     """Rows with the model's logit z, and bootstrap draws of whole groups (series or matches)."""
 
-    def __init__(self, rows: list[TrainingRow], model: Model, group: Callable[[int], str], edges: dict[int, float], seed: int = 0) -> None:
+    def __init__(
+        self, rows: list[TrainingRow], model: Model, group: Callable[[int], str], edges: dict[int, float], seed: int = 0
+    ) -> None:
         self.rows = rows
         self.t = np.array([r["t_s"] for r in rows])
         self.y = np.array([float(r["team0_won"]) for r in rows])
@@ -243,7 +277,12 @@ def reliability(sample: Sample, z: np.ndarray) -> list[tuple[int, float, float]]
     p = expit(np.abs(z))
     won = np.where(z >= 0, sample.y, 1 - sample.y)
     bins = np.minimum((10 * p).astype(int), 9)
-    return [(int((bins == b).sum()), float(p[bins == b].mean()), float(won[bins == b].mean())) if (bins == b).any() else (0, 0.0, 0.0) for b in range(5, 10)]
+    return [
+        (int((bins == b).sum()), float(p[bins == b].mean()), float(won[bins == b].mean()))
+        if (bins == b).any()
+        else (0, 0.0, 0.0)
+        for b in range(5, 10)
+    ]
 
 
 def favourites(sample: Sample) -> str:
@@ -254,7 +293,9 @@ def favourites(sample: Sample) -> str:
     return f"shown at {p[keep].mean():.1%} on average and won {won[keep].mean():.1%}"
 
 
-def report(out: Path, series: dict[int, str], known: set[int], model: Model, history: Path, drops: dict[str, dict[str, int]]) -> str:
+def report(
+    out: Path, series: dict[int, str], known: set[int], model: Model, history: Path, drops: dict[str, dict[str, int]]
+) -> str:
     games = read_history(history)
     edges = dict(zip((g.match_id for g in games), walk_forward(games)))
     period = periods(out)
@@ -270,7 +311,11 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         return f"{row['start_time']:%Y-%m}"
 
     samples = {}
-    for name, modes in (("all months (decides)", ("Unranked", "Ranked")), ("before Ranked", ("Unranked",)), ("Ranked", ("Ranked",))):
+    for name, modes in (
+        ("all months (decides)", ("Unranked", "Ranked")),
+        ("before Ranked", ("Unranked",)),
+        ("Ranked", ("Ranked",)),
+    ):
         samples[name] = (
             night_shift([r for r in ns_rows if period.get(r["match_id"]) in modes]),
             public([r for r in control_rows if period[r["match_id"]] in modes]),
@@ -279,18 +324,31 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
     ns_all, control_all = slopes["all months (decides)"]
     effect = ns_all[DECIDES] - control_all[DECIDES]
 
-    months = {mode: sorted({month(r) for r in control_rows if period[r["match_id"]] == mode}) for mode in ("Unranked", "Ranked")}
+    months = {
+        mode: sorted({month(r) for r in control_rows if period[r["match_id"]] == mode})
+        for mode in ("Unranked", "Ranked")
+    }
     sides = {"Unranked": months["Unranked"][-3:], "Ranked": months["Ranked"][:3]}
-    switch = {mode: public([r for r in control_rows if period[r["match_id"]] == mode and month(r) in sides[mode]]).slopes()[DECIDES] for mode in sides}
+    switch = {
+        mode: public([r for r in control_rows if period[r["match_id"]] == mode and month(r) in sides[mode]]).slopes()[
+            DECIDES
+        ]
+        for mode in sides
+    }
     moved = abs(switch["Ranked"][0] - switch["Unranked"][0])
 
     before_ns, before_control = samples["before Ranked"]
     fitted = before_ns.knot_slopes() / before_control.knot_slopes()
     ranked_from = min(r["start_time"] for r in control_rows if period[r["match_id"]] == "Ranked")
     ranked_months = [r for r in ns_rows if r["start_time"] >= ranked_from]
-    test, seen = (night_shift([r for r in ranked_months if (r["match_id"] in known) == is_known]) for is_known in (False, True))
+    test, seen = (
+        night_shift([r for r in ranked_months if (r["match_id"] in known) == is_known]) for is_known in (False, True)
+    )
 
-    dropped = "; ".join(f"{name.replace('_', ' ')}: " + ", ".join(f"{n:,} {step}" for step, n in steps.items() if n) for name, steps in drops.items())
+    dropped = "; ".join(
+        f"{name.replace('_', ' ')}: " + ", ".join(f"{n:,} {step}" for step, n in steps.items() if n)
+        for name, steps in drops.items()
+    )
     lines = [
         "# Night Shift calibration",
         "",
@@ -309,7 +367,9 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "|---|---|---|---|---|",
     ]
     for name, (ns, control) in slopes.items():
-        lines.append(f"| {name} | {samples[name][0].matches} | {with_interval(ns[DECIDES])} | {with_interval(control[DECIDES])} | {with_interval(ns[DECIDES] - control[DECIDES], '+')} |")
+        lines.append(
+            f"| {name} | {samples[name][0].matches} | {with_interval(ns[DECIDES])} | {with_interval(control[DECIDES])} | {with_interval(ns[DECIDES] - control[DECIDES], '+')} |"
+        )
     ns, control = samples["all months (decides)"]
     lines += [
         "",
@@ -319,7 +379,11 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "",
         "| game time | Night Shift | control | difference |",
         "|---|---|---|---|",
-        *(f"| {b} | {with_interval(ns_all[b])} | {with_interval(control_all[b])} | {with_interval(ns_all[b] - control_all[b], '+')} |" for b in BUCKETS if b != DECIDES),
+        *(
+            f"| {b} | {with_interval(ns_all[b])} | {with_interval(control_all[b])} | {with_interval(ns_all[b] - control_all[b], '+')} |"
+            for b in BUCKETS
+            if b != DECIDES
+        ),
         "",
         f"Where the control goes from Unranked to Ranked, its slope goes from {switch['Unranked'][0]:.2f} ({sides['Unranked'][0]} to {sides['Unranked'][-1]}) "
         f"to {switch['Ranked'][0]:.2f} ({sides['Ranked'][0]} to {sides['Ranked'][-1]}). The gap, {moved:.2f}, is {'under' if moved < effect[0] / 2 else 'NOT under'} half of the difference ({effect[0] / 2:.2f}).",
@@ -335,12 +399,23 @@ def report(out: Path, series: dict[int, str], known: set[int], model: Model, his
         "| games | series | log loss before | gain [95% interval] | ECE before | ECE after |",
         "|---|---|---|---|---|---|",
     ]
-    for name, sample in ((f"{test.matches} newer games (decides)", test), (f"{seen.matches} known games, looked at before", seen)):
+    for name, sample in (
+        (f"{test.matches} newer games (decides)", test),
+        (f"{seen.matches} known games, looked at before", seen),
+    ):
         loss = sample.log_loss(sample.z).mean()
         gain, low, high = sample.log_loss_gain()
         ece = [expected_calibration_error(sample.y, expit(z)) for z in (sample.z, sample.corrected())]
-        lines.append(f"| {name} | {len(sample.groups)} | {loss:.4f} | {gain:+.4f} [{low:+.3f}, {high:+.3f}] | {ece[0]:.3f} | {ece[1]:.3f} |")
-    lines += ["", f"The favourite on the {test.matches} newer games:", "", "| shown | before: mean %, won (rows) | corrected: mean %, won (rows) |", "|---|---|---|"]
+        lines.append(
+            f"| {name} | {len(sample.groups)} | {loss:.4f} | {gain:+.4f} [{low:+.3f}, {high:+.3f}] | {ece[0]:.3f} | {ece[1]:.3f} |"
+        )
+    lines += [
+        "",
+        f"The favourite on the {test.matches} newer games:",
+        "",
+        "| shown | before: mean %, won (rows) | corrected: mean %, won (rows) |",
+        "|---|---|---|",
+    ]
     for i, (a, b) in enumerate(zip(reliability(test, test.z), reliability(test, test.corrected()))):
         cells = [f"{shown:.1%}, {won:.1%} ({n})" for n, shown, won in (a, b)]
         lines.append(f"| {50 + 10 * i} to {60 + 10 * i}% | {cells[0]} | {cells[1]} |")

@@ -40,10 +40,15 @@ class Portraits:
                     self.failed_at = time.monotonic()
                     heroes = json.loads(self.get(HEROES_URL))
                     self.failed_at = float("-inf")
-                    urls = {h["name"]: [int(h["id"]), (h.get("images") or {}).get("icon_image_small_webp") or ""] for h in heroes}
+                    urls = {
+                        h["name"]: [int(h["id"]), (h.get("images") or {}).get("icon_image_small_webp") or ""]
+                        for h in heroes
+                    }
                     self.folder.mkdir(parents=True, exist_ok=True)
                     write_whole(index, json.dumps(urls, indent=1).encode())
-                self.urls = {name: (int(hero_id), url) for name, (hero_id, url) in json.loads(index.read_text()).items()}
+                self.urls = {
+                    name: (int(hero_id), url) for name, (hero_id, url) in json.loads(index.read_text()).items()
+                }
             return self.urls
 
     def image(self, name: str) -> bytes | None:

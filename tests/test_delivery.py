@@ -12,7 +12,9 @@ from live_fixtures import boss_killed, building, buildings, controller, hero_kil
 from swing_fixtures import fitted_model
 
 MODEL = fitted_model()
-LOOSE = SwingConfig(threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0)
+LOOSE = SwingConfig(
+    threshold_pts=0.5, hold_s=2, quiet_s=10, cooldown_s=30, max_fight_s=120, mid_boss_settle_s=20, lanes_end_cap_s=0
+)
 
 KILL = [
     pawn(130.0, 107, 3, health=0),
@@ -225,7 +227,9 @@ def test_without_a_delay_an_approved_card_airs_at_once(manual):
 @pytest.mark.parametrize("changed_at", [5, 15])
 def test_a_delay_changed_while_a_card_waits_counts_from_its_swing(manual, changed_at):
     manual(0).publish(swing_on_air(1))
-    for t, command in sorted([(changed_at, {"cmd": "delay", "value": 20}), (10, {"cmd": "send", "value": "swing-1"})], key=lambda c: c[0]):
+    for t, command in sorted(
+        [(changed_at, {"cmd": "delay", "value": 20}), (10, {"cmd": "send", "value": "swing-1"})], key=lambda c: c[0]
+    ):
         manual(t).command(command)
 
     assert aired(manual(19.9), 19.9) == []
@@ -233,7 +237,9 @@ def test_a_delay_changed_while_a_card_waits_counts_from_its_swing(manual, change
 
 
 def test_cards_approved_out_of_order_air_in_the_order_of_the_match(manual):
-    for t, message in enumerate([{"type": "tick"}, swing_on_air(1), {"type": "tick"}, swing_on_air(2), {"type": "tick"}, {"type": "end"}]):
+    for t, message in enumerate(
+        [{"type": "tick"}, swing_on_air(1), {"type": "tick"}, swing_on_air(2), {"type": "tick"}, {"type": "end"}]
+    ):
         manual(t).publish(message)
     manual(10).command({"cmd": "send", "value": "swing-2"})
     manual(11).command({"cmd": "send", "value": "swing-1"})
@@ -332,6 +338,8 @@ def test_the_panel_gets_one_urn_message_for_each_change_of_the_soul_urn():
         until=200.0,
     )
 
-    urns = [(m["t_s"], m["team"], m["returned_s"], m["souls"]) for m in pipeline(events, MODEL, LOOSE) if m["type"] == "urn"]
+    urns = [
+        (m["t_s"], m["team"], m["returned_s"], m["souls"]) for m in pipeline(events, MODEL, LOOSE) if m["type"] == "urn"
+    ]
 
     assert urns == [(100, 1, None, 0), (130, 0, None, 0), (155, 0, 155, 994)]

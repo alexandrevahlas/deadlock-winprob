@@ -29,7 +29,13 @@ from deadlock_winprob.swings import SwingConfig, load_config
 from deadlock_winprob.training_data import objective_tier
 
 TEAM_INDEX = {"Team0": 0, "Team1": 1}
-CAUSE_BUILDING = {"Guardian": "guardians", "Walker": "walkers", "Base Guardians": "barrack_bosses", "Shrine": "shrines", "Patron": "patrons"}
+CAUSE_BUILDING = {
+    "Guardian": "guardians",
+    "Walker": "walkers",
+    "Base Guardians": "barrack_bosses",
+    "Shrine": "shrines",
+    "Patron": "patrons",
+}
 
 
 def clock(t_s: int) -> str:
@@ -51,13 +57,17 @@ def fight_facts(players: list[PlayerRow], start_s: int, end_s: int) -> dict[str,
                 kills[killer_team] += 1
     match = players[0]
     buildings: list[Counter[str]] = [Counter(), Counter()]
-    for name, owner, t in zip(match["objectives.team_objective"], match["objectives.team"], match["objectives.destroyed_time_s"]):
+    for name, owner, t in zip(
+        match["objectives.team_objective"], match["objectives.team"], match["objectives.destroyed_time_s"]
+    ):
         tier = objective_tier(name)
         if tier and start_s - 1 <= t <= end_s:
             buildings[1 - TEAM_INDEX[owner]][tier] += 1
     mid_bosses = [
         {"killed_by": TEAM_INDEX[k], "claimed_by": TEAM_INDEX[c], "t_s": t}
-        for k, c, t in zip(match["mid_boss.team_killed"], match["mid_boss.team_claimed"], match["mid_boss.destroyed_time_s"])
+        for k, c, t in zip(
+            match["mid_boss.team_killed"], match["mid_boss.team_claimed"], match["mid_boss.destroyed_time_s"]
+        )
         if start_s - 1 <= t <= end_s
     ]
     return {"kills": kills, "buildings": buildings, "mid_bosses": mid_bosses}
@@ -94,7 +104,17 @@ def match_cards(recording: Path, players: list[PlayerRow], model: Model, config:
     seconds = [r for r in rows if "t_s" in r]
     cards = []
     for swing in detect_cards(rows, config, lambda swing: swing_cause(model, swing)):
-        card = make_card(model, swing.before_row, swing.after_row, swing.start_s, DEFAULT_NAMES, swing.trigger, swing.rows, swing.team, swing.lead)
+        card = make_card(
+            model,
+            swing.before_row,
+            swing.after_row,
+            swing.start_s,
+            DEFAULT_NAMES,
+            swing.trigger,
+            swing.rows,
+            swing.team,
+            swing.lead,
+        )
         facts = fight_facts(players, swing.start_s, swing.end_s)
         cards.append({"swing": swing, "card": card, "facts": facts, "matches": cause_matches(card, facts)})
     return {"from_s": seconds[0]["t_s"], "to_s": seconds[-1]["t_s"], "cards": cards}
@@ -121,10 +141,17 @@ def report(results: dict[int, dict[str, Any]], config: SwingConfig) -> str:
     for (match_id, r), n in zip(results.items(), on_air):
         minutes = (r["to_s"] - r["from_s"]) / 60
         held = len(r["cards"]) - n
-        lines.append(f"| {match_id} | {clock(r['from_s'])} to {clock(r['to_s'])} | {minutes:.0f} | {n} | {held} | {10 * n / minutes:.1f} |")
+        lines.append(
+            f"| {match_id} | {clock(r['from_s'])} to {clock(r['to_s'])} | {minutes:.0f} | {n} | {held} | {10 * n / minutes:.1f} |"
+        )
     lines += ["", f"Named causes that match the match data: {sum(checked)} of {len(checked)}.", ""]
     for match_id, r in results.items():
-        lines += [f"## {match_id}", "", "| card at | fight from | card | causes (points) | match data in the fight | matches |", "|---|---|---|---|---|---|"]
+        lines += [
+            f"## {match_id}",
+            "",
+            "| card at | fight from | card | causes (points) | match data in the fight | matches |",
+            "|---|---|---|---|---|---|",
+        ]
         for c in r["cards"]:
             s, card = c["swing"], c["card"]
             status = "yes" if c["matches"] else ("not checked" if c["matches"] is None else "**no**")

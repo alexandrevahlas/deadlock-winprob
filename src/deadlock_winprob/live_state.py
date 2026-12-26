@@ -166,7 +166,12 @@ class Urn:
 
     def info(self) -> dict[str, Any]:
         """The Soul Urn as viewers may see it, with the team as 0 or 1. Never a model input."""
-        return {"picked_s": self.picked_s, "team": TEAM_INDEX.get(self.team), "returned_s": self.returned_s, "souls": self.souls}
+        return {
+            "picked_s": self.picked_s,
+            "team": TEAM_INDEX.get(self.team),
+            "returned_s": self.returned_s,
+            "souls": self.souls,
+        }
 
 
 @dataclass
@@ -267,7 +272,9 @@ class Tracker:
 
     def maybe_dead(self) -> set[int]:
         """The pawns that a snapshot may show dead. Most have 0 health, but it can be 1, or some at the base."""
-        patrons = {e.get("team"): e.get("position") for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3"}
+        patrons = {
+            e.get("team"): e.get("position") for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3"
+        }
         out = set()
         for index, pawn in self.entities.items():
             if self.entity_types[index] != "player_pawn":
@@ -286,10 +293,14 @@ class Tracker:
 
     def match_mode(self) -> int | None:
         """The match mode the game rules give (ECitadelMatchMode), None from a server that does not send it."""
-        return next((e.get("match_mode") for i, e in self.entities.items() if self.entity_types[i] == "game_rules_proxy"), None)
+        return next(
+            (e.get("match_mode") for i, e in self.entities.items() if self.entity_types[i] == "game_rules_proxy"), None
+        )
 
     def paused(self) -> bool:
-        return any(self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items())
+        return any(
+            self.entity_types[i] == "game_rules_proxy" and e.get("game_paused") for i, e in self.entities.items()
+        )
 
     def pause_began(self, tick: int, game_time: float, rate: TickRate) -> int | None:
         """The second the current pause began, seen at this tick, None if the rules do not say. The ticks of
@@ -313,7 +324,9 @@ class Tracker:
         if owner in (TEAM0, TEAM1) and objective in BASE_GUARDIAN_OBJECTIVES:
             self.base_guardian_kills[(owner, objective)] += 1
         elif owner in (TEAM0, TEAM1) and objective == PATRON_OBJECTIVE:
-            patrons = [i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner]
+            patrons = [
+                i for i, e in self.entities.items() if self.entity_types[i] == "boss_tier3" and e.get("team") == owner
+            ]
             self.destroyed.update(patrons)
             self.between_phases.update(patrons)
         elif owner == MID_BOSS_TEAM:
@@ -408,7 +421,9 @@ class Tracker:
     def team_state(self, team: int) -> TeamState:
         other = TEAM1 if team == TEAM0 else TEAM0
         controllers = {
-            i: e for i, e in self.entities.items() if self.entity_types[i] == "player_controller" and e.get("team") == team
+            i: e
+            for i, e in self.entities.items()
+            if self.entity_types[i] == "player_controller" and e.get("team") == team
         }
         players = list(controllers.values())
         pawns = [i for i, e in self.entities.items() if self.entity_types[i] == "player_pawn" and e.get("team") == team]
@@ -440,8 +455,7 @@ class Tracker:
             last_mid_boss_claim_s=self.last_claim_s.get(team),
             mid_boss_kills=self.mid_boss_kills[team],
             players=tuple(
-                PlayerState(hero_id=p.get("hero_id", NO_HERO), died_s=died_s.get(i))
-                for i, p in controllers.items()
+                PlayerState(hero_id=p.get("hero_id", NO_HERO), died_s=died_s.get(i)) for i, p in controllers.items()
             ),
             **buildings,
         )
@@ -538,7 +552,11 @@ def timeline(events: Iterable[RawEvent], tracker: Tracker | None = None) -> Iter
             return
         if not tracker.clock_started:
             continue
-        if not clock_was_running and tracker.paused() and (began := tracker.pause_began(tick, game_time, rate)) is not None:
+        if (
+            not clock_was_running
+            and tracker.paused()
+            and (began := tracker.pause_began(tick, game_time, rate)) is not None
+        ):
             second = began  # joined during a pause: game_time is already past it, and will jump back
         came_back = not clock_was_running and rejoined and current is not None
         if came_back:

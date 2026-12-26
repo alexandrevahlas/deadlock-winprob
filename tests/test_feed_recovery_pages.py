@@ -22,7 +22,15 @@ LOST = {**MATCH, "why": "", "state": "lost", "error": "The feed did not come bac
 
 
 def late(silent_s, why=None):
-    return status({"state": "late", "silent_s": silent_s, "behind_s": silent_s, "on_stream": True, **({"why": why} if why else {})})
+    return status(
+        {
+            "state": "late",
+            "silent_s": silent_s,
+            "behind_s": silent_s,
+            "on_stream": True,
+            **({"why": why} if why else {}),
+        }
+    )
 
 
 def gap(from_s, to_s):
@@ -90,7 +98,10 @@ def test_the_panel_says_which_minutes_were_missed():
 
 
 def test_a_panel_opened_after_the_cut_says_it_too():
-    assert "was missed: a Mid Boss or a Rejuvenator then is not counted." in played()["hole told to a panel opened late"][0]["page"]
+    assert (
+        "was missed: a Mid Boss or a Rejuvenator then is not counted."
+        in played()["hole told to a panel opened late"][0]["page"]
+    )
 
 
 def test_the_panel_gives_no_time_for_a_rejuvenator_from_before_the_hole():

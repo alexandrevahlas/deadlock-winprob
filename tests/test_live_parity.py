@@ -1,5 +1,12 @@
 from deadlock_winprob.features import GameState, TeamState
-from deadlock_winprob.live_parity import TIMED_FIELDS, deaths_by_team, differences, metadata_players, runs, with_timed_fields
+from deadlock_winprob.live_parity import (
+    TIMED_FIELDS,
+    deaths_by_team,
+    differences,
+    metadata_players,
+    runs,
+    with_timed_fields,
+)
 
 
 def metadata(**changes) -> dict:
@@ -40,8 +47,16 @@ def test_metadata_players_have_the_dump_columns_and_names():
 
 
 EVEN = dict(
-    net_worth=10000, kills=0, heroes_alive=6, guardians=0, walkers=0, barrack_bosses=0, shrines=0, patrons=0,
-    mid_boss_claims=0, last_mid_boss_claim_s=None,
+    net_worth=10000,
+    kills=0,
+    heroes_alive=6,
+    guardians=0,
+    walkers=0,
+    barrack_bosses=0,
+    shrines=0,
+    patrons=0,
+    mid_boss_claims=0,
+    last_mid_boss_claim_s=None,
 )
 
 

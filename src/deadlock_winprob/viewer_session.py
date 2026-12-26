@@ -42,7 +42,11 @@ class Roster:
         account, team, hero = data.get("steam_id"), STREAM_TEAMS.get(data.get("team")), data.get("hero_id")
         if not account or team is None or not hero or account in self.players:
             return False
-        self.players[account] = {"team": team, "name": data.get("steam_name") or "", "hero": self.heroes.get(hero, f"Hero {hero}")}
+        self.players[account] = {
+            "team": team,
+            "name": data.get("steam_name") or "",
+            "hero": self.heroes.get(hero, f"Hero {hero}"),
+        }
         return True
 
 
@@ -191,7 +195,11 @@ class Session:
         out = self.delay.release(now)
         self.shown.extend(out)
         state = self.on_page.state(now, self.delay.delay_s)
-        if state["state"] == "ended" or state == self.feed or (state == {"state": "waiting"} and "why" not in self.feed):
+        if (
+            state["state"] == "ended"
+            or state == self.feed
+            or (state == {"state": "waiting"} and "why" not in self.feed)
+        ):
             return out
         self.feed = state
         return [*out, {"type": "feed", **state}]

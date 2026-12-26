@@ -90,11 +90,15 @@ def load_saved_settings(path: Path, config: Path = STREAM_CONFIG) -> tuple[Strea
     try:
         saved = json.loads(path.read_bytes())
         delay, pairs = saved["delay_s"], [saved["team_names"], saved["team_logos"]]
-        if delay is not None and (type(delay) not in (int, float) or not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S):
+        if delay is not None and (
+            type(delay) not in (int, float) or not math.isfinite(delay) or not 0 <= delay <= MAX_DELAY_S
+        ):
             raise ValueError(f"delay_s {delay!r}")
         if saved["mode"] not in MODES or saved["display"] not in DISPLAYS or type(saved["overlay_rejuv"]) is not bool:
             raise ValueError("mode, display or overlay_rejuv")
-        if not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(text, str) for text in pair) for pair in pairs):
+        if not all(
+            isinstance(pair, list) and len(pair) == 2 and all(isinstance(text, str) for text in pair) for pair in pairs
+        ):
             raise ValueError("team_names or team_logos")
         settings = replace(settings, **{key: saved[key] for key in SAVED if saved[key] is not None})
         return settings, "" if delay is not None else "The saved delay was lost. Set the delay before going on air."
@@ -102,7 +106,9 @@ def load_saved_settings(path: Path, config: Path = STREAM_CONFIG) -> tuple[Strea
         aside = path.with_suffix(".damaged.json")
         with suppress(OSError):
             os.replace(path, aside)
-        print(f"warning: the saved settings cannot be read ({error!r}). Look for them in {aside}; cards wait for a click.")
+        print(
+            f"warning: the saved settings cannot be read ({error!r}). Look for them in {aside}; cards wait for a click."
+        )
         warning = "The saved settings could not be read. Set the delay before going on air. Cards wait for a click."
         settings = replace(settings, mode="manual", display="cards", overlay_rejuv=False)
         with suppress(OSError):
@@ -149,14 +155,25 @@ def pipeline(
     for row in run(events, model, ratings, seen):
         team_names = names()
         if "t_s" in row:
-            tick = {"type": "tick", "t_s": row["t_s"], "p_team0": row["p_team0"], "odds": odds_line(row["p_team0"], team_names)}
+            tick = {
+                "type": "tick",
+                "t_s": row["t_s"],
+                "p_team0": row["p_team0"],
+                "odds": odds_line(row["p_team0"], team_names),
+            }
             if row.get("unsure"):
                 tick["unsure"] = True
             yield {**tick, "pregame": True} if ratings is not None and ratings.applied else tick
             if previous is not None and row.get("night_shift") != previous.get("night_shift"):
                 previous = None  # the Night Shift odds start here: their jump is no change of the game
             if previous is not None and (happened := second_events(previous["features"], row["features"])):
-                yield {"type": "event", "t_s": row["t_s"], "items": happened, "p_before": previous["p_team0"], "p_after": row["p_team0"]}
+                yield {
+                    "type": "event",
+                    "t_s": row["t_s"],
+                    "items": happened,
+                    "p_before": previous["p_team0"],
+                    "p_after": row["p_team0"],
+                }
             previous = None if row.get("unsure") else row
             mid_boss = row["mid_bosses"][-1] if row["mid_bosses"] else None
             if mid_boss is not None and mid_boss != last_mid_boss and sum(mid_boss["pickups"]):
@@ -172,7 +189,9 @@ def pipeline(
         # Gaps and the end are fed too: a gap drops what was under way, the end closes it.
         if row.get("unsure"):
             row = {"gap_from_s": row["t_s"], "gap_to_s": row["t_s"]}  # no card is measured from it
-        for swing in detector.feed({**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row):
+        for swing in detector.feed(
+            {**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row
+        ):
             yield swing_message(swing, model, config, team_names)
         if "end" in row:
             yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
@@ -185,13 +204,30 @@ def card_model(model: Model, swing: Swing) -> Model:
 
 def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[str, str]) -> dict[str, Any]:
     model = card_model(model, swing)
-    card = make_card(model, swing.before_row, swing.after_row, swing.start_s, names, swing.trigger, swing.rows, swing.team, swing.lead)
+    card = make_card(
+        model,
+        swing.before_row,
+        swing.after_row,
+        swing.start_s,
+        names,
+        swing.trigger,
+        swing.rows,
+        swing.team,
+        swing.lead,
+    )
     # A Rejuvenator recap airs even when the pre-game edge cancels its change: it then shows no change either.
-    cancelled = swing.on_air and pregame_outweighs(card["team"], swing.before_row, swing.after_row, config.threshold_pts)
+    cancelled = swing.on_air and pregame_outweighs(
+        card["team"], swing.before_row, swing.after_row, config.threshold_pts
+    )
     if swing.held == "pre-game edge":
         sign = 1 if card["team"] == 0 else -1
-        edge_pts = sign * 100 * (
-            (swing.after_row["p_shown"] - swing.before_row["p_shown"]) - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
+        edge_pts = (
+            sign
+            * 100
+            * (
+                (swing.after_row["p_shown"] - swing.before_row["p_shown"])
+                - (swing.after_row["p_team0"] - swing.before_row["p_team0"])
+            )
         )
         card = {**card, "top_causes": [*card["top_causes"], [PREGAME_CAUSE, round(edge_pts, 1)]]}
     return {

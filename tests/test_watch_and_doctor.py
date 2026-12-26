@@ -31,7 +31,9 @@ def done(returncode: int = 0, stdout: str = "", stderr: str = "") -> subprocess.
 
 
 def test_stopping_closes_the_recording_and_it_replays_to_the_same_messages(tmp_path):
-    events = stream({30.0: [pawn(30.0, 107, 3, health=0), hero_killed(30.0, victim=107, attacker=101, victim_team=3)]}, until=200.0)
+    events = stream(
+        {30.0: [pawn(30.0, 107, 3, health=0), hero_killed(30.0, victim=107, attacker=101, victim_team=3)]}, until=200.0
+    )
     path = tmp_path / "1.jsonl.gz"
     stop, closed = threading.Event(), threading.Event()
     seen = []
@@ -108,7 +110,9 @@ def test_a_spectate_log_cut_by_a_crash_keeps_counting(tmp_path):
 def ratings_used(tmp_path, monkeypatch):
     """Runs `watch` on match 5 with everything around it faked; gives the ratings it plays the match
     with. active is the public match list, or the error that reading it gives."""
-    (tmp_path / "ratings.json").write_text(json.dumps({"k": 0.3, "half_life_days": None, "players": {str(i): [1.0, 0] for i in range(12)}}))
+    (tmp_path / "ratings.json").write_text(
+        json.dumps({"k": 0.3, "half_life_days": None, "players": {str(i): [1.0, 0] for i in range(12)}})
+    )
     save(Model("constant"), tmp_path / "model.json")
 
     def go(active, pregame=True):
@@ -162,7 +166,11 @@ def test_pregame_rates_an_unlisted_match_once_enough_of_its_players_are_known(ra
 
 def test_the_panel_says_pregame_odds_are_on_only_while_ratings_are_applied():
     def flags(ratings):
-        return {m.get("pregame", False) for m in pipeline(stream(until=20.0), MODEL, LOOSE, ratings=ratings) if m["type"] == "tick"}
+        return {
+            m.get("pregame", False)
+            for m in pipeline(stream(until=20.0), MODEL, LOOSE, ratings=ratings)
+            if m["type"] == "tick"
+        }
 
     assert flags(None) == flags(NightShiftRatings()) == {False}  # none of its players is known
     assert flags(Ratings()) == {True}
@@ -298,7 +306,9 @@ def test_doctor_reports_each_failure_with_what_to_do(ready, tmp_path, case, name
     elif case == "no model":
         changes["model"] = tmp_path / "missing.json"
     elif case == "quota used":
-        ready["spectate_log"].write_text("".join(json.dumps({"match_id": 1, "time": 9_000.0 + i}) + "\n" for i in range(6)))
+        ready["spectate_log"].write_text(
+            "".join(json.dumps({"match_id": 1, "time": 9_000.0 + i}) + "\n" for i in range(6))
+        )
     elif case == "disk full":
         free = 2e9
 

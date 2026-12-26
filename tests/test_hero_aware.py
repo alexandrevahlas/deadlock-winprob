@@ -144,7 +144,15 @@ def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
 def controller_of(game_time: float, index: int, team: int, pawn_field: int) -> object:
     """A controller whose pawn field is not its pawn's index, as in recorded match 157312094."""
     return entity(
-        "player_controller", "update", game_time, index, team=team, hero_id=index, kills=0, net_worth=1000, pawn=pawn_field
+        "player_controller",
+        "update",
+        game_time,
+        index,
+        team=team,
+        hero_id=index,
+        kills=0,
+        net_worth=1000,
+        pawn=pawn_field,
     )
 
 
@@ -169,7 +177,17 @@ def test_live_charges_a_death_to_one_player_when_a_hero_is_played_twice():
     # Private lobbies can field the same hero twice. Controllers 1 and 2 both play hero 5; only
     # pawn 101 (controller 1) dies, so only one wait counts.
     def owned_pawn(game_time: float, index: int, health: int) -> object:
-        return entity("player_pawn", "update", game_time, index, team=2, hero_id=5, health=health, max_health=800, controller=index - 100)
+        return entity(
+            "player_pawn",
+            "update",
+            game_time,
+            index,
+            team=2,
+            hero_id=5,
+            health=health,
+            max_health=800,
+            controller=index - 100,
+        )
 
     changes = {
         0.25: [
@@ -242,7 +260,9 @@ def test_the_respawn_table_uses_only_fit_match_deaths():
             {
                 "match_id": m,
                 "death_details.game_time_s": [60 * minute for minute in range(4)],
-                "death_details.death_duration_s": [10 + minute if m in fit_ids else valid_duration for minute in range(4)],
+                "death_details.death_duration_s": [
+                    10 + minute if m in fit_ids else valid_duration for minute in range(4)
+                ],
             }
             for m in [*fit_ids, *valid_ids, *range(90_000, 90_050)]  # 90_000 on are not in train, like test
         ]

@@ -99,7 +99,9 @@ def player_fields(state: GameState, team: str) -> dict[str, Any]:
     return {"heroes": sorted(p.hero_id for p in side.players), "respawn_wait_s": respawn_wait_s(side, state.t_s)}
 
 
-def differences(live: GameState, official: GameState, fields: tuple[str, ...] = EXACT_FIELDS, net_worth: bool = True) -> list[str]:
+def differences(
+    live: GameState, official: GameState, fields: tuple[str, ...] = EXACT_FIELDS, net_worth: bool = True
+) -> list[str]:
     """Each field that does not match, as 'team field: live vs dump'."""
     out = []
     for team in ("team0", "team1"):
@@ -186,7 +188,13 @@ def compare(recording: Path, players: list[PlayerRow], model: Model) -> dict[str
         "timed_p_seconds": sum(abs(d) > P_DIFF_SHOWN for d in timed_p.values()),
         "gaps": gaps,
         "winner": (end.winner, {"Team0": 0, "Team1": 1}[players[0]["winning_team"]]),
-        "mid_boss": list(zip(players[0]["mid_boss.team_killed"], players[0]["mid_boss.team_claimed"], players[0]["mid_boss.destroyed_time_s"])),
+        "mid_boss": list(
+            zip(
+                players[0]["mid_boss.team_killed"],
+                players[0]["mid_boss.team_claimed"],
+                players[0]["mid_boss.destroyed_time_s"],
+            )
+        ),
     }
 
 

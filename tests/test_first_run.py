@@ -96,7 +96,13 @@ class Computer:
         return 0
 
     def setup(self, **changes):
-        options = {"docker_app": self.app, "open_app": self.open_app, "free_bytes": lambda: self.free, "download": self.download, "folder": self.folder}
+        options = {
+            "docker_app": self.app,
+            "open_app": self.open_app,
+            "free_bytes": lambda: self.free,
+            "download": self.download,
+            "folder": self.folder,
+        }
         return Setup(self.files, **{**options, **changes})
 
 
@@ -171,7 +177,9 @@ def test_docker_is_started_from_the_page_and_the_line_goes_once_it_answers(compu
         await start.until(without("docker"), after=len(start.seen))
         place = len(start.seen)
         computer.set("off")
-        await start.until(shows("docker", "Docker is not running", "Start Docker"), after=place)  # closed later: not "starting"
+        await start.until(
+            shows("docker", "Docker is not running", "Start Docker"), after=place
+        )  # closed later: not "starting"
 
     run(computer, play)
 
@@ -249,7 +257,14 @@ def test_docker_without_its_app_gets_only_the_line(computer):
 # The live feed
 
 
-@pytest.mark.parametrize("label, says", [(None, "The live feed is not installed"), ("another patch", "The live feed needs an update"), ("<no value>", "The live feed needs an update")])
+@pytest.mark.parametrize(
+    "label, says",
+    [
+        (None, "The live feed is not installed"),
+        ("another patch", "The live feed needs an update"),
+        ("<no value>", "The live feed needs an update"),
+    ],
+)
 def test_the_live_feed_is_installed_with_one_button(computer, label, says):
     if label is None:
         computer.set("image", False)
@@ -340,7 +355,11 @@ def test_a_match_without_the_live_feed_says_so_and_nothing_is_looked_for_on_the_
 
     def docker(args):
         calls.append(args)
-        missing = "Error: No such object" if args[1] == "inspect" else "Error response from daemon: No such image: live-events-patched:local"
+        missing = (
+            "Error: No such object"
+            if args[1] == "inspect"
+            else "Error response from daemon: No such image: live-events-patched:local"
+        )
         return subprocess.CompletedProcess(args, 1, "", missing)
 
     with pytest.raises(WatchError, match="live feed is not installed"):
@@ -388,7 +407,9 @@ def test_missing_results_are_downloaded_with_one_button(computer):
         await start.until(without("results"), after=len(start.seen))
 
     run(computer, play)
-    assert json.loads(computer.files.history.read_text()) == [PAGE] and "players" in json.loads(computer.files.ratings.read_text())
+    assert json.loads(computer.files.history.read_text()) == [PAGE] and "players" in json.loads(
+        computer.files.ratings.read_text()
+    )
 
 
 @pytest.mark.parametrize("days, says", [(2.9, None), (5, "5 days old")])
@@ -452,7 +473,14 @@ def test_during_a_match_only_docker_is_mentioned_and_nothing_else_runs(computer)
     assert not computer.calls("build") and not computer.calls("rm") and not computer.downloads
 
 
-@pytest.mark.parametrize("error", [PermissionError(13, "Permission denied"), OSError(24, "Too many open files"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")])
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError(13, "Permission denied"),
+        OSError(24, "Too many open files"),
+        UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+    ],
+)
 def test_a_check_that_fails_does_not_end_the_broadcast(computer, error):
     api, broken = Broadcasts({FIRST: long_match()}), threading.Event()
 
@@ -503,7 +531,9 @@ def test_the_viewer_opens_nothing_during_an_install(computer):
         await start.until(shows("feed", "min"))
         viewer = await desk.page("ws")
         await viewer.send("open", match_id=FIRST)
-        refused = await viewer.until(lambda m: m["type"] == "session" and m["header"] and m["header"]["state"] == "error")
+        refused = await viewer.until(
+            lambda m: m["type"] == "session" and m["header"] and m["header"]["state"] == "error"
+        )
         assert "live feed" in refused["header"]["error"]
         computer.set("hold", False)
         await start.until(without("feed"), after=len(start.seen))
@@ -516,8 +546,14 @@ def test_the_viewer_opens_nothing_during_an_install(computer):
 
 
 def git(folder, *args):
-    who = {f"GIT_{role}_{what}": value for role in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "Test"), ("EMAIL", "test@example.com"))}
-    done = subprocess.run(["git", *args], cwd=folder, env={**os.environ, **who}, capture_output=True, text=True, check=True)
+    who = {
+        f"GIT_{role}_{what}": value
+        for role in ("AUTHOR", "COMMITTER")
+        for what, value in (("NAME", "Test"), ("EMAIL", "test@example.com"))
+    }
+    done = subprocess.run(
+        ["git", *args], cwd=folder, env={**os.environ, **who}, capture_output=True, text=True, check=True
+    )
     return done.stdout.strip()
 
 
@@ -656,7 +692,10 @@ def test_nothing_is_said_about_versions_without_a_newer_one(clone):
     git(clone.folder, "pull", "--ff-only")
 
     async def play(desk, start):
-        assert all("update" not in lines(m) for m in start.of("setup") + [m for m in await quiet(start) if m["type"] == "setup"])
+        assert all(
+            "update" not in lines(m)
+            for m in start.of("setup") + [m for m in await quiet(start) if m["type"] == "setup"]
+        )
 
     run(clone, play)
 

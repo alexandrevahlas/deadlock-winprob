@@ -104,12 +104,20 @@ class Setup:
         if self.docker_since is not None and time.monotonic() - self.docker_since < DOCKER_WAIT_S:
             return line("docker", "Docker is starting")
         if self.docker_since is not None and shutil.which("docker") is None:
-            return line("docker", "Docker was installed while this program was open: close the program and start it again")
-        return line("docker", "Docker is not running" if self.docker_since is None else "Docker did not start", "Start Docker" if app else "")
+            return line(
+                "docker", "Docker was installed while this program was open: close the program and start it again"
+            )
+        return line(
+            "docker",
+            "Docker is not running" if self.docker_since is None else "Docker did not start",
+            "Start Docker" if app else "",
+        )
 
     def feed_line(self) -> dict[str, str] | None:
         if (since := self.busy.get("feed")) is not None:
-            return line("feed", f"Installing the live feed, about 5 min: {int(time.monotonic() - since) // 60} min so far")
+            return line(
+                "feed", f"Installing the live feed, about 5 min: {int(time.monotonic() - since) // 60} min so far"
+            )
         state = image_state(self.run)
         if state in ("current", "no docker"):
             return None
@@ -140,7 +148,10 @@ class Setup:
 
     def press(self, name: Any) -> None:
         """Only a button that is on the page can be pressed, and only once until it is done."""
-        if not any(shown["id"] == name and shown["button"] and not shown["link"] for shown in self.lines) or name in self.busy:
+        if (
+            not any(shown["id"] == name and shown["button"] and not shown["link"] for shown in self.lines)
+            or name in self.busy
+        ):
             return
         if name == "docker":
             self.docker_since = time.monotonic()
@@ -195,7 +206,9 @@ class Setup:
             os.replace(new_ratings, ratings)
             os.replace(new_history, history)
         except OSError as error:
-            raise Problem(f"The past results were not downloaded: {getattr(error, 'reason', None) or reason(error)}") from error
+            raise Problem(
+                f"The past results were not downloaded: {getattr(error, 'reason', None) or reason(error)}"
+            ) from error
         except (HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
             raise Problem("The past results were not downloaded: the answer could not be read") from error
         finally:
@@ -214,8 +227,16 @@ class Setup:
     def look_for_update(self) -> None:
         """Only in a git clone on its main branch. A copy from a zip is downloaded again by hand."""
         try:
-            on_main = (self.folder / ".git").exists() and has_git() and self.git("branch", "--show-current").stdout.strip() == "main"
-            self.newer = on_main and self.git("fetch", "--quiet", "origin", "main").returncode == 0 and self.count("HEAD..FETCH_HEAD") > 0
+            on_main = (
+                (self.folder / ".git").exists()
+                and has_git()
+                and self.git("branch", "--show-current").stdout.strip() == "main"
+            )
+            self.newer = (
+                on_main
+                and self.git("fetch", "--quiet", "origin", "main").returncode == 0
+                and self.count("HEAD..FETCH_HEAD") > 0
+            )
         except (OSError, ValueError, subprocess.TimeoutExpired):
             self.newer = False
 

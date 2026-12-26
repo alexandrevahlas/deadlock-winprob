@@ -35,13 +35,22 @@ from deadlock_winprob.live_events import (
 )
 from deadlock_winprob.live_runner import DEFAULT_MODEL
 from deadlock_winprob.model import load
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, Ratings, aired_ratings_file, live_night_shift_ratings, save_ratings
+from deadlock_winprob.pregame import (
+    DEFAULT_HISTORY,
+    DEFAULT_RATINGS,
+    Ratings,
+    aired_ratings_file,
+    live_night_shift_ratings,
+    save_ratings,
+)
 from deadlock_winprob.stream_server import WARNING, append_line, reason, serve_match
 from deadlock_winprob.swings import SwingConfig, load_config
 
 CONTAINER = "live-events-patched"
 IMAGE = "live-events-patched:local"
-RECORDINGS = Path(__file__).resolve().parents[2] / "recordings"  # the same from any folder, so spectates are counted once
+RECORDINGS = (
+    Path(__file__).resolve().parents[2] / "recordings"
+)  # the same from any folder, so spectates are counted once
 SPECTATE_LOG = RECORDINGS / "spectates.jsonl"
 SPECTATES_PER_HOUR = 6
 STOP_WAIT_S = 10
@@ -58,7 +67,7 @@ class WatchError(RuntimeError):
 
 
 def container_state(run: Run = run_command) -> str:
-    """"running", "stopped", "missing", or "no docker"."""
+    """ "running", "stopped", "missing", or "no docker"."""
     try:
         result = run(["docker", "inspect", "-f", "{{.State.Running}}", CONTAINER])
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -76,7 +85,11 @@ def ensure_container(run: Run = run_command) -> None:
         return
     if state == "no docker":
         raise WatchError(f"{NO_DOCKER}: start Docker Desktop, then try again.")
-    args = ["docker", "start", CONTAINER] if state == "stopped" else ["docker", "run", "-d", "--pull=never", "--name", CONTAINER, "-p", "127.0.0.1:3000:3000", IMAGE]
+    args = (
+        ["docker", "start", CONTAINER]
+        if state == "stopped"
+        else ["docker", "run", "-d", "--pull=never", "--name", CONTAINER, "-p", "127.0.0.1:3000:3000", IMAGE]
+    )
     result = run(args)
     if "No such image" in result.stderr:
         raise WatchError("the live feed is not installed: press Install on the page of `winprob start`.")
@@ -118,7 +131,9 @@ def spectate_logged(
             recent = spectates_last_hour(now, log)
             wait = f", next one in about {int((min(recent) + 3600 - now) // 60) + 1} min" if recent else ""
             raise WatchError(f"spectate limit reached (6 an hour per IP){wait}.") from error
-        raise WatchError(f"match {match_id} cannot be spectated (HTTP {error.code}): it may be over or private. {body}".strip()) from error
+        raise WatchError(
+            f"match {match_id} cannot be spectated (HTTP {error.code}): it may be over or private. {body}".strip()
+        ) from error
     except urllib.error.URLError as error:
         raise WatchError(f"cannot reach the deadlock-api spectate endpoint: {error.reason}") from error
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
@@ -185,7 +200,9 @@ class Recording:
             self.fail(error)
 
 
-def recorded(events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None) -> Iterator[RawEvent]:
+def recorded(
+    events: Iterable[RawEvent], path: Path, stop: threading.Event, closed: threading.Event | None = None
+) -> Iterator[RawEvent]:
     """Pass events on while recording them. Ends at the feed's end or at the first event after stop is
     set, which is not written: the match may be open again by then, with the same file. Always closes
     the file. A recording that fails gives one warning event, and the match goes on."""
@@ -285,7 +302,9 @@ def watch(
     stop, closed = threading.Event(), threading.Event()
     url = broadcast_events_url(broadcast, server)
     # forever: there is no page here to open the match again from
-    events = recorded(until_stopped(lambda left: live_events(url, left, ensure_container, True), stop), recording, stop, closed)
+    events = recorded(
+        until_stopped(lambda left: live_events(url, left, ensure_container, True), stop), recording, stop, closed
+    )
     print(f"recording to {recording}, notes to {notes}; Ctrl-C stops")
     if open_pages:
         # Not the overlay: a tab with it would count as the stream, and cards would be on air with OBS closed.

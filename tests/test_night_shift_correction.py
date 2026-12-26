@@ -17,7 +17,17 @@ from deadlock_winprob.cards import PREGAME_CAUSE, card_causes
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import write_recording
 from deadlock_winprob.model import load, swap_features
-from deadlock_winprob.pregame import MIN_RATED, NightShiftRatings, aired_ratings_file, fade, logit, night_shift_model, night_shift_ratings, save_ratings, sigmoid
+from deadlock_winprob.pregame import (
+    MIN_RATED,
+    NightShiftRatings,
+    aired_ratings_file,
+    fade,
+    logit,
+    night_shift_model,
+    night_shift_ratings,
+    save_ratings,
+    sigmoid,
+)
 from deadlock_winprob.swings import SwingConfig, SwingDetector, detect_swings
 from live_fixtures import controllers, end, entity, event, hero_killed, snapshot, stream, ticks
 from swing_fixtures import rows as rows_of
@@ -64,12 +74,28 @@ def seconds(events: list, used: NightShiftRatings | None) -> list[dict]:
 # What it does
 
 
-@pytest.mark.parametrize("t_s, tested", [(0, 1.20), (180, 1.20), (390, 1.31), (600, 1.42), (900, 1.355), (1200, 1.29), (1800, 1.32), (2100, 1.16), (2400, 1.0), (4000, 1.0)])
+@pytest.mark.parametrize(
+    "t_s, tested",
+    [
+        (0, 1.20),
+        (180, 1.20),
+        (390, 1.31),
+        (600, 1.42),
+        (900, 1.355),
+        (1200, 1.29),
+        (1800, 1.32),
+        (2100, 1.16),
+        (2400, 1.0),
+        (4000, 1.0),
+    ],
+)
 def test_the_logit_is_multiplied_by_the_tested_slope(t_s: int, tested: float):
     features = {**seconds(with_rosters(fight_stream()), None)[-1]["features"], "t_s": t_s}
     assert MODEL.predict(features) != 0.5
 
-    assert logit(night_shift_model(MODEL).predict(features)) == pytest.approx(tested * logit(MODEL.predict(features)), rel=1e-9)
+    assert logit(night_shift_model(MODEL).predict(features)) == pytest.approx(
+        tested * logit(MODEL.predict(features)), rel=1e-9
+    )
 
 
 @pytest.mark.parametrize("start", [0, 300, 1100, 2000, 2500])
@@ -91,11 +117,16 @@ def test_swapping_the_sides_mirrors_the_probability():
 
     p = seconds(with_rosters(stream(until=3.0), STRONG, WEAK), ratings())[-1]
     swapped = seconds(with_rosters(stream(until=3.0), WEAK, STRONG), ratings())[-1]
-    assert logit(p["p_team0"]) - logit(p["p_model"]) == pytest.approx(logit(swapped["p_model"]) - logit(swapped["p_team0"]), abs=1e-4)
+    assert logit(p["p_team0"]) - logit(p["p_model"]) == pytest.approx(
+        logit(swapped["p_model"]) - logit(swapped["p_team0"]), abs=1e-4
+    )
 
 
 def test_the_causes_of_a_card_add_up_to_its_shown_change():
-    rows = [{**r, "p_team0": r["p_model"], "p_shown": r["p_team0"]} for r in seconds(with_rosters(fight_stream()), ratings())]
+    rows = [
+        {**r, "p_team0": r["p_model"], "p_shown": r["p_team0"]}
+        for r in seconds(with_rosters(fight_stream()), ratings())
+    ]
     before, after = rows[0], rows[200]
 
     split = card_causes(night_shift_model(MODEL), before, after, rows[:201])
@@ -129,8 +160,13 @@ def test_cards_and_ticks_print_the_corrected_probability():
 
 
 def test_the_points_on_a_card_come_from_the_corrected_model():
-    rows = {r["t_s"]: {**r, "p_team0": r["p_model"], "p_shown": r["p_team0"]} for r in seconds(with_rosters(fight_stream()), ratings())}
-    swings = [m for m in pipeline(with_rosters(fight_stream()), MODEL, LOOSE, ratings=ratings()) if m["type"] == "swing"]
+    rows = {
+        r["t_s"]: {**r, "p_team0": r["p_model"], "p_shown": r["p_team0"]}
+        for r in seconds(with_rosters(fight_stream()), ratings())
+    }
+    swings = [
+        m for m in pipeline(with_rosters(fight_stream()), MODEL, LOOSE, ratings=ratings()) if m["type"] == "swing"
+    ]
 
     assert swings
     for swing in swings:
@@ -207,7 +243,16 @@ def test_the_panel_is_told_when_it_is_on():
 # When it turns on late: the jump is no change of the game, so nothing is measured across it
 
 SWITCH_S = 300
-CONFIG = SwingConfig(threshold_pts=8, hold_s=5, quiet_s=20, cooldown_s=60, max_fight_s=120, mid_boss_settle_s=20, objective_settle_s=999, lanes_end_cap_s=0)
+CONFIG = SwingConfig(
+    threshold_pts=8,
+    hold_s=5,
+    quiet_s=20,
+    cooldown_s=60,
+    max_fight_s=120,
+    mid_boss_settle_s=20,
+    objective_settle_s=999,
+    lanes_end_cap_s=0,
+)
 
 
 def switched(**kwargs) -> list[dict]:
@@ -241,17 +286,38 @@ def test_a_rejuvenator_buff_under_way_makes_no_recap():
         if t < 200:
             return []
         pickups = [3, 0] if t >= 205 else [0, 0]
-        return [{"killed_s": 200, "killed_by": 0, "claimed_by": 0, "pickups": pickups, "window_end_s": 385 if t >= 205 else None}]
+        return [
+            {
+                "killed_s": 200,
+                "killed_by": 0,
+                "claimed_by": 0,
+                "pickups": pickups,
+                "window_end_s": 385 if t >= 205 else None,
+            }
+        ]
 
     around = switched(mid_bosses=mid_bosses)
 
-    assert [s[0] for s in starts([{k: v for k, v in r.items() if k != "night_shift"} for r in around])] == ["Rejuv push"]
+    assert [s[0] for s in starts([{k: v for k, v in r.items() if k != "night_shift"} for r in around])] == [
+        "Rejuv push"
+    ]
     assert starts(around) == []
 
 
 def test_a_rift_under_way_makes_no_recap():
     def rifts(t: int) -> list[dict]:
-        return [{"appeared_s": 200, "secured_s": 290 if t >= 290 else None, "secured_by": 0 if t >= 290 else None, "souls": [900, 0]}] if t >= 200 else []
+        return (
+            [
+                {
+                    "appeared_s": 200,
+                    "secured_s": 290 if t >= 290 else None,
+                    "secured_by": 0 if t >= 290 else None,
+                    "souls": [900, 0],
+                }
+            ]
+            if t >= 200
+            else []
+        )
 
     around = switched(rifts=rifts)
 
@@ -281,7 +347,9 @@ def test_the_end_of_lanes_is_measured_from_the_jump(gap: bool):
 
 def late_sixth_player() -> list:
     """Five rated players from the start; the sixth shows up at 20 s, in the second of a hero death."""
-    events = with_rosters(stream({20.0: [hero_killed(20.0, victim=107, attacker=101, victim_team=3)]}, until=90.0), STRONG[:5], ())
+    events = with_rosters(
+        stream({20.0: [hero_killed(20.0, victim=107, attacker=101, victim_team=3)]}, until=90.0), STRONG[:5], ()
+    )
     late = next(i for i, e in enumerate(events) if e.name == "tick_end" and json.loads(e.data)["game_time"] == 20.0)
     return [*events[:late], *rosters(20.0), *events[late:]]
 
@@ -322,7 +390,9 @@ def test_a_replay_with_pregame_changes_only_a_recording_known_to_be_night_shift(
 
 
 @pytest.mark.parametrize("aired", [False, True])
-def test_the_server_replays_with_pregame_only_what_is_known_to_be_night_shift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aired: bool):
+def test_the_server_replays_with_pregame_only_what_is_known_to_be_night_shift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, aired: bool
+):
     recording, played = recorded(tmp_path, aired), []
 
     async def serve_match(events, model, config, settings, port, ratings, from_s):
@@ -345,7 +415,11 @@ def test_the_session_report_lists_the_cards_that_aired(tmp_path: Path, aired: bo
     text = session_report.report(157000000, recording, tmp_path / "none", MODEL, LOOSE, None)
 
     assert cards
-    assert [line.split(" | ")[1] for line in text.splitlines() if line.startswith("| ") and " held (" in line or " | yes | " in line] == cards
+    assert [
+        line.split(" | ")[1]
+        for line in text.splitlines()
+        if line.startswith("| ") and " held (" in line or " | yes | " in line
+    ] == cards
 
 
 # Every live path asks the public match list first

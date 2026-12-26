@@ -160,8 +160,7 @@ def with_accounts(events: list, accounts: dict[int, int]) -> list:
     """The stream with each controller's steam_id set in the opening snapshot's tick."""
     first_tick = next(i for i, e in enumerate(events) if e.name == "tick_end")
     updates = [
-        entity("player_controller", "update", 0.0, index, steam_id=account)
-        for index, account in accounts.items()
+        entity("player_controller", "update", 0.0, index, steam_id=account) for index, account in accounts.items()
     ]
     return [*events[:first_tick], *updates, *events[first_tick:]]
 
@@ -193,7 +192,9 @@ def test_without_ratings_the_rows_are_unchanged():
     plain = list(live_runner.run(events, MODEL))
 
     assert all("p_model" not in r and "prior_logit" not in r for r in plain)
-    assert [r["p_team0"] for r in plain if "t_s" in r] == [r["p_model"] for r in live_runner.run(events, MODEL, Ratings()) if "t_s" in r]
+    assert [r["p_team0"] for r in plain if "t_s" in r] == [
+        r["p_model"] for r in live_runner.run(events, MODEL, Ratings()) if "t_s" in r
+    ]
 
 
 def test_the_fading_edge_moves_the_odds_but_never_makes_or_names_a_card():
@@ -339,7 +340,9 @@ def test_ratings_are_read_at_the_streams_first_receive_time():
     stamped = [type(e)(e.name, e.data, stamp + i) for i, e in enumerate(events)]
     row = next(r for r in live_runner.run(stamped, MODEL, ratings) if "t_s" in r)
 
-    assert row["prior_logit"] == pytest.approx(ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6)
+    assert row["prior_logit"] == pytest.approx(
+        ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6
+    )
 
 
 # A card the fading edge outweighs stays on the panel
@@ -424,7 +427,11 @@ def test_a_card_is_held_only_when_the_game_moved_and_the_shown_percent_did_not()
     def rows(game: tuple[float, float], shown: tuple[float, float]) -> tuple[dict, dict]:
         return {"p_team0": game[0], "p_shown": shown[0]}, {"p_team0": game[1], "p_shown": shown[1]}
 
-    moved, cancelled, flat = rows((0.5, 0.56), (0.6, 0.65)), rows((0.5, 0.56), (0.6, 0.64)), rows((0.5, 0.54), (0.7, 0.6))
+    moved, cancelled, flat = (
+        rows((0.5, 0.56), (0.6, 0.65)),
+        rows((0.5, 0.56), (0.6, 0.64)),
+        rows((0.5, 0.54), (0.7, 0.6)),
+    )
 
     assert (is_flat(*moved, 10), pregame_outweighs(0, *moved, 10)) == (False, False)
     assert (is_flat(*cancelled, 10), pregame_outweighs(0, *cancelled, 10)) == (False, True)

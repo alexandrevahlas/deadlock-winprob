@@ -43,7 +43,11 @@ def team(**changes) -> TeamState:
 GRID = [
     (t_s, a, b)
     for t_s in (540, 1200, 1800, 2400)
-    for a in (team(), team(net_worth=26_000, guardians=2, walkers=2), team(heroes_alive=2, mid_boss_claims=1, last_mid_boss_claim_s=t_s - 200))
+    for a in (
+        team(),
+        team(net_worth=26_000, guardians=2, walkers=2),
+        team(heroes_alive=2, mid_boss_claims=1, last_mid_boss_claim_s=t_s - 200),
+    )
     for b in (team(), team(net_worth=15_000, guardians=0, walkers=0, heroes_alive=3))
 ]
 
@@ -180,4 +184,3 @@ def test_none_values_predict_the_same_through_parquet_and_predict(models, tmp_pa
         through_predict = [model.predict(r) for r in rows]
         assert through_table == pytest.approx(through_predict, abs=1e-12)
         assert all(math.isfinite(p) for p in through_table)
-

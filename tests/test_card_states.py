@@ -63,7 +63,17 @@ class Desk:
         return self
 
     def swing(self, name: str, held: str | None = None, trigger: str | None = None) -> None:
-        self.server.publish({"type": "swing", "id": name, "trigger": trigger, "t_s": GAME_S + self.seconds, "on_air": held is None, "held": held, "card": {"lines": ["", ""]}})
+        self.server.publish(
+            {
+                "type": "swing",
+                "id": name,
+                "trigger": trigger,
+                "t_s": GAME_S + self.seconds,
+                "on_air": held is None,
+                "held": held,
+                "card": {"lines": ["", ""]},
+            }
+        )
 
     def click(self, cmd: str, value) -> None:
         self.server.command({"cmd": cmd, "value": value})
@@ -125,7 +135,11 @@ def test_a_patron_takes_the_place_of_the_card_on_screen_and_comes_before_the_wai
     at.run_to(8).swing("patron", trigger="Patron")
     names = ("walker", "patron", "shrine")
 
-    assert [at.run_to(8.2).card(name) for name in names] == [{"state": "aired", "game_s": GAME_S + 5}, {"state": "queued", "in_s": 1}, {"state": "queued", "in_s": 9}]
+    assert [at.run_to(8.2).card(name) for name in names] == [
+        {"state": "aired", "game_s": GAME_S + 5},
+        {"state": "queued", "in_s": 1},
+        {"state": "queued", "in_s": 9},
+    ]
     assert [at.run_to(8.8).card(name)["state"] for name in names] == ["aired", "on air", "queued"]
     assert [at.run_to(16.8).card(name)["state"] for name in names] == ["aired", "aired", "queued"]
     assert [at.run_to(17.3).card(name)["state"] for name in names] == ["aired", "aired", "on air"]
@@ -196,7 +210,9 @@ def test_a_card_behind_another_is_lost_when_the_overlay_goes(desk, why):
     at.run_to(5).swing("walker")
     at.swing("shrine")
     at.run_to(8)
-    at.close_overlay() if why == "no overlay" else at.click("display", {name: display for display, name in NO_CARDS.items()}[why])
+    at.close_overlay() if why == "no overlay" else at.click(
+        "display", {name: display for display, name in NO_CARDS.items()}[why]
+    )
     at.run_to(8.1)
 
     assert at.card("walker") == {"state": "aired", "game_s": GAME_S + 5}  # it was seen, and is off the screen now
@@ -421,7 +437,11 @@ def test_a_panel_opened_late_is_told_the_same(desk):
     asyncio.run(at.server.handler(Panel()))
     status = Panel.got[-1]
     assert status == {"type": "status", **at.server.status()}
-    assert {name: card["state"] for name, card in status["cards"].items()} == {"walker": "on air", "shrine": "dropped", "patron": "waiting"}
+    assert {name: card["state"] for name, card in status["cards"].items()} == {
+        "walker": "on air",
+        "shrine": "dropped",
+        "patron": "waiting",
+    }
 
 
 # The feed
@@ -505,7 +525,12 @@ def test_the_real_feed_tells_a_pause_from_a_late_feed(monkeypatch):
     events, moments = events[:-1], moments[:-1]  # without its end
     events += [rules(30.0, paused=True), *(tick_end(30.0 + i) for i in range(1, 65))]
     moments += [30.0 + i for i in range(65)]
-    events += [rules(31.0, paused=False), tick_end(31.0, tick=tick_of(96.0)), tick_end(32.0, tick=tick_of(97.0)), tick_end(33.0, tick=tick_of(120.0))]
+    events += [
+        rules(31.0, paused=False),
+        tick_end(31.0, tick=tick_of(96.0)),
+        tick_end(32.0, tick=tick_of(97.0)),
+        tick_end(33.0, tick=tick_of(120.0)),
+    ]
     moments += [95.5, 95.5, 96.5, 120.0]  # the last one after 23 s of nothing
 
     states = {moment: state for moment, _, state in played(monkeypatch, events, moments)}
@@ -522,7 +547,9 @@ def test_the_real_feed_is_late_until_it_has_caught_up(monkeypatch):
     for event in stream(until=120.0)[:-1]:
         game_time = json.loads(event.data).get("game_time", 0.0)
         events.append(event)
-        moments.append(game_time if game_time <= 30 or game_time >= 87 else 70 + (game_time - 30) / 3.4)  # 40 s of nothing
+        moments.append(
+            game_time if game_time <= 30 or game_time >= 87 else 70 + (game_time - 30) / 3.4
+        )  # 40 s of nothing
 
     states = {moment: state for moment, _, state in played(monkeypatch, events, moments)}
 
@@ -583,7 +610,9 @@ def test_a_warning_of_this_program_is_no_sign_of_life(monkeypatch):
     assert [m["text"] for m in at.server.history if m["type"] == "warning"] == ["The recording stopped."] * 3
 
 
-@pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1 to replay the recorded matches")
+@pytest.mark.skipif(
+    not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1 to replay the recorded matches"
+)
 def test_a_recorded_match_with_a_pause_and_a_hole_in_its_data(monkeypatch):
     """157278939 was paused for 37 s at 29:02, and its data stopped for 31 s at 22:35."""
     events = list(read_recording(RECORDINGS / "157278939.jsonl.gz"))
@@ -593,5 +622,7 @@ def test_a_recorded_match_with_a_pause_and_a_hole_in_its_data(monkeypatch):
     assert set(at[1741]) <= {"live", "paused"} and at[1741].count("paused") >= 35
     assert set(at[1355]) == {"late"} and len(at[1355]) >= 30  # already 13 s behind when the data stops
     joined = [(game_s, state) for _, game_s, state in seen if game_s and game_s < 1100]
-    assert {state for game_s, state in joined if game_s < 868} == {"late"}  # three heroes were dead when it was joined: no % until all are back
+    assert {state for game_s, state in joined if game_s < 868} == {
+        "late"
+    }  # three heroes were dead when it was joined: no % until all are back
     assert {state for game_s, state in joined if game_s >= 868} == {"live"}

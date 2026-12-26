@@ -132,7 +132,11 @@ class Shown:
         self.late = late or self.last.unsure
         if not self.late:
             return {"state": "paused", "silent_s": silent_s} if self.last.paused else {"state": "live"}
-        out = {"state": "late", "silent_s": silent_s if late and silent_s >= SILENT_S else 0, "behind_s": behind_s if late else 0}
+        out = {
+            "state": "late",
+            "silent_s": silent_s if late and silent_s >= SILENT_S else 0,
+            "behind_s": behind_s if late else 0,
+        }
         why = self.clock.lost or (UNSURE if self.last.unsure else "")
         return {**out, "why": why} if why else out
 

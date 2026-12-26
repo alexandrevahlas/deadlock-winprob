@@ -92,7 +92,10 @@ def test_without_a_time_everything_is_paced(slept):
 
 
 def test_a_tick_without_a_game_time_is_still_before_it(slept):
-    events = [RawEvent("tick_end", json.dumps({"tick": 1, "game_time": None}), 0.0), RawEvent("tick_end", tick_end(5).data, 50.0)]
+    events = [
+        RawEvent("tick_end", json.dumps({"tick": 1, "game_time": None}), 0.0),
+        RawEvent("tick_end", tick_end(5).data, 50.0),
+    ]
 
     assert list(paced(events, 1, from_s=5)) == events
     assert slept == []

@@ -14,7 +14,11 @@ def test_each_update_is_scored_by_a_model_that_never_saw_it():
 
     table = by_update(train_rows, test_rows, picked)
 
-    assert [u["update"] for u in table] == [f"{NOV_26} (train, left out)", f"{NOV_30} (train, left out)", f"{NOV_30} (test, picked)"]
+    assert [u["update"] for u in table] == [
+        f"{NOV_26} (train, left out)",
+        f"{NOV_30} (train, left out)",
+        f"{NOV_30} (test, picked)",
+    ]
     assert [u["matches"] for u in table] == [150, 150, 100]
     for u in table:
         assert 0 < u["log loss"] < 0.7 and 0 <= u["ECE"] < 0.2

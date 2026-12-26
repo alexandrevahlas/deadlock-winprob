@@ -29,7 +29,9 @@ KEEP_ALIVE = b":\n\n"  # the live server sends one every 15 s, also while it wai
 CONNECTED = b'event: message\ndata: {"status":"connected"}\n\n'
 END = b"event: end\ndata: end\n\n"
 VALVE_GONE = "Demo not available: HTTP status client error (404 Not Found) for url (http://dist1-ord1.steamcontent.com/tv/1/sync)"
-VALVE_SILENT = "Demo not available: error sending request for url (http://dist1-ord1.steamcontent.com/tv/157404001_1/sync)"
+VALVE_SILENT = (
+    "Demo not available: error sending request for url (http://dist1-ord1.steamcontent.com/tv/157404001_1/sync)"
+)
 
 NO_VALVE = "No connection to Valve"
 NO_SERVER = "The live server is not answering"
@@ -168,7 +170,10 @@ def test_many_short_cuts_over_a_long_match_do_not_add_up(evening):
 def test_an_old_piece_sent_again_does_not_start_the_15_minutes_again(evening):
     # A match that stopped without its end: Valve still has the last piece, so each new connection
     # gives a snapshot of it, and then nothing.
-    match = evening([CONNECTED, tick(640)], [CONNECTED, tick(576), tick(640), MINUTE, error("http status code error (404 Not Found)")])
+    match = evening(
+        [CONNECTED, tick(640)],
+        [CONNECTED, tick(576), tick(640), MINUTE, error("http status code error (404 Not Found)")],
+    )
 
     with pytest.raises(GaveUp):
         match.follow()
@@ -242,7 +247,10 @@ def test_watch_gives_up_on_it_too(evening):
     assert match.now == 1000 + 15 * MINUTE
 
 
-@pytest.mark.parametrize(("sent_after", "begins_after", "told"), [(0, 0, []), (63, 65, [NOT_SENT, ""]), (14 * MINUTE, 14 * MINUTE, [NOT_SENT, NEVER_SENT, ""])])
+@pytest.mark.parametrize(
+    ("sent_after", "begins_after", "told"),
+    [(0, 0, []), (63, 65, [NOT_SENT, ""]), (14 * MINUTE, 14 * MINUTE, [NOT_SENT, NEVER_SENT, ""])],
+)
 def test_a_match_that_valve_sends_late_begins_by_itself(evening, sent_after, begins_after, told):
     match = evening([CONNECTED, tick(1), END])
     match.sent_from = 1000 + sent_after
@@ -267,7 +275,9 @@ def test_a_match_that_was_sent_late_and_is_lost_again_has_its_own_15_minutes(eve
 @pytest.mark.parametrize(("connection", "why"), [
     (lambda: answer_500(VALVE_SILENT), NO_VALVE), ([CONNECTED], NO_SERVER), ([CONNECTED, tick(0)], NO_SERVER),
 ], ids=["no connection", "nothing but hello", "tick 0"])  # fmt: skip
-def test_a_match_that_cannot_start_for_another_reason_says_it_and_has_the_same_15_minutes(evening, connection, why, forever):
+def test_a_match_that_cannot_start_for_another_reason_says_it_and_has_the_same_15_minutes(
+    evening, connection, why, forever
+):
     match = evening(connection)
 
     with pytest.raises(GaveUp) as gave_up:
@@ -331,7 +341,9 @@ def test_an_error_that_is_cut_while_it_is_read_is_tried_again(evening, problem):
 
 
 def test_the_reason_goes_with_the_first_new_second_of_the_match_and_not_before(evening):
-    match = evening([CONNECTED, tick(640)], refused, [CONNECTED, tick(640)], refused, [CONNECTED, tick(640), tick(704), END])
+    match = evening(
+        [CONNECTED, tick(640)], refused, [CONNECTED, tick(640)], refused, [CONNECTED, tick(640), tick(704), END]
+    )
 
     match.follow()
 
@@ -368,7 +380,9 @@ def test_with_docker_closed_the_reason_does_not_change_from_one_try_to_the_next(
 
 
 def test_once_docker_is_back_the_reason_is_no_longer_docker(evening):
-    match = evening([CONNECTED, tick(1)], refused, refused, lambda: answer_500(VALVE_SILENT), refused, [CONNECTED, tick(2), END])
+    match = evening(
+        [CONNECTED, tick(1)], refused, refused, lambda: answer_500(VALVE_SILENT), refused, [CONNECTED, tick(2), END]
+    )
 
     match.follow(docker_closed)
 
@@ -377,7 +391,9 @@ def test_once_docker_is_back_the_reason_is_no_longer_docker(evening):
 
 @pytest.mark.parametrize("silence", [20 * MINUTE, 120 * MINUTE])
 def test_watch_goes_on_every_5_minutes_after_15_and_the_match_comes_back(evening, silence):
-    match = evening([CONNECTED, tick(1)], lambda: [CONNECTED, tick(2), END] if match.now >= 1000 + silence else refused())
+    match = evening(
+        [CONNECTED, tick(1)], lambda: [CONNECTED, tick(2), END] if match.now >= 1000 + silence else refused()
+    )
 
     assert match.follow(forever=True)[-2:] == ["tick_end", "end"]
     assert match.waits == [5] * 60 + [30] * 20 + [5 * MINUTE] * ((silence - 15 * MINUTE) // (5 * MINUTE))
@@ -385,14 +401,21 @@ def test_watch_goes_on_every_5_minutes_after_15_and_the_match_comes_back(evening
 
 
 def test_watch_asks_again_a_live_server_that_waits_for_ever(evening):
-    match = evening([CONNECTED, tick(1), *[15, KEEP_ALIVE] * 400], [CONNECTED, *[15, KEEP_ALIVE] * 400], [CONNECTED, tick(2), END])
+    match = evening(
+        [CONNECTED, tick(1), *[15, KEEP_ALIVE] * 400], [CONNECTED, *[15, KEEP_ALIVE] * 400], [CONNECTED, tick(2), END]
+    )
 
     assert match.follow(forever=True)[-2:] == ["tick_end", "end"]
     assert match.now <= 1000 + 30 * MINUTE
 
 
 def test_a_live_server_that_answers_is_never_restarted(evening):
-    match = evening([CONNECTED, tick(1)], lambda: answer_500(VALVE_SILENT), lambda: TimeoutError("timed out"), [CONNECTED, tick(2), END])
+    match = evening(
+        [CONNECTED, tick(1)],
+        lambda: answer_500(VALVE_SILENT),
+        lambda: TimeoutError("timed out"),
+        [CONNECTED, tick(2), END],
+    )
 
     match.follow()
 

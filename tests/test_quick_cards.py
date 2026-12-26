@@ -45,7 +45,11 @@ def test_a_walker_or_a_shrine_keeps_its_card_when_the_other_team_took_one_in_the
 
     swings = cards(p, events=BUSY, changes={205: {f"{feature}_{1 - team}": 1}, 220: {f"{feature}_{team}": 1}})
 
-    assert (swings[0].end_s, swings[0].on_air, cause(swings[0])) == (230, True, {"walkers": "Walker", "shrines": "Shrine"}[feature])
+    assert (swings[0].end_s, swings[0].on_air, cause(swings[0])) == (
+        230,
+        True,
+        {"walkers": "Walker", "shrines": "Shrine"}[feature],
+    )
     assert (swings[0].before, swings[0].after) == (side(0.69), side(0.85))
 
 
@@ -78,7 +82,9 @@ def test_a_walker_too_soon_after_a_card_does_not_cut_the_fight():
     assert changes(swings) == [(210, 0.30, 0.45, None, None), (270, 0.45, 0.60, None, None)]
 
 
-@pytest.mark.parametrize(("second_s", "expected"), [(226, [(236, 0.40, 0.70)]), (240, [(230, 0.40, 0.60), (270, 0.60, 0.70)])])
+@pytest.mark.parametrize(
+    ("second_s", "expected"), [(226, [(236, 0.40, 0.70)]), (240, [(230, 0.40, 0.60), (270, 0.60, 0.70)])]
+)
 def test_two_shrines_do_not_get_two_cards_in_a_row(second_s, expected):
     p = steps((0, 0.40), (222, 0.60), (second_s, 0.70))
     swings = cards(p, events=BUSY, changes={220: {"shrines_0": 1}, second_s: {"shrines_0": 1}})
@@ -128,7 +134,13 @@ def test_a_rift_worth_too_little_after_10_seconds_waits_for_the_end_of_the_fight
 def test_a_rift_that_settles_with_the_mid_boss_leaves_the_card_to_the_mid_boss():
     p = steps((0, 0.40), (222, 0.60))
 
-    swings = cards(p, events=BUSY, changes={225: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}}, rifts=rift(220, 0), mid_bosses=buff(230, 400))
+    swings = cards(
+        p,
+        events=BUSY,
+        changes={225: {"mid_boss_kills_0": 1, "mid_boss_claims_0": 1}},
+        rifts=rift(220, 0),
+        mid_bosses=buff(230, 400),
+    )
 
     assert [(s.end_s, s.trigger) for s in swings if s.on_air][0] == (230, "Mid Boss")
 
@@ -153,9 +165,16 @@ def test_a_walker_waits_while_the_rejuvenators_are_picked_up():
     """Team0 kills the Mid Boss and Team1 takes the Rejuvenators at 228: Team0 gets no card before."""
     p = steps((0, 0.40), (212, 0.60), (228, 0.30))
     boss = {"killed_s": 212, "killed_by": 0, "revives_used": 0, "window_end_s": 420}
-    stolen = lambda t: [{**boss, "pickups": [0, 3] if t >= 228 else [0, 0], "claimed_by": 1 if t >= 228 else None}] if t >= 212 else []
+    stolen = lambda t: (
+        [{**boss, "pickups": [0, 3] if t >= 228 else [0, 0], "claimed_by": 1 if t >= 228 else None}] if t >= 212 else []
+    )
 
-    swings = cards(p, events=(200,), changes={210: {"walkers_0": 1}, 212: {"mid_boss_kills_0": 1}, 228: {"mid_boss_claims_1": 1}}, mid_bosses=stolen)
+    swings = cards(
+        p,
+        events=(200,),
+        changes={210: {"walkers_0": 1}, 212: {"mid_boss_kills_0": 1}, 228: {"mid_boss_claims_1": 1}},
+        mid_bosses=stolen,
+    )
 
     assert [(s.end_s, s.trigger, s.team, s.on_air) for s in swings][0] == (228, "Mid Boss", 1, True)
 

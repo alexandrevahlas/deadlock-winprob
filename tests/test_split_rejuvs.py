@@ -65,15 +65,29 @@ def test_what_the_swings_and_the_model_read_stays_the_same():
     boss = {k: v for k, v in last["mid_bosses"][0].items() if k != "buffs"}
 
     # The recap and the claim follow the last team that picked one up, as before.
-    assert boss == {"killed_s": 150, "killed_by": 1, "pickups": [1, 2], "claimed_by": 0, "revives_used": 1, "window_end_s": 169}
+    assert boss == {
+        "killed_s": 150,
+        "killed_by": 1,
+        "pickups": [1, 2],
+        "claimed_by": 0,
+        "revives_used": 1,
+        "window_end_s": 169,
+    }
     assert not [name for name in last["features"] if "buff" in name or "revive" in name]
     assert [last["features"][f"mid_boss_claims_{team}"] for team in (0, 1)] == [1, 0]
 
 
-@pytest.mark.skipif(not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1 to replay the recorded matches")
+@pytest.mark.skipif(
+    not os.environ.get("REPLAY_RECORDINGS"), reason="set REPLAY_RECORDINGS=1 to replay the recorded matches"
+)
 def test_the_recorded_split_that_the_panel_called_over():
     """157245594: Sapphire's second one was never used, and the game ended at 29:22 with it."""
-    told = [m for m in pipeline(read_recording(RECORDINGS / "157245594.jsonl.gz"), MODEL, LOOSE) if m["type"] == "rejuv"]
+    told = [
+        m for m in pipeline(read_recording(RECORDINGS / "157245594.jsonl.gz"), MODEL, LOOSE) if m["type"] == "rejuv"
+    ]
 
     assert told[-1]["pickups"] == [1, 2] and told[-1]["window_end_s"] == 27 * 60 + 28
-    assert told[-1]["buffs"] == [{"revives_left": 0, "window_end_s": 27 * 60 + 28}, {"revives_left": 1, "window_end_s": 30 * 60 + 16}]
+    assert told[-1]["buffs"] == [
+        {"revives_left": 0, "window_end_s": 27 * 60 + 28},
+        {"revives_left": 1, "window_end_s": 30 * 60 + 16},
+    ]

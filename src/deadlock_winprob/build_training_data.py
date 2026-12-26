@@ -16,10 +16,21 @@ import duckdb
 
 from deadlock_winprob import dump
 from deadlock_winprob.features import HERO_SLOTS, PER_TEAM_COUNTS
-from deadlock_winprob.training_data import STATS_DELAY_S, match_rows, patch_for, select_matches, split_matches, update_for
+from deadlock_winprob.training_data import (
+    STATS_DELAY_S,
+    match_rows,
+    patch_for,
+    select_matches,
+    split_matches,
+    update_for,
+)
 
 RANK_LEVELS = {"Ascendant": 101, "Phantom": 91, "Oracle": 81}
-LEADER_TIMES_S = (540 + STATS_DELAY_S, 1200 + STATS_DELAY_S, 1800 + STATS_DELAY_S)  # rows of the snapshots stamped 540, 1200, 1800
+LEADER_TIMES_S = (
+    540 + STATS_DELAY_S,
+    1200 + STATS_DELAY_S,
+    1800 + STATS_DELAY_S,
+)  # rows of the snapshots stamped 540, 1200, 1800
 MIN_MAIN_MATCHES = 20_000
 
 

@@ -45,7 +45,9 @@ def mac(tmp_path):
         if installed:
             shutil.copy(tmp_path / "uv", tools / "uv")
         env = {"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(home)}
-        done = subprocess.run([folder / "Start.command"], cwd="/", env=env, input=answers, capture_output=True, text=True, timeout=20)
+        done = subprocess.run(
+            [folder / "Start.command"], cwd="/", env=env, input=answers, capture_output=True, text=True, timeout=20
+        )
         ran = log.read_text().splitlines() if log.exists() else []
         return ran, done.stdout + done.stderr, asked.read_text() if asked.exists() else ""
 
@@ -67,7 +69,9 @@ def test_it_starts_the_program_in_its_own_folder(mac):
 def test_after_an_update_it_starts_again_by_itself(mac):
     ran, _, _ = mac(exits=(UPDATED, UPDATED, 0))
 
-    assert [line.split(": ")[1] for line in ran] == ["run --frozen winprob start"] + ["run --frozen winprob start --no-browser"] * 2  # its page is still open
+    assert [line.split(": ")[1] for line in ran] == ["run --frozen winprob start"] + [
+        "run --frozen winprob start --no-browser"
+    ] * 2  # its page is still open
 
 
 @on_a_mac
@@ -102,9 +106,13 @@ def test_an_installer_that_fails_is_said(mac):
 
 @on_a_mac
 def test_an_update_can_change_the_file_while_it_runs(mac):
-    longer = (mac.folder / "Start.command").read_text().replace("#!/bin/bash\n", "#!/bin/bash\n" + "# a longer file\n" * 50)
+    longer = (
+        (mac.folder / "Start.command").read_text().replace("#!/bin/bash\n", "#!/bin/bash\n" + "# a longer file\n" * 50)
+    )
     uv = mac.folder.parent / "uv"
-    script(uv, uv.read_text().replace("exit $code", f"cat > '{mac.folder}/Start.command' <<'END'\n{longer}END\nexit $code"))
+    script(
+        uv, uv.read_text().replace("exit $code", f"cat > '{mac.folder}/Start.command' <<'END'\n{longer}END\nexit $code")
+    )
     ran, screen, _ = mac(exits=(UPDATED, 0))
 
     assert len(ran) == 2 and "not found" not in screen and screen.count("Enter") == 1
@@ -121,5 +129,13 @@ def test_the_windows_file_does_the_same():
     """Read, not run: it was never tried on Windows."""
     text = (ROOT / "Start.bat").read_text()
 
-    for needed in ('cd /d "%~dp0"', "PYTHONUTF8=1", "uv run --frozen winprob start", str(UPDATED), "https://astral.sh/uv/install.ps1", "set /p", "pause"):
+    for needed in (
+        'cd /d "%~dp0"',
+        "PYTHONUTF8=1",
+        "uv run --frozen winprob start",
+        str(UPDATED),
+        "https://astral.sh/uv/install.ps1",
+        "set /p",
+        "pause",
+    ):
         assert needed in text

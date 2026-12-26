@@ -19,7 +19,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from deadlock_winprob import feed_clock, live_events as live_module, stream_server, viewer as viewer_module, watch as watch_module
+from deadlock_winprob import (
+    feed_clock,
+    live_events as live_module,
+    stream_server,
+    viewer as viewer_module,
+    watch as watch_module,
+)
 from deadlock_winprob.delivery import pipeline
 from deadlock_winprob.live_events import read_recording
 from deadlock_winprob.start import MatchScreen, Start
@@ -133,7 +139,9 @@ async def eventually(found):
 def test_a_lost_feed_comes_back_to_the_same_match_without_a_new_spectate(files, live, lost):
     async def play(desk):
         start, panel, overlay = await opened(desk, live)
-        live.unavailable = "Demo not available: error sending request for url (http://dist1-ord1.steamcontent.com/tv/1/sync)"
+        live.unavailable = (
+            "Demo not available: error sending request for url (http://dist1-ord1.steamcontent.com/tv/1/sync)"
+        )
         if lost == "error":
             live.send(live_module.RawEvent("error", "http client error", 0.0))
         live.cut()
@@ -158,7 +166,9 @@ def test_a_lost_feed_comes_back_to_the_same_match_without_a_new_spectate(files, 
     assert api.spectated == 1
     assert len(asked) >= 3 and set(asked) == {f"http://dist1-ord1.steamcontent.com/tv/{FIRST}_1"}
     names = [e.name for e in read_recording(files.recordings / f"{FIRST}.jsonl.gz")]
-    assert names.count("message") == 2 and live_module.TROUBLE not in names  # one recording holds both parts, and only the match
+    assert (
+        names.count("message") == 2 and live_module.TROUBLE not in names
+    )  # one recording holds both parts, and only the match
 
 
 def test_what_the_caster_chose_and_the_card_that_waits_are_the_same_after_a_cut(files, live):
@@ -173,10 +183,16 @@ def test_what_the_caster_chose_and_the_card_that_waits_are_the_same_after_a_cut(
         live.cut()
         await overlay.until(tick_at(239))
         for page, place in zip((start, panel, overlay), places):
-            assert not [m["type"] for m in page.seen[place:] if m["type"] in ("reset", "settings", "end", "swing", "teams")]
+            assert not [
+                m["type"] for m in page.seen[place:] if m["type"] in ("reset", "settings", "end", "swing", "teams")
+            ]
         late = await desk.page("panel")
         await late.until(status)
-        assert late.of("settings") == [chosen] and chosen["team_names"] == ["Leviathan", "Cloud9"] and chosen["delay_s"] == 0.5
+        assert (
+            late.of("settings") == [chosen]
+            and chosen["team_names"] == ["Leviathan", "Cloud9"]
+            and chosen["delay_s"] == 0.5
+        )
         assert panel.of("status")[-1]["cards"][CARD]["state"] == "waiting"
         await panel.send("send", value=CARD)
         assert (await overlay.until(card))["id"] == CARD
@@ -310,6 +326,7 @@ def test_the_line_stays_off_the_stream_for_exactly_the_unsure_seconds(files, liv
 def test_a_percentage_that_is_old_when_the_match_is_opened_again_does_not_look_live(files, live, monkeypatch, how):
     """What was the best second of the match still is, so what Valve had when it was lost is old. Another
     match has its own."""
+
     async def play(desk):
         start, panel, _ = await opened(desk, live)
         await lost_for_good(start, live, monkeypatch)
@@ -399,7 +416,9 @@ def test_leaving_a_lost_match_works_at_once(files, live, monkeypatch, leave, ans
         assert time.monotonic() - began < 10
         await asyncio.sleep(0.3)
         for page, place in zip((panel, overlay), places):
-            assert not [m for m in page.seen[place:] if m["type"] in ("end", "swing") or (m["type"] == "tick" and m["t_s"] > 20)]
+            assert not [
+                m for m in page.seen[place:] if m["type"] in ("end", "swing") or (m["type"] == "tick" and m["t_s"] > 20)
+            ]
 
     evening(files, live, play)
 
@@ -463,8 +482,15 @@ def test_try_again_opens_the_lost_match_with_the_same_choices_and_takes_no_spect
         await start.send("again")
         await start.send("again")  # a double click
         await panel.until(tick_at(239), after=await panel.switched())
-        assert (start.of("match")[-1]["match_id"], start.of("match")[-1]["state"], start.of("match")[-1]["error"]) == (FIRST, "live", "")
-        assert (panel.of("settings")[-1]["team_names"], panel.of("settings")[-1]["delay_s"]) == (["Leviathan", "Cloud9"], 0.25)
+        assert (start.of("match")[-1]["match_id"], start.of("match")[-1]["state"], start.of("match")[-1]["error"]) == (
+            FIRST,
+            "live",
+            "",
+        )
+        assert (panel.of("settings")[-1]["team_names"], panel.of("settings")[-1]["delay_s"]) == (
+            ["Leviathan", "Cloud9"],
+            0.25,
+        )
         assert desk.program.match.night_shift is False
         assert len(panel.of("reset")) == 1  # one match opened for the two clicks
 
@@ -484,7 +510,9 @@ def test_try_again_with_a_dead_hero_keeps_the_line_off_until_they_are_back(files
         sure = overlay.seen.index(await overlay.until(tick_at(710), place))
         await overlay.until(lambda m: m == {"type": "late", "late": False}, sure)
         before = overlay.seen[place : overlay.seen.index(overlay.of("tick", place)[0])]
-        assert {"type": "late", "late": True} in before and {"type": "late", "late": False} not in overlay.seen[place:sure]
+        assert {"type": "late", "late": True} in before and {"type": "late", "late": False} not in overlay.seen[
+            place:sure
+        ]
         await panel.until(feed_is("live"), after)
 
     assert evening(files, live, play).spectated == 1
@@ -499,7 +527,9 @@ def test_try_again_with_an_old_address_takes_no_spectate_and_asks_nothing(files,
         desk.program.viewer.addresses[FIRST] = (address, at - 2 * 3600)
         files.spectate_log.write_text("".join(json.dumps(time.time()) + "\n" for _ in range(6)))  # none left this hour
         if listed:
-            monkeypatch.setattr(viewer_module, "open_broadcasts", lambda get: {FIRST: "http://dist1-ord1.steamcontent.com/tv/listed"})
+            monkeypatch.setattr(
+                viewer_module, "open_broadcasts", lambda get: {FIRST: "http://dist1-ord1.steamcontent.com/tv/listed"}
+            )
         live.next.append(back())
         await start.send("again")
         await panel.until(tick_at(239), after=await panel.switched())
@@ -558,7 +588,13 @@ def test_a_match_opened_before_valve_sends_it_says_so_and_begins_by_itself(files
         await start.until(told(NOT_SENT))
         await panel.until(feed_is("waiting", NOT_SENT))
         await viewer.send("open", match_id=FIRST)
-        await eventually(lambda: viewer.of("messages") and viewer.of("messages")[-1]["messages"] == [{"type": "feed", "state": "waiting", "why": NOT_SENT + TRYING}])
+        await eventually(
+            lambda: (
+                viewer.of("messages")
+                and viewer.of("messages")[-1]["messages"]
+                == [{"type": "feed", "state": "waiting", "why": NOT_SENT + TRYING}]
+            )
+        )
         assert not panel.of("end") and not (files.recordings / f"{FIRST}.jsonl.gz").exists()
         assert not any(m.get("late") for m in overlay.of("late"))
         assert not live.urls and set(live.asked) == {f"http://dist1-ord1.steamcontent.com/tv/{FIRST}_1/sync"}
@@ -589,7 +625,13 @@ def test_a_match_that_valve_never_sends_is_lost_and_can_be_tried_again(files, li
         lost = await start.until(match_is("lost"))
         assert (lost["why"], lost["error"]) == ("", NEVER_SENT + ".")
         assert (await panel.until(lambda m: m["type"] == "end"))["error"] == NEVER_SENT + "."
-        await eventually(lambda: any(m == {"type": "end", "error": NEVER_SENT + "."} for sent in viewer.of("messages") for m in sent["messages"]))
+        await eventually(
+            lambda: any(
+                m == {"type": "end", "error": NEVER_SENT + "."}
+                for sent in viewer.of("messages")
+                for m in sent["messages"]
+            )
+        )
         monkeypatch.setattr(live_module, "GIVE_UP_AFTER_S", limit)
         live.unavailable = ""
         live.next.append(GAME)
@@ -613,7 +655,10 @@ def test_the_viewer_comes_back_too_and_shows_the_hole(files, live):
         await eventually(lambda: shown("tick")[-1]["t_s"] >= 239)
         assert shown("gap") == [{"type": "gap", "from_s": 200, "to_s": 230}] and not shown("end")
         session = desk.program.viewer.session
-        assert "trouble" not in session.path.read_text() and session.on_page.state(time.monotonic())["state"] in ("live", "late")
+        assert "trouble" not in session.path.read_text() and session.on_page.state(time.monotonic())["state"] in (
+            "live",
+            "late",
+        )
 
     assert evening(files, live, play).spectated == 1
 
@@ -682,7 +727,9 @@ def test_watch_leaves_the_feed_once_a_core_fell(watched, live):
     live.next.append([*GAME, *[e for i, fall in enumerate(core) for e in (fall, tick_end(201.0 + i))]])
 
     async def serve_match(events, *args):
-        screen = SimpleNamespace(names=lambda: ("A", "B"), heard=lambda *said: None, trouble=lambda text: None, publish=lambda m: None)
+        screen = SimpleNamespace(
+            names=lambda: ("A", "B"), heard=lambda *said: None, trouble=lambda text: None, publish=lambda m: None
+        )
         await asyncio.to_thread(stream_server.feed, screen, asyncio.get_running_loop(), events, MODEL, LOOSE)
         live.stop()
         await asyncio.sleep(1)

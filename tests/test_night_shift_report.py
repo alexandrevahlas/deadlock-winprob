@@ -77,7 +77,10 @@ def test_only_files_that_can_hold_a_match_are_read():
     ]
     manifest = {"public_url": "https://x", "tables": {"match_player": {"files": files}}}
 
-    assert files_with(manifest, [1_500_000]) == [("base", "https://x/b", [1_500_000]), ("delta", "https://x/c", [1_500_000])]
+    assert files_with(manifest, [1_500_000]) == [
+        ("base", "https://x/b", [1_500_000]),
+        ("delta", "https://x/c", [1_500_000]),
+    ]
 
 
 def test_the_table_reads_the_favourite_on_either_side():

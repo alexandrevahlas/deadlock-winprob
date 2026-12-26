@@ -26,7 +26,17 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from deadlock_winprob.swings import OBJECTIVES, Swing, SwingConfig, SwingDetector, gained, percent, points, takes_lead, took_building
+from deadlock_winprob.swings import (
+    OBJECTIVES,
+    Swing,
+    SwingConfig,
+    SwingDetector,
+    gained,
+    percent,
+    points,
+    takes_lead,
+    took_building,
+)
 
 KEPT_S = 300  # rows kept, more than any of these cards looks back
 TOLD = "told by the Mid Boss card"
@@ -49,7 +59,10 @@ def favoured(swing: Swing) -> int:
 
 def shown_gain(team: int, before: Row, after: Row) -> float:
     """Points the team gained, the smaller of the game's own and those the card shows with the pre-game edge."""
-    return min(gained(team, before.get(name, before["p_team0"]), after.get(name, after["p_team0"])) for name in ("p_team0", "p_shown"))
+    return min(
+        gained(team, before.get(name, before["p_team0"]), after.get(name, after["p_team0"]))
+        for name in ("p_team0", "p_shown")
+    )
 
 
 def between(rows: list[Row], trigger: str | None, team: int | None, lead: bool = False) -> Swing:
@@ -150,7 +163,9 @@ class CardDetector:
         self.watch_bases(row)
         out = []
         for swing in swings:
-            kept = self.since_told(self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing))
+            kept = self.since_told(
+                self.since_defense(self.without_repeats(self.more_than_a_rift(swing, row)) if swing.on_air else swing)
+            )
             if swing.on_air and not kept.on_air:
                 self.detector.last_on_air_s = last_on_air_s  # no card went out, so none has to wait for it
             out.append(kept)
@@ -180,7 +195,9 @@ class CardDetector:
         return out
 
     def names_mid_boss(self, swing: Swing) -> bool:
-        return swing.trigger == "Mid Boss" or (swing.trigger is None and not swing.lead and self.cause(swing) == "Mid Boss")
+        return swing.trigger == "Mid Boss" or (
+            swing.trigger is None and not swing.lead and self.cause(swing) == "Mid Boss"
+        )
 
     def aired(self, swing: Swing, row: Row) -> None:
         self.untold = None
@@ -220,7 +237,11 @@ class CardDetector:
         team = favoured(swing)
         if (card := self.climbed_back(team, row)) is not None:
             return card
-        return replace(swing, trigger=None, team=None, lead=True) if takes_lead(swing.before_row, row, self.config.lead_pts) else swing
+        return (
+            replace(swing, trigger=None, team=None, lead=True)
+            if takes_lead(swing.before_row, row, self.config.lead_pts)
+            else swing
+        )
 
     def since_defense(self, swing: Swing) -> Swing:
         """A fight that began before a base defense was told counts from that card. What is left takes the lead,
@@ -241,7 +262,12 @@ class CardDetector:
         began earlier shows what its team gained since then. It is not lost when little is left. A Rejuvenator recap
         sums up its buff whatever was told in it."""
         told_s = self.quiet_since_s
-        if not swing.on_air or told_s is None or swing.start_s > told_s or swing.trigger in ("End of lanes", "Rejuv push"):
+        if (
+            not swing.on_air
+            or told_s is None
+            or swing.start_s > told_s
+            or swing.trigger in ("End of lanes", "Rejuv push")
+        ):
             return swing
         rest = between([r for r in swing.rows if r["t_s"] >= told_s], swing.trigger, swing.team, swing.lead)
         if gained(favoured(swing), rest.before, rest.after) <= 0 or self.cause(rest) != self.cause(swing):
@@ -254,14 +280,24 @@ class CardDetector:
         if self.defense is None or fight["base"]["t_s"] >= self.defense.end_s or any(s.trigger is None for s in swings):
             return None
         rows = self.since(self.defense.end_s)
-        rest = None if rows is None else self.since_defense(replace(between(rows, None, None), start_s=self.defense.end_s, on_air=False, held="no objective"))
+        rest = (
+            None
+            if rows is None
+            else self.since_defense(
+                replace(between(rows, None, None), start_s=self.defense.end_s, on_air=False, held="no objective")
+            )
+        )
         return rest if rest is not None and rest.held == "no objective" else None
 
     def with_untold_fight(self, swing: Swing) -> Swing:
         """A fight's card, from the start of the fight just before it if that one had no card and went the
         same way. It keeps its name, and its change never gets smaller."""
         untold = self.untold
-        if swing.trigger is not None or untold is None or not 0 <= swing.start_s - untold.end_s <= self.config.untold_fight_s:
+        if (
+            swing.trigger is not None
+            or untold is None
+            or not 0 <= swing.start_s - untold.end_s <= self.config.untold_fight_s
+        ):
             return swing
         rows, team = self.since(untold.start_s - 1), favoured(swing)
         if rows is None or shown_gain(team, rows[0], rows[-1]) < shown_gain(team, swing.before_row, swing.after_row):
@@ -287,7 +323,9 @@ class CardDetector:
         if len(self.rows) < 2:
             return
         before = self.rows[-2]
-        if any(row["features"][f"mid_boss_kills_{team}"] > before["features"][f"mid_boss_kills_{team}"] for team in (0, 1)):
+        if any(
+            row["features"][f"mid_boss_kills_{team}"] > before["features"][f"mid_boss_kills_{team}"] for team in (0, 1)
+        ):
             self.boss_s = row["t_s"]
 
     def mid_boss_card(self, row: Row) -> Swing | None:
@@ -306,15 +344,23 @@ class CardDetector:
         team, rows = bosses[-1]["claimed_by"] if bosses else None, self.since(self.boss_s - 1)
         if team is None or rows is None or not self.free(row):
             return None
-        if fight is not None and (fight["mid_boss_s"] is not None or fight["building"] is not None or took_building(team, fight["base"], row)):
+        if fight is not None and (
+            fight["mid_boss_s"] is not None or fight["building"] is not None or took_building(team, fight["base"], row)
+        ):
             return None
         gain = self.held_gain(team, rows[0])
-        if gain >= self.config.threshold_pts or (gain >= self.config.mid_boss_pts and waited >= self.config.mid_boss_small_s):
+        if gain >= self.config.threshold_pts or (
+            gain >= self.config.mid_boss_pts and waited >= self.config.mid_boss_small_s
+        ):
             return between(rows, "Mid Boss", team)
         if waited < self.config.mid_boss_small_s:
             return None
         rows = self.climb(team, self.boss_s - self.config.mid_boss_fight_s, self.last_told_s())
-        if rows is not None and rows[0]["t_s"] < self.boss_s and self.held_gain(team, rows[0]) >= self.config.threshold_pts:
+        if (
+            rows is not None
+            and rows[0]["t_s"] < self.boss_s
+            and self.held_gain(team, rows[0]) >= self.config.threshold_pts
+        ):
             return between(rows, "Mid Boss", team)
         return None
 
@@ -352,7 +398,11 @@ class CardDetector:
             if killed[0] - fell_s > self.config.defense_start_s:
                 continue
             rows = self.climb(team, fell_s - 1, self.quiet_since_s)
-            if rows is None or percent(chance(team, rows[0])) > self.config.defense_below or self.held_gain(team, rows[0]) < self.config.defense_pts:
+            if (
+                rows is None
+                or percent(chance(team, rows[0])) > self.config.defense_below
+                or self.held_gain(team, rows[0]) < self.config.defense_pts
+            ):
                 continue
             lead = takes_lead(rows[0], row, self.config.lead_pts)
             self.defense = between(rows, None if lead else "Holds the base", team, lead)
@@ -377,7 +427,10 @@ class CardDetector:
             if swing.held == "no objective" and swing.lead:  # since a base defense
                 return replace(swing, on_air=True, held=None)
             team = favoured(swing)
-            if swing.held != "no objective" or shown_gain(team, swing.before_row, swing.after_row) < self.config.big_fight_pts:
+            if (
+                swing.held != "no objective"
+                or shown_gain(team, swing.before_row, swing.after_row) < self.config.big_fight_pts
+            ):
                 continue
             if len(self.died(1 - team, swing.start_s)) >= self.config.big_fight_kills:
                 return replace(swing, on_air=True, held=None, trigger="Wins the fight", team=team)

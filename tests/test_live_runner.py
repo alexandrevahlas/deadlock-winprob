@@ -13,7 +13,6 @@ from live_fixtures import building, buildings, controller, end, hero_killed, paw
 from model_fixtures import synthetic_rows
 
 
-
 LIVE_MODULES = ("live_events.py", "live_state.py", "live_runner.py")
 SRC = Path(deadlock_winprob.features.__file__).parent
 

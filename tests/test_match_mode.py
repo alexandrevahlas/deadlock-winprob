@@ -79,7 +79,10 @@ def test_a_mode_that_arrives_late_turns_the_odds_off_and_the_jump_makes_no_card(
     assert not [m for m in messages if m["type"] == "event" and m["t_s"] == 12]
 
 
-@pytest.mark.parametrize("mode, said", [(4, {"type": "ratings", "applied": False, "public": True}), (PRIVATE_LOBBY, {"type": "ratings", "applied": True})])
+@pytest.mark.parametrize(
+    "mode, said",
+    [(4, {"type": "ratings", "applied": False, "public": True}), (PRIVATE_LOBBY, {"type": "ratings", "applied": True})],
+)
 def test_the_viewer_is_told_that_the_feed_ruled_the_odds_out(mode: int, said: dict):
     published: list[dict] = []
     events = with_mode(with_rosters(stream(until=5.0)), mode)
@@ -105,7 +108,13 @@ def test_a_public_recording_saved_with_ratings_replays_without_them(tmp_path: Pa
     assert asked.read_bytes() == plain.read_bytes()
 
 
-DAMAGED = ["", '{"k": 0.3, "play', "[]", '{"k": 0.3}', '{"k": 0.3, "half_life_days": null, "players": {"1": [0.5, 1e999]}}']
+DAMAGED = [
+    "",
+    '{"k": 0.3, "play',
+    "[]",
+    '{"k": 0.3}',
+    '{"k": 0.3, "half_life_days": null, "players": {"1": [0.5, 1e999]}}',
+]
 
 
 def damaged(tmp_path: Path, saved: str) -> Path:
@@ -121,7 +130,10 @@ def test_a_session_report_with_a_damaged_ratings_file_names_it_and_goes_on(tmp_p
 
     text = session_report.report(157000000, recording, tmp_path / "none", MODEL, LOOSE, None)
 
-    assert capsys.readouterr().err == f"The cards are listed without the Night Shift odds: {aired_ratings_file(recording)} cannot be read.\n"
+    assert (
+        capsys.readouterr().err
+        == f"The cards are listed without the Night Shift odds: {aired_ratings_file(recording)} cannot be read.\n"
+    )
     aired_ratings_file(recording).unlink()
     assert text == session_report.report(157000000, recording, tmp_path / "none", MODEL, LOOSE, None)
 
@@ -182,8 +194,14 @@ def test_the_live_server_asks_again_for_the_same_piece_and_never_takes_a_cut_for
     """A silence of 60 s in the feed was a dead request that nobody gave up on."""
     patch = (Path(__file__).resolve().parents[1] / "server" / "live-events.patch").read_text()
 
-    assert "+            .connect_timeout(Duration::from_secs(3))\n+            .read_timeout(Duration::from_secs(5))" in patch
-    assert "+const MAX_TRANSIENT_RETRIES: u32 = 300;" in patch and "+const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);" in patch
+    assert (
+        "+            .connect_timeout(Duration::from_secs(3))\n+            .read_timeout(Duration::from_secs(5))"
+        in patch
+    )
+    assert (
+        "+const MAX_TRANSIENT_RETRIES: u32 = 300;" in patch
+        and "+const TRANSIENT_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);" in patch
+    )
     assert "+const MAX_DELTAFRAME_RETRIES: u32 = 120;" in patch  # 60 s for a piece that is not there yet
     assert "+const DELTAFRAME_RETRY_DELAY: Duration = Duration::from_millis(500);" in patch
     assert "-                    BroadcastHttpClientError::StatusCode(http::StatusCode::NOT_FOUND) => None," in patch

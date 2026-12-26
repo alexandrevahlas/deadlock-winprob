@@ -68,7 +68,11 @@ def docs_dir(tmp_path: Path, monkeypatch) -> Path:
     # Two short matches are too few to score; test_fresh_test.py covers score_saved.
     table = {bucket: {"picked": {name: (0.5, 0.4, 0.6) for name in METRICS}} for bucket in ("all", *TIME_BUCKETS)}
     monkeypatch.setattr(fresh_test, "score_saved", lambda models_dir, rows: table)
-    monkeypatch.setattr(sys, "argv", ["fresh_test", "--data-dir", str(data_dir), "--docs-dir", str(docs_dir), "--models-dir", str(tmp_path)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["fresh_test", "--data-dir", str(data_dir), "--docs-dir", str(docs_dir), "--models-dir", str(tmp_path)],
+    )
     save(train(synthetic_rows(100, seed=1), "logistic"), tmp_path / "model.json")
     return docs_dir
 

@@ -113,7 +113,9 @@ def cmd_session_report(args: argparse.Namespace) -> int:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="winprob", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    s = commands.add_parser("start", help="open the start page: match, teams, overlay, panel and viewer for a whole evening")
+    s = commands.add_parser(
+        "start", help="open the start page: match, teams, overlay, panel and viewer for a whole evening"
+    )
     s.add_argument("--port", type=int, default=PORT)
     s.add_argument("--viewer-port", type=int, default=VIEWER_PORT)
     s.add_argument("--no-browser", action="store_true")
@@ -131,7 +133,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     w.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--no-browser", action="store_true")
-    w.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
+    w.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
     w.set_defaults(run=cmd_watch)
     v = commands.add_parser("viewer", help="open a page that follows a match by its id, with nothing on stream")
     v.add_argument("--port", type=int, default=VIEWER_PORT)

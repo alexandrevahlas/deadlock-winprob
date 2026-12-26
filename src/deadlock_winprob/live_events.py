@@ -110,7 +110,9 @@ def spectate(match_id: int) -> str:
 def broadcast_events_url(broadcast_url: str, server: str = DEFAULT_SERVER) -> str:
     """The server's events URL for a broadcast. Unlike the server's match id route, connecting to it
     does not spectate again, so reconnects cost nothing."""
-    query = urllib.parse.urlencode({"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)})
+    query = urllib.parse.urlencode(
+        {"broadcast_url": broadcast_url, "subscribed_entities": ",".join(SUBSCRIBED_ENTITIES)}
+    )
     return f"{server}/v1/live/demo/events?{query}"
 
 
@@ -119,7 +121,9 @@ def not_sent(url: str) -> bool:
     half a minute before it says so. Any other problem is for the live server to find."""
     broadcast_url = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("broadcast_url", [""])[0]
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S):
+        with urllib.request.urlopen(
+            urllib.request.Request(f"{broadcast_url.rstrip('/')}/sync", method="HEAD"), timeout=RECONNECT_WAIT_S
+        ):
             return False
     except urllib.error.HTTPError as error:
         return error.code in (404, 405)  # 405: seen for 40 seconds just before a match came
@@ -208,7 +212,9 @@ def one_connection(url: str, still_open: Callable[[], None]) -> Iterator[RawEven
                     return
         raise Lost(why, "the stream closed before end")
     except urllib.error.HTTPError as error:
-        raise Lost(NO_MATCH if "404 Not Found" in reason_of(error) else NO_VALVE, f"HTTP {error.code} {error.reason}") from error
+        raise Lost(
+            NO_MATCH if "404 Not Found" in reason_of(error) else NO_VALVE, f"HTTP {error.code} {error.reason}"
+        ) from error
     except (OSError, HTTPException) as error:  # HTTPException: cut inside a chunk
         cause = getattr(error, "reason", error)
         if isinstance(cause, TimeoutError) and not answered:

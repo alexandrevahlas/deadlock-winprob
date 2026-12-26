@@ -113,7 +113,10 @@ def test_the_card_is_told_by_the_team_that_took_it_also_when_it_lost_points_in_t
 @pytest.mark.parametrize(("souls", "texts"), [([50_000, 40_000], []), ([50_600, 40_000], [["+0.6k", "+0"]])])
 def test_a_card_told_right_after_another_has_no_row_of_zeros(souls, texts):
     a, b = rows(steps((0, 0.90)), changes={200: {"patrons_0": 1}})[199:201]
-    a, b = {**a, "totals": {"souls": [50_000, 40_000], "kills": [9, 5]}}, {**b, "totals": {"souls": souls, "kills": [9, 5]}}
+    a, b = (
+        {**a, "totals": {"souls": [50_000, 40_000], "kills": [9, 5]}},
+        {**b, "totals": {"souls": souls, "kills": [9, 5]}},
+    )
 
     assert [r["text"] for r in make_card(MODEL, a, b, 200, NAMES, "Patron", [a, b], 0)["rows"]] == texts
 
@@ -134,5 +137,8 @@ def test_it_airs_before_the_match_ends_one_second_later(team):
 
     messages = [m for m in pipeline(stream(changes, until=150.0), MODEL, LOOSE) if m["type"] in ("swing", "end")]
 
-    assert [(m["type"], m.get("trigger"), m.get("on_air")) for m in messages] == [("swing", "Patron", True), ("end", None, None)]
+    assert [(m["type"], m.get("trigger"), m.get("on_air")) for m in messages] == [
+        ("swing", "Patron", True),
+        ("end", None, None),
+    ]
     assert messages[0]["card"]["team"] == 3 - team

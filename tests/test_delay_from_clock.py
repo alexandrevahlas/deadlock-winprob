@@ -119,7 +119,10 @@ def is_refused(at, value: object, error: str) -> None:
     assert at.server.settings.delay_s == before == at.server.delay.delay_s
 
 
-@pytest.mark.parametrize("value", ["", "12", "1234", "12:3", "12:60", "-1:30", "nan", "1e3", "12:34.5", "a:bc", None, 754, ["12:34"], "١٢:34"])
+@pytest.mark.parametrize(
+    "value",
+    ["", "12", "1234", "12:3", "12:60", "-1:30", "nan", "1e3", "12:34.5", "a:bc", None, 754, ["12:34"], "١٢:34"],
+)
 def test_what_is_not_a_clock_is_refused(broadcast, value):
     is_refused(broadcast(delay_s=30).play(steady(0, 100)), value, NO_CLOCK)
 
@@ -158,7 +161,13 @@ def test_a_delay_over_600_s_is_refused(broadcast, typed):
 # A pause: right for a second before or after it, refused for one the pause made longer
 
 
-PAUSE = [*steady(0, 100), ("pause", 100.5, 100.5), *(("data", s, s) for s in range(101, 140)), ("go", 140, 140), *((s, s + 40, s + 40) for s in range(101, 161))]
+PAUSE = [
+    *steady(0, 100),
+    ("pause", 100.5, 100.5),
+    *(("data", s, s) for s in range(101, 140)),
+    ("go", 140, 140),
+    *((s, s + 40, s + 40) for s in range(101, 161)),
+]
 
 
 def test_a_second_before_the_pause_is_right_while_the_game_is_paused(broadcast):
@@ -183,7 +192,13 @@ def test_after_the_pause_only_the_second_it_made_longer_is_refused(broadcast):
 
 
 def test_the_second_after_one_that_came_during_the_pause_is_the_long_one(broadcast):
-    rows = [*steady(0, 100), ("pause", 100.5, 100.5), (101, 101, 101), ("go", 140, 140), *((s, s + 39, s + 39) for s in range(102, 120))]
+    rows = [
+        *steady(0, 100),
+        ("pause", 100.5, 100.5),
+        (101, 101, 101),
+        ("go", 140, 140),
+        *((s, s + 39, s + 39) for s in range(102, 120)),
+    ]
     at = broadcast(delay_s=30).play(rows)
 
     is_refused(at, clock(102), MISSING)
@@ -210,7 +225,10 @@ def test_the_delay_is_saved_and_every_page_shows_it(files):
         await start.send("match_clock", value="3:19")
         reply = await start.until(of("clock_matched"))
         assert reply == done() and not other.of("clock_matched")
-        shown = [(await page.until(of("settings", delay_s=page.of("settings")[-1]["delay_s"])))["delay_s"] for page in (start, other, panel)]
+        shown = [
+            (await page.until(of("settings", delay_s=page.of("settings")[-1]["delay_s"])))["delay_s"]
+            for page in (start, other, panel)
+        ]
         assert len(set(shown)) == 1 and shown[0] < 10
         assert json.loads(files.settings.read_text())["delay_s"] == shown[0]
 

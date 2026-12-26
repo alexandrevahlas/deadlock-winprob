@@ -63,16 +63,34 @@ from deadlock_winprob.model import Model, load
 from deadlock_winprob.pregame import DEFAULT_RATINGS, Ratings, live_night_shift_ratings, ratings_for_recording
 from deadlock_winprob.sides import swapped_sides, wrong_teams
 from deadlock_winprob.swings import SwingConfig, load_config
-from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, clean_name, load_teams, save_logo, save_teams
+from deadlock_winprob.teams import (
+    IMAGE_TYPES,
+    STARTING_TEAMS,
+    TEAMS_FILE,
+    clean_name,
+    load_teams,
+    save_logo,
+    save_teams,
+)
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-PAGES = {f"/{name}": name for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")}
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+PAGES = {
+    f"/{name}": name
+    for name in ("overlay.html", "panel.html", "style.css", "start.css", "start.js", "dial.css", "dial.js")
+}
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+}
 ASSETS = FRONTEND / "assets"
 FONTS = FRONTEND / "fonts"
 FONT_TYPES = {".ttf": "font/ttf"}
 # A team logo is a file someone sent: if it is an SVG opened as a page, none of its scripts run.
-ASSET_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"}
+ASSET_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+    "X-Content-Type-Options": "nosniff",
+}
 RELEASE_EVERY_S = 0.1
 MAX_MESSAGE_BYTES = 4_000_000  # room for a team logo as text
 WARNING = "warning"  # an event from this program, not from the live feed
@@ -155,7 +173,9 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
-        self.swung_at: dict[str, float] = {}  # swing id -> where its delay counts from, for the cards waiting in manual mode
+        self.swung_at: dict[
+            str, float
+        ] = {}  # swing id -> where its delay counts from, for the cards waiting in manual mode
         self.card_log = CardLog(settings.card_s)
         self.clock = FeedClock()
         self.on_panels = Shown(self.clock)
@@ -165,7 +185,9 @@ class StreamServer:
         self.history: list[dict[str, Any]] = []  # every message, for a panel that connects late
         self.panels: set[ServerConnection] = set()
         self.overlays: set[ServerConnection] = set()
-        self.on_stream: dict[str, dict[str, Any]] = {}  # the last tick and rejuv the overlays got, for one that connects late
+        self.on_stream: dict[
+            str, dict[str, Any]
+        ] = {}  # the last tick and rejuv the overlays got, for one that connects late
         self.starts: set[ServerConnection] = set()  # start pages, which show the settings too
         self.last_teams: dict[int, str] = {}  # account id -> the team they last played for, for this match
         self.players: Players = ((), ())
@@ -345,7 +367,9 @@ class StreamServer:
         cmd, value = message.get("cmd"), message.get("value")
         if cmd == "send":
             for passed in self.gate.send(str(value)):
-                self.delay.push(passed, self.swung_at.pop(passed["id"]))  # the delay counts from the swing, not from the click
+                self.delay.push(
+                    passed, self.swung_at.pop(passed["id"])
+                )  # the delay counts from the swing, not from the click
             self.send_status()
         elif cmd == "drop":
             if str(value) in self.gate.pending():
@@ -371,7 +395,12 @@ class StreamServer:
             self.send_settings()
         elif cmd == "names" and isinstance(value, list) and len(value) == 2:
             self.set_names([clean_name(v) or old for v, old in zip(value, self.settings.team_names)])
-        elif cmd == "pick_team" and isinstance(value, dict) and value.get("side") in (0, 1) and value.get("name") in self.teams:
+        elif (
+            cmd == "pick_team"
+            and isinstance(value, dict)
+            and value.get("side") in (0, 1)
+            and value.get("name") in self.teams
+        ):
             names = list(self.settings.team_names)
             names[value["side"]] = value["name"]
             self.set_names(names)
@@ -498,7 +527,9 @@ class StreamServer:
         return {"type": "late", "late": self.told_late}
 
     def follow_cards(self, now: float) -> None:
-        self.card_log.update(now, self.overlays, NO_CARDS.get(self.settings.display), self.last_tick["t_s"] if self.last_tick else None)
+        self.card_log.update(
+            now, self.overlays, NO_CARDS.get(self.settings.display), self.last_tick["t_s"] if self.last_tick else None
+        )
 
     async def release_loop(self) -> None:
         while True:
@@ -573,7 +604,9 @@ def asset(connection: ServerConnection, folder: Path, name: str, types: dict[str
     path = folder / name
     if "/" in name or "\\" in name or name.startswith(".") or path.suffix not in types or not path.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-    return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes())
+    return Response(
+        HTTPStatus.OK, "OK", Headers({"Content-Type": types[path.suffix], **ASSET_HEADERS}), path.read_bytes()
+    )
 
 
 def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -668,7 +701,12 @@ async def serve_match(
     server = StreamServer(settings, notes, teams_file=TEAMS_FILE, starting_teams=STARTING_TEAMS, assets=ASSETS)
     loop = asyncio.get_running_loop()
     async with serve(
-        server.handler, "localhost", port, process_request=static_page, origins=allowed_origins(port), max_size=MAX_MESSAGE_BYTES
+        server.handler,
+        "localhost",
+        port,
+        process_request=static_page,
+        origins=allowed_origins(port),
+        max_size=MAX_MESSAGE_BYTES,
     ):
         print(f"overlay: http://localhost:{port}/overlay.html  panel: http://localhost:{port}/panel.html")
         threading.Thread(target=feed, args=(server, loop, events, model, config, ratings, from_s), daemon=True).start()
@@ -684,11 +722,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--server", default=DEFAULT_SERVER, help="the deadlock-live-events server")
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed for --recording")
     parser.add_argument(
-        "--from", dest="from_s", type=parse_clock, default=0, metavar="12:34", help="with --recording: play from this game time, without the cards before it"
+        "--from",
+        dest="from_s",
+        type=parse_clock,
+        default=0,
+        metavar="12:34",
+        help="with --recording: play from this game time, without the cards before it",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    parser.add_argument("--pregame", action="store_true", help="Night Shift odds: player ratings and the correction (Night Shift games only)")
-    parser.add_argument("--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame")
+    parser.add_argument(
+        "--pregame",
+        action="store_true",
+        help="Night Shift odds: player ratings and the correction (Night Shift games only)",
+    )
+    parser.add_argument(
+        "--ratings", type=Path, default=DEFAULT_RATINGS, help="player ratings, with --match-id and --pregame"
+    )
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     if args.from_s and not args.recording:
@@ -715,7 +764,17 @@ def main() -> None:
         except urllib.error.URLError as error:
             raise SystemExit(f"match {args.match_id}: {error}") from error
     try:
-        asyncio.run(serve_match(events, load(args.model), load_config(), load_stream_settings(), args.port, ratings=ratings, from_s=args.from_s))
+        asyncio.run(
+            serve_match(
+                events,
+                load(args.model),
+                load_config(),
+                load_stream_settings(),
+                args.port,
+                ratings=ratings,
+                from_s=args.from_s,
+            )
+        )
     except KeyboardInterrupt:
         pass
 

@@ -219,7 +219,10 @@ def test_the_report_reads_the_notes_when_the_first_one_did_not_fit(tmp_path):
 
 
 def test_a_new_match_starts_when_its_log_cannot_be_written(no_folder, capsys):
-    assert spectate_logged(5, 1000.0, no_folder / "spectates.jsonl", lambda match_id: "https://broadcast") == "https://broadcast"
+    assert (
+        spectate_logged(5, 1000.0, no_folder / "spectates.jsonl", lambda match_id: "https://broadcast")
+        == "https://broadcast"
+    )
 
     out = capsys.readouterr().out
     assert out.startswith("warning: ") and "Not a directory" in out and "6" in out
@@ -254,7 +257,11 @@ def test_watch_plays_the_match_when_nothing_can_be_written(tmp_path, monkeypatch
     monkeypatch.setattr(watch_module, "live_night_shift_ratings", lambda *args: (ratings, ""))
     monkeypatch.setattr(watch_module, "spectate", lambda match_id: "https://broadcast")
     monkeypatch.setattr(watch_module, "RECORDINGS", recordings)
-    monkeypatch.setattr(watch_module, "spectate_logged", lambda m, now: spectate_logged(m, now, recordings / "spectates.jsonl", lambda _: "https://broadcast"))
+    monkeypatch.setattr(
+        watch_module,
+        "spectate_logged",
+        lambda m, now: spectate_logged(m, now, recordings / "spectates.jsonl", lambda _: "https://broadcast"),
+    )
 
     with contextlib.nullcontext() if room is None else files_up_to(room):
         recording = watch_module.watch(5, tmp_path / "model.json", port=0, open_pages=False, pregame=True)
@@ -296,7 +303,10 @@ NOTE = {"type": "note", "kind": "text", "text": "a steal", "game_s": 725}
 
 def test_a_typed_note_leaves_its_box_only_once_it_is_saved():
     sent, failed, again, saved = panel_page(
-        {"type": "a steal", "save": True}, {"message": {**NOTE, "error": "No space left on device"}}, {"save": True}, {"message": NOTE}
+        {"type": "a steal", "save": True},
+        {"message": {**NOTE, "error": "No space left on device"}},
+        {"save": True},
+        {"message": NOTE},
     )
 
     assert sent["box"] == failed["box"] == again["box"] == "a steal"
@@ -314,4 +324,10 @@ def test_the_warning_stays_on_the_panel_and_does_not_double_when_it_connects_aga
     warning = {"message": {"type": "warning", "text": "The recording stopped."}}
     shown = panel_page({"connect": True}, warning, {"message": {"type": "end"}}, {"connect": True}, warning)
 
-    assert [step["warnings"] for step in shown] == [[], ["The recording stopped."], ["The recording stopped."], [], ["The recording stopped."]]
+    assert [step["warnings"] for step in shown] == [
+        [],
+        ["The recording stopped."],
+        ["The recording stopped."],
+        [],
+        ["The recording stopped."],
+    ]

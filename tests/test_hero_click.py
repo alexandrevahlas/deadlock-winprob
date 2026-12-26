@@ -26,7 +26,9 @@ DRAFT = (HEROES[:6], HEROES[6:12])
 
 def level_game(t_s: int, team0: list[int], team1: list[int]) -> dict:
     """Both teams equal in everything but their heroes."""
-    picked = {f"hero{slot + 1}_{team}": hero for team, heroes in enumerate((team0, team1)) for slot, hero in enumerate(heroes)}
+    picked = {
+        f"hero{slot + 1}_{team}": hero for team, heroes in enumerate((team0, team1)) for slot, hero in enumerate(heroes)
+    }
     return {**even_state(t_s), **picked}
 
 
@@ -49,7 +51,11 @@ def test_the_total_is_what_the_model_says_of_the_twelve_heroes_in_a_level_game()
 
 def test_the_page_and_the_model_report_give_the_same_points():
     table = (ROOT / "docs" / "model-report.md").read_text().split("### Hero strength by game time")[1].split("\n## ")[0]
-    reported = sorted(line.split(" | ")[1:] for line in table.replace(" |\n", "\n").splitlines() if line.startswith("| ") and "min" not in line)
+    reported = sorted(
+        line.split(" | ")[1:]
+        for line in table.replace(" |\n", "\n").splitlines()
+        if line.startswith("| ") and "min" not in line
+    )
 
     assert reported == sorted([f"{p:+.1f}" for p in points] for _, points in hero_curves(MODEL, {}))
 
@@ -57,7 +63,10 @@ def test_the_page_and_the_model_report_give_the_same_points():
 def test_the_viewer_does_not_load_the_training_libraries():
     loaded = "import sys, deadlock_winprob.viewer; print({'matplotlib', 'lightgbm'} & set(sys.modules))"
 
-    assert subprocess.run([sys.executable, "-c", loaded], capture_output=True, text=True, check=True).stdout.strip() == "set()"
+    assert (
+        subprocess.run([sys.executable, "-c", loaded], capture_output=True, text=True, check=True).stdout.strip()
+        == "set()"
+    )
 
 
 # The viewer
@@ -125,8 +134,17 @@ def test_a_malformed_question_is_ignored(real):
 AMBER = ["Grey Talon", "Lash", "Warden", "Paradox", "Ivy", "Victor"]
 SAPPHIRE = ["Pocket", "Venator", "Graves", "Viscous", "The Doorman", "Haze"]
 PLAYERS = [{"team": team, "name": "", "hero": hero} for team, side in enumerate((AMBER, SAPPHIRE)) for hero in side]
-POINTS = {hero: [1.0, 1.0, 1.0, 1.0] for hero in AMBER + SAPPHIRE} | {"Victor": [4.82, 4.14, 8.39, 8.48], "Pocket": [-7.55, -4.52, -0.01, 1.14]}
-ANSWER = {"type": "heroes", "teams": [AMBER, SAPPHIRE], "minutes": [10, 20, 30, 40], "points": POINTS, "together": [0.651, 0.616, 0.5, 0.42]}
+POINTS = {hero: [1.0, 1.0, 1.0, 1.0] for hero in AMBER + SAPPHIRE} | {
+    "Victor": [4.82, 4.14, 8.39, 8.48],
+    "Pocket": [-7.55, -4.52, -0.01, 1.14],
+}
+ANSWER = {
+    "type": "heroes",
+    "teams": [AMBER, SAPPHIRE],
+    "minutes": [10, 20, 30, 40],
+    "points": POINTS,
+    "together": [0.651, 0.616, 0.5, 0.42],
+}
 ROSTER = {"type": "roster", "players": PLAYERS}
 GAME = session(tick(NOW_S, 0.5), ROSTER, teams=("", ""))
 LOOK = """(() => {
@@ -177,7 +195,13 @@ def test_the_total_names_the_team_it_favours():
 @needs_browser
 def test_nothing_is_asked_or_clickable_before_the_twelve_heroes_are_shown():
     eleven = {**ROSTER, "players": PLAYERS[:11]}
-    before, some, full, answered = pages({}, {"messages": [more(eleven)]}, {"messages": [more(ROSTER)]}, {"messages": [ANSWER, more(tick(NOW_S + 1, 0.5))]}, start=session(tick(NOW_S, 0.5)))
+    before, some, full, answered = pages(
+        {},
+        {"messages": [more(eleven)]},
+        {"messages": [more(ROSTER)]},
+        {"messages": [ANSWER, more(tick(NOW_S + 1, 0.5))]},
+        start=session(tick(NOW_S, 0.5)),
+    )
 
     assert asked(before) == asked(some) == [] and before["clickable"] == some["clickable"] == full["clickable"] == []
     assert asked(full) == asked(answered) == [[AMBER, SAPPHIRE]]  # once
@@ -192,7 +216,11 @@ def test_a_click_shows_the_hero_its_four_numbers_the_total_and_one_line():
     times = ["10 min", "20 min", "30 min", "40 min"]
     assert victor["rows"] == [["Victor", "All 12 heroes"], *map(list, zip(times, ["+5", "+4", "+8", "+8"], total))]
     assert pocket["rows"] == [["Pocket", "All 12 heroes"], *map(list, zip(times, ["-8", "-5", "0", "+1"], total))]
-    assert victor["line"] == pocket["line"] == ["Points of win probability at equal souls and objectives, from ranked games"]
+    assert (
+        victor["line"]
+        == pocket["line"]
+        == ["Points of win probability at equal souls and objectives, from ranked games"]
+    )
     assert victor["expanded"] == ["Victor"] and pocket["expanded"] == ["Pocket"]
     assert victor["dimmed"] == [False, False, False, False, True]  # few games last 40 minutes
     assert victor["small"] == pocket["small"] == 0
@@ -211,7 +239,9 @@ def test_bars_go_right_for_help_and_left_for_harm_on_one_scale_for_the_twelve_he
 @needs_browser
 def test_a_hero_the_model_does_not_know_cannot_be_clicked_and_the_others_show_no_total():
     points = {hero: p for hero, p in POINTS.items() if hero != "Haze"}
-    haze, victor = pages({"messages": [{**ANSWER, "points": points, "together": None}], "run": click("Haze")}, {"run": click("Victor")})
+    haze, victor = pages(
+        {"messages": [{**ANSWER, "points": points, "together": None}], "run": click("Haze")}, {"run": click("Victor")}
+    )
 
     assert haze["rows"] is None and haze["clickable"] == AMBER + SAPPHIRE[:-1]
     assert victor["rows"][:2] == [["Victor"], ["10 min", "+5"]]
@@ -220,7 +250,11 @@ def test_a_hero_the_model_does_not_know_cannot_be_clicked_and_the_others_show_no
 @needs_browser
 @pytest.mark.parametrize(
     "close",
-    [click("Victor"), "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))", "document.getElementById('trend').click()"],
+    [
+        click("Victor"),
+        "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))",
+        "document.getElementById('trend').click()",
+    ],
     ids=["the hero again", "Escape", "elsewhere"],
 )
 def test_the_numbers_close_and_open_again(close):
@@ -232,7 +266,9 @@ def test_the_numbers_close_and_open_again(close):
 
 @needs_browser
 def test_the_keyboard_opens_and_closes_the_numbers():
-    name_it = "[...document.querySelectorAll('.roster button')].find((b) => b.textContent.includes('Victor')).id = 'victor'"
+    name_it = (
+        "[...document.querySelectorAll('.roster button')].find((b) => b.textContent.includes('Victor')).id = 'victor'"
+    )
     opened, closed = pages({"messages": [ANSWER], "run": name_it, "enter": "victor"}, {"enter": "victor"})
 
     assert opened["expanded"] == ["Victor"] and opened["rows"] is not None
@@ -253,7 +289,9 @@ def test_the_numbers_stay_open_while_the_match_goes_on_and_close_with_it():
 @needs_browser
 def test_the_numbers_close_when_a_team_gets_another_name():
     """They name both teams."""
-    opened, renamed = pages({"messages": [ANSWER], "run": click("Victor")}, {"messages": [{"type": "teams", "names": ["Leviathan", ""]}]})
+    opened, renamed = pages(
+        {"messages": [ANSWER], "run": click("Victor")}, {"messages": [{"type": "teams", "names": ["Leviathan", ""]}]}
+    )
 
     assert opened["rows"] is not None and renamed["rows"] is None
 
@@ -268,9 +306,13 @@ def test_an_answer_about_the_match_shown_before_is_ignored():
 @needs_browser
 @pytest.mark.parametrize("size", [(1440, 1000), (900, 1000), (390, 844)])
 @pytest.mark.parametrize("hero", ["Grey Talon", "Haze"])
-@pytest.mark.parametrize("teams", [("", ""), ("Leviathan", "WWWWWWWWWWWW WWWWWWWWWWW")], ids=["short names", "long names"])
+@pytest.mark.parametrize(
+    "teams", [("", ""), ("Leviathan", "WWWWWWWWWWWW WWWWWWWWWWW")], ids=["short names", "long names"]
+)
 def test_the_numbers_hang_under_their_hero_inside_the_page(hero, size, teams):
-    (view,) = pages({"messages": [ANSWER], "run": click(hero)}, start=session(tick(NOW_S, 0.5), ROSTER, teams=teams), size=size)
+    (view,) = pages(
+        {"messages": [ANSWER], "run": click(hero)}, start=session(tick(NOW_S, 0.5), ROSTER, teams=teams), size=size
+    )
     box, portrait = view["box"], view["portraits"][hero]
 
     assert box["left"] >= 0 and box["right"] <= size[0] and view["width"][0] <= size[0]

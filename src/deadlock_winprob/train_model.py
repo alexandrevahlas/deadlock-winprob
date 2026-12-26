@@ -60,7 +60,9 @@ ECE_LIMIT_BUCKET = 0.05
 Interval = tuple[float, float, float]
 
 
-def scores(rows: list[TrainingRow], predictions: dict[str, np.ndarray], n: int = BOOTSTRAP_RESAMPLES) -> dict[str, dict[str, Interval]]:
+def scores(
+    rows: list[TrainingRow], predictions: dict[str, np.ndarray], n: int = BOOTSTRAP_RESAMPLES
+) -> dict[str, dict[str, Interval]]:
     """Every metric for every model, with 95% intervals from the same match-level resamples."""
     y = np.array([r["team0_won"] for r in rows], dtype=float)
     resamples = bootstrap_indices([r["match_id"] for r in rows], n, seed=0)
@@ -216,7 +218,9 @@ def by_update(train_rows: list[TrainingRow], test_rows: list[TrainingRow], picke
     so a change in how game state maps to winning shows as a worse score there. Test is scored by
     the picked model."""
 
-    def score(name: str, rows: list[TrainingRow], p: np.ndarray, game_state: np.ndarray | None = None) -> dict[str, Any]:
+    def score(
+        name: str, rows: list[TrainingRow], p: np.ndarray, game_state: np.ndarray | None = None
+    ) -> dict[str, Any]:
         y = np.array([r["team0_won"] for r in rows])
         return {
             "update": name,
@@ -284,12 +288,18 @@ def checks(report: dict[str, Any], worth: list[dict[str, Any]]) -> list[str]:
     lines = []
     gain, low, high = report["validation"]["lightgbm_gain"]
     clear = report["validation"]["picked"] == "lightgbm"
-    lines.append(f"- {'OK' if clear else 'STOP'}: LightGBM gain over the logistic on validation log loss {gain:.4f} [{low:.4f}, {high:.4f}].")
+    lines.append(
+        f"- {'OK' if clear else 'STOP'}: LightGBM gain over the logistic on validation log loss {gain:.4f} [{low:.4f}, {high:.4f}]."
+    )
     overall = report["test"]["all"]["picked"]["ECE"][0]
-    lines.append(f"- {'OK' if overall <= ECE_LIMIT_OVERALL else 'STOP'}: test ECE {overall:.4f} (limit {ECE_LIMIT_OVERALL}).")
+    lines.append(
+        f"- {'OK' if overall <= ECE_LIMIT_OVERALL else 'STOP'}: test ECE {overall:.4f} (limit {ECE_LIMIT_OVERALL})."
+    )
     for bucket in TIME_BUCKETS:
         ece = report["test"][bucket]["picked"]["ECE"][0]
-        lines.append(f"- {'OK' if ece <= ECE_LIMIT_BUCKET else 'STOP'}: test ECE {bucket} {ece:.4f} (limit {ECE_LIMIT_BUCKET}).")
+        lines.append(
+            f"- {'OK' if ece <= ECE_LIMIT_BUCKET else 'STOP'}: test ECE {bucket} {ece:.4f} (limit {ECE_LIMIT_BUCKET})."
+        )
     method = report["validation"]["calibration"]
     if method:
         raw = report["test"]["all"][report["validation"]["picked"]]["ECE"][0]
@@ -461,8 +471,8 @@ def write_report(
         "Change in Team0's win probability, in percentage points, when Team0 gets one more of each, starting "
         "from a typical even state at that time (both teams at the median of every count, equal net worth, "
         "and any mid boss claim more than 10 minutes old). Times are the snapshots closest to 10, 20 and 30 minutes. "
-        f"\"not seen\" means fewer than {RARE_SHARE:.0%} of validation games at that time reach that state. "
-        "Games is how many validation games at that time do. \"all taken\" means the typical team already "
+        f'"not seen" means fewer than {RARE_SHARE:.0%} of validation games at that time reach that state. '
+        'Games is how many validation games at that time do. "all taken" means the typical team already '
         "destroyed every building of that kind. A Mid Boss is a kill and a claim by Team0. A steal (Team1 "
         "kills the Mid Boss, Team0 picks up the Rejuvenators) is compared with what it prevents, Team1 "
         "claiming the Mid Boss it killed; its games are those where a team claimed a Mid Boss it did not kill.",
@@ -518,19 +528,35 @@ def main() -> None:
     worth = worth_table(picked, validation_rows)
 
     plots = args.docs_dir / "model-report"
-    reliability_plot(test_rows, report["test_predictions"]["picked"], "Test (Ascendant+ ranked)", plots / "reliability-test.png")
+    reliability_plot(
+        test_rows, report["test_predictions"]["picked"], "Test (Ascendant+ ranked)", plots / "reliability-test.png"
+    )
     reliability_plot(dlns_rows, np.array(picked.predict_rows(dlns_rows)), "DLNS games", plots / "reliability-dlns.png")
 
     def size(rows: list[TrainingRow]) -> tuple[int, int]:
         return len({r["match_id"] for r in rows}), len(rows)
 
-    sizes = {"train": size(train_rows), "test": size(test_rows), "private lobby": size(lobby_rows), "DLNS": size(dlns_rows)}
+    sizes = {
+        "train": size(train_rows),
+        "test": size(test_rows),
+        "private lobby": size(lobby_rows),
+        "DLNS": size(dlns_rows),
+    }
     updates = by_update(train_rows, test_rows, picked)
     groups = report["validation"]["group_gains"]
     names = {int(k): v for k, v in json.loads(args.heroes.read_text()).items()} if args.heroes.exists() else {}
     heroes = hero_curves(picked, names) if picked.kind == "logistic" else None
     write_report(
-        args.docs_dir / "model-report.md", report, side_bias(train_rows), worth, lobby_scores, dlns_scores, sizes, updates, groups, heroes
+        args.docs_dir / "model-report.md",
+        report,
+        side_bias(train_rows),
+        worth,
+        lobby_scores,
+        dlns_scores,
+        sizes,
+        updates,
+        groups,
+        heroes,
     )
     print((args.docs_dir / "model-report.md").read_text())
 

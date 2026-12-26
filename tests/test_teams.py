@@ -277,7 +277,9 @@ def test_the_shipped_icons_are_set_for_headers_that_cards_use():
     icons = load_stream_settings().icons
     objectives = ("Walker", "Base Guardians", "Shrine", "Patron", "Mid Boss", "Rejuv push", "Rift")
 
-    assert set(icons) - EMBLEMS <= {icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)} | {HEADERS["Mid Boss stolen"]}
+    assert set(icons) - EMBLEMS <= {
+        icon_name(cause, team) for cause in HEADERS if cause != "Mid Boss stolen" for team in (0, 1)
+    } | {HEADERS["Mid Boss stolen"]}
     assert {icon_name(cause, team) for cause in objectives for team in (0, 1)} <= set(icons)
 
 
@@ -292,7 +294,11 @@ def test_every_card_header_is_in_the_icon_settings():
 
 def test_the_icons_and_starting_logos_ship_with_the_repo_and_logos_added_on_the_panel_do_not():
     named = {*load_stream_settings().icons.values(), *load_teams(STARTING_TEAMS).values()}
-    listed = subprocess.run(["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True)
+    listed = subprocess.run(
+        ["git", "ls-files", "frontend/assets"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
 
     assert {Path(file).name for file in listed.stdout.splitlines()} == named | {"README.md"}
-    assert subprocess.run(["git", "check-ignore", "-q", "frontend/assets/team-0123456789ab.png"], cwd=ROOT).returncode == 0
+    assert (
+        subprocess.run(["git", "check-ignore", "-q", "frontend/assets/team-0123456789ab.png"], cwd=ROOT).returncode == 0
+    )

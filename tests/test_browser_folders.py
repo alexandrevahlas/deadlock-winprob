@@ -19,7 +19,14 @@ def browser(tmp_path):
 
     def start(scenes) -> subprocess.Popen:
         command = [NODE, TESTS / "browser.mjs", CHROME, FRONTEND]
-        run = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": str(tmp_path)})
+        run = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "TMPDIR": str(tmp_path)},
+        )
         run.stdin.write(json.dumps(scenes))
         run.stdin.close()
         return run

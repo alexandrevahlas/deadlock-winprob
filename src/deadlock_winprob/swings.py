@@ -103,7 +103,9 @@ class Swing:
     after: float  # P(Team0 wins) at end_s
     on_air: bool = True
     held: str | None = None  # why it stays off the overlay: see SwingDetector.held, or "game over"
-    trigger: str | None = None  # "Mid Boss", "Patron", a recap, "Wins the fight", "Holds the base" or "Comeback"; None at a fight's end
+    trigger: str | None = (
+        None  # "Mid Boss", "Patron", a recap, "Wins the fight", "Holds the base" or "Comeback"; None at a fight's end
+    )
     team: int | None = None  # the team that took the trigger
     lead: bool = False  # a fight or a comeback that names no objective and changes the favourite: see takes_lead
     extra: bool = False  # a recap that big_moments.py adds or counts again: it takes no other card's place
@@ -116,7 +118,9 @@ def is_event(previous: dict[str, Any], current: dict[str, Any]) -> bool:
     """Whether a second holds part of a fight, from the feature rows of that second and the one before."""
     if any(current[name] != previous[name] for name in EVENT_FEATURES):
         return True
-    return current["heroes_alive_0"] < previous["heroes_alive_0"] or current["heroes_alive_1"] < previous["heroes_alive_1"]
+    return (
+        current["heroes_alive_0"] < previous["heroes_alive_0"] or current["heroes_alive_1"] < previous["heroes_alive_1"]
+    )
 
 
 def points(before: float, after: float) -> float:
@@ -145,7 +149,11 @@ def takes_lead(before: dict[str, Any], after: dict[str, Any], lead_pts: float) -
 
 
 def mid_boss_killed(previous: dict[str, Any], current: dict[str, Any]) -> bool:
-    return any(current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"] for kind in ("kills", "claims") for team in (0, 1))
+    return any(
+        current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"]
+        for kind in ("kills", "claims")
+        for team in (0, 1)
+    )
 
 
 def gained(team: int, before: float, after: float) -> float:
@@ -178,7 +186,9 @@ def outlasts(push: dict[str, Any], gap: dict[str, Any]) -> bool:
 
 def took_building(team: int, before: dict[str, Any], after: dict[str, Any]) -> bool:
     """Whether the team took a Walker or a Shrine between two rows."""
-    return any(after["features"][f"{name}_{team}"] > before["features"][f"{name}_{team}"] for name in ("walkers", "shrines"))
+    return any(
+        after["features"][f"{name}_{team}"] > before["features"][f"{name}_{team}"] for name in ("walkers", "shrines")
+    )
 
 
 def walkers_down(row: dict[str, Any]) -> int:
@@ -288,7 +298,11 @@ class SwingDetector:
     def building_due(self, row: dict[str, Any]) -> tuple[Swing | None, int | None]:
         """The fight so far and the team that took its last Walker or Shrine, objective_settle_s after it fell."""
         fight = self.fight
-        if fight is None or fight["building"] is None or row["t_s"] < fight["building"][0] + self.config.objective_settle_s:
+        if (
+            fight is None
+            or fight["building"] is None
+            or row["t_s"] < fight["building"][0] + self.config.objective_settle_s
+        ):
             return None, None
         team, fight["building"] = fight["building"][1], None
         return self.make_swing(row), team
@@ -458,7 +472,10 @@ class SwingDetector:
             before_row=self.first_row,
             after_row=last,
         )
-        moved = self.fight is not None and abs(points(self.fight["base"]["p_team0"], last["p_team0"])) >= self.config.threshold_pts
+        moved = (
+            self.fight is not None
+            and abs(points(self.fight["base"]["p_team0"], last["p_team0"])) >= self.config.threshold_pts
+        )
         swings = [self.make_swing(last), card] if moved else [card]
         self.measure_from(last, rift_told=False)
         if self.fight is not None and last is not row:
@@ -537,7 +554,8 @@ class SwingDetector:
             after=row["p_team0"],
             trigger="Rejuv push",
             team=push["team"],
-            extra=base is not push["first"] and abs(points(push["first"]["p_team0"], row["p_team0"])) < self.config.threshold_pts,
+            extra=base is not push["first"]
+            and abs(points(push["first"]["p_team0"], row["p_team0"])) < self.config.threshold_pts,
             before_row=base,
             after_row=row,
             rows=[base, *push["rows"]],

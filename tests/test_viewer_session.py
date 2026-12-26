@@ -86,7 +86,10 @@ def test_teams_picked_during_or_after_a_match_are_kept_with_it(tmp_path):
     assert load_session(tmp_path / "5.jsonl").header["teams"] == ["Leviathan", ""]
 
 
-@pytest.mark.parametrize(("failure", "text"), [(OSError("refused"), "The live feed was lost: refused"), (KeyError("x"), "stopped before the end")])
+@pytest.mark.parametrize(
+    ("failure", "text"),
+    [(OSError("refused"), "The live feed was lost: refused"), (KeyError("x"), "stopped before the end")],
+)
 def test_a_feed_that_breaks_ends_the_match_instead_of_freezing_it(failure, text):
     def broken():
         yield from list(match_feed(20))[:-1]
@@ -143,9 +146,16 @@ def test_a_full_disk_stops_the_saving_and_not_the_match(tmp_path, capsys):
 
 def test_a_match_shows_the_fight_it_ends_in_and_no_swing_for_a_fight_cut_by_a_gap():
     patron = next(b for b in buildings(3) if b[0] == "boss_tier3")
-    core = {134.0: [building("boss_tier3", 134.0, patron[1], 3, None, 1)], 138.25: [building("boss_tier3", 138.25, patron[1], 3, None, 0)]}
+    core = {
+        134.0: [building("boss_tier3", 134.0, patron[1], 3, None, 1)],
+        138.25: [building("boss_tier3", 138.25, patron[1], 3, None, 0)],
+    }
     won = stream({130.0: KILL, **core}, until=150.0)
-    cut = [e for e in stream({130.0: KILL}, until=200.0) if e.name == "end" or not 135 < json.loads(e.data).get("game_time", 0) < 145]
+    cut = [
+        e
+        for e in stream({130.0: KILL}, until=200.0)
+        if e.name == "end" or not 135 < json.loads(e.data).get("game_time", 0) < 145
+    ]
 
     def seen(events):
         messages = []
@@ -172,12 +182,20 @@ def followed(session: Session, until: float, moments: list[tuple[int, float]]) -
     return got
 
 
-STALL = [*((s, s) for s in range(61)), *((s, 100 + (s - 61) / 5) for s in range(61, 110)), *((s, s) for s in range(110, 200))]
+STALL = [
+    *((s, s) for s in range(61)),
+    *((s, 100 + (s - 61) / 5) for s in range(61, 110)),
+    *((s, s) for s in range(110, 200)),
+]
 
 
 def test_the_viewer_says_that_its_feed_is_late_until_it_has_caught_up(tmp_path):
     session = Session(dict(HEADER), tmp_path)
-    states = [(now, {k: v for k, v in m.items() if k != "type"}) for now, m in followed(session, 199, STALL) if m["type"] == "feed"]
+    states = [
+        (now, {k: v for k, v in m.items() if k != "type"})
+        for now, m in followed(session, 199, STALL)
+        if m["type"] == "feed"
+    ]
 
     assert states[0] == (70, {"state": "late", "silent_s": 10, "behind_s": 10})
     assert (99, {"state": "late", "silent_s": 39, "behind_s": 39}) in states
@@ -231,7 +249,11 @@ def test_a_pause_is_shown_as_one_behind_the_spoiler_delay(tmp_path):
 
 def test_a_pause_after_a_stall_reaches_the_page_after_the_spoiler_delay_and_not_before(tmp_path):
     session = Session(dict(HEADER), tmp_path, delay_s=20)
-    followed(session, 100, [*((s, s) for s in range(61)), *((s, 90) for s in range(61, 91)), *((s, s) for s in range(91, 101))])
+    followed(
+        session,
+        100,
+        [*((s, s) for s in range(61)), *((s, 90) for s in range(61, 91)), *((s, s) for s in range(91, 101))],
+    )
     session.heard(100, paused=True, tick=100 * 64)
     states = {}
     for now in range(101, 160):

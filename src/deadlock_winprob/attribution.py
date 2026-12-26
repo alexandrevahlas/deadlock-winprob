@@ -49,7 +49,9 @@ def input_weights(model: Model, t_s: int) -> dict[str, float]:
     w = np.array(model.fitted["weights"]).reshape(len(names), len(KNOTS_S))
     s = np.array(model.fitted["scale"]).reshape(len(names), len(KNOTS_S))
     slope = model.slope_at(t_s)
-    return {name: slope * float((w[i] * input_basis(name, np.array([t_s]))[0] / s[i]).sum()) for i, name in enumerate(names)}
+    return {
+        name: slope * float((w[i] * input_basis(name, np.array([t_s]))[0] / s[i]).sum()) for i, name in enumerate(names)
+    }
 
 
 def _even_game_p(model: Model, logits: list[float]) -> list[float]:
@@ -71,7 +73,9 @@ def hero_curves(model: Model, names: dict[int, str]) -> list[tuple[str, list[flo
 def draft_odds(model: Model, team0: list[int], team1: list[int]) -> list[float]:
     """P(Team0 wins) at HERO_TIMES_S from the heroes alone, in an even game. Every hero must be in the model."""
     weights = [input_weights(model, t_s) for t_s in HERO_TIMES_S]
-    return _even_game_p(model, [sum(w[f"hero_{h}"] for h in team0) - sum(w[f"hero_{h}"] for h in team1) for w in weights])
+    return _even_game_p(
+        model, [sum(w[f"hero_{h}"] for h in team0) - sum(w[f"hero_{h}"] for h in team1) for w in weights]
+    )
 
 
 def _inputs(features: dict[str, Any]) -> dict[str, float]:
@@ -153,7 +157,11 @@ def second_events(previous: dict[str, Any], current: dict[str, Any], team: int, 
     """Causes of a team's soul change in one second."""
     if gain < 0 and current[f"heroes_alive_{team}"] < previous[f"heroes_alive_{team}"]:
         return ["Team fight"]  # souls lost with its own hero
-    out = [cause for feature, cause in BUILDING_CAUSE.items() if current[f"{feature}_{team}"] > previous[f"{feature}_{team}"]]
+    out = [
+        cause
+        for feature, cause in BUILDING_CAUSE.items()
+        if current[f"{feature}_{team}"] > previous[f"{feature}_{team}"]
+    ]
     if any(current[f"mid_boss_{kind}_{team}"] > previous[f"mid_boss_{kind}_{team}"] for kind in ("kills", "claims")):
         out.append("Mid Boss")
     if current[f"heroes_alive_{1 - team}"] < previous[f"heroes_alive_{1 - team}"]:
@@ -176,7 +184,11 @@ def fight_causes(model: Model, rows: list[dict[str, Any]]) -> dict[str, float]:
     rift_until = -1
     for previous, current in zip(rows, rows[1:]):
         for rift in current.get("rifts") or []:
-            if rift["secured_s"] is not None and rift["secured_s"] == current["t_s"] and previous["t_s"] < current["t_s"]:
+            if (
+                rift["secured_s"] is not None
+                and rift["secured_s"] == current["t_s"]
+                and previous["t_s"] < current["t_s"]
+            ):
                 rift_left = [rift_left[team] + rift["souls"][team] for team in (0, 1)]
                 rift_until = current["t_s"] + RIFT_SOULS_S - 1
         if current["t_s"] > rift_until:

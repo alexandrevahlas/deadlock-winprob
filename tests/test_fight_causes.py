@@ -31,7 +31,9 @@ def fight(steps: list[tuple[float, float, dict]], start: int = 1500) -> list[dic
 
 
 def adds_up(rows: list[dict], grouped: dict) -> bool:
-    return math.isclose(sum(grouped.values()), raw_logit(rows[-1]["features"]) - raw_logit(rows[0]["features"]), abs_tol=1e-9)
+    return math.isclose(
+        sum(grouped.values()), raw_logit(rows[-1]["features"]) - raw_logit(rows[0]["features"]), abs_tol=1e-9
+    )
 
 
 def test_souls_that_land_with_kills_go_to_team_fight():
@@ -105,7 +107,13 @@ def test_swapping_teams_mirrors_the_credited_causes():
 
 
 def test_a_building_a_team_took_never_counts_against_it():
-    rows = fight([(60_000, 59_000, {}), (61_500, 59_000, {"guardians_0": 1}), (61_500, 60_000, {"guardians_0": 1, "kill_diff": -1, "heroes_alive_0": -1})])
+    rows = fight(
+        [
+            (60_000, 59_000, {}),
+            (61_500, 59_000, {"guardians_0": 1}),
+            (61_500, 60_000, {"guardians_0": 1, "kill_diff": -1, "heroes_alive_0": -1}),
+        ]
+    )
 
     grouped = fight_causes(MODEL, rows)
 

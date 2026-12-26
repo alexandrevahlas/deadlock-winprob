@@ -130,7 +130,9 @@ def describe(match: dict[str, Any], heroes: dict[int, str], now: float | None = 
     return "\n".join(lines)
 
 
-def find_player(player: str, get: Fetch = fetch, streamers: dict[str, Streamer] | None = None) -> tuple[int, list[dict[str, Any]]]:
+def find_player(
+    player: str, get: Fetch = fetch, streamers: dict[str, Streamer] | None = None
+) -> tuple[int, list[dict[str, Any]]]:
     """The player's account id and the live matches they are in."""
     streamers = load_streamers() if streamers is None else streamers
     known = streamers.get(player.strip().lower())

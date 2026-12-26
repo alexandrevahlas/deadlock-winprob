@@ -31,11 +31,24 @@ from deadlock_winprob.broadcasts import BROADCAST_MAX_AGE_S, ConfirmSpectate, br
 from deadlock_winprob.delivery import STREAM_CONFIG, load_stream_settings
 from deadlock_winprob.find_match import HEROES_CACHE, OTHER_GAME, Fetch, fetch, hero_names, public_modes
 from deadlock_winprob.feed_clock import clock_of_same_match, noted
-from deadlock_winprob.live_events import RawEvent, broadcast_events_url, live_events, read_recording, spectate, until_stopped
+from deadlock_winprob.live_events import (
+    RawEvent,
+    broadcast_events_url,
+    live_events,
+    read_recording,
+    spectate,
+    until_stopped,
+)
 from deadlock_winprob.live_runner import DEFAULT_MODEL, paced
 from deadlock_winprob.model import Model, load
 from deadlock_winprob.portraits import PORTRAITS, Portraits
-from deadlock_winprob.pregame import DEFAULT_HISTORY, DEFAULT_RATINGS, LIST_UNREADABLE, night_shift_ratings, ratings_for_recording
+from deadlock_winprob.pregame import (
+    DEFAULT_HISTORY,
+    DEFAULT_RATINGS,
+    LIST_UNREADABLE,
+    night_shift_ratings,
+    ratings_for_recording,
+)
 from deadlock_winprob.stream_server import ASSETS, CONTENT_TYPES, FONT_TYPES, FONTS, FRONTEND, PAGES_MESSAGE, asset
 from deadlock_winprob.swings import load_config
 from deadlock_winprob.teams import IMAGE_TYPES, STARTING_TEAMS, TEAMS_FILE, load_teams
@@ -51,7 +64,14 @@ from deadlock_winprob.viewer_session import (
     save_settings,
     saved_sessions,
 )
-from deadlock_winprob.watch import RECORDINGS, SPECTATE_LOG, WatchError, check_port_number, ensure_container, spectates_left
+from deadlock_winprob.watch import (
+    RECORDINGS,
+    SPECTATE_LOG,
+    WatchError,
+    check_port_number,
+    ensure_container,
+    spectates_left,
+)
 
 PORT = 8780
 PAGES = {  # path -> file in frontend/; dial.css and dial.js are also the overlay's and the panel's
@@ -88,7 +108,9 @@ def load_model(path: Path) -> Model:
     try:
         return load(path)
     except (KeyError, TypeError, ValueError) as error:
-        raise ValueError(f"The model at {path} does not fit this version of the code: train it again with {TRAIN}.") from error
+        raise ValueError(
+            f"The model at {path} does not fit this version of the code: train it again with {TRAIN}."
+        ) from error
 
 
 class Viewer:
@@ -171,7 +193,9 @@ class Viewer:
         if pregame and recording is not None:
             ratings, header["ratings_note"] = ratings_for_recording(recording, self.files.history)
         elif pregame and listed:
-            ratings, header["ratings_note"] = night_shift_ratings(match_id, header["mode"], self.files.history, self.files.ratings)
+            ratings, header["ratings_note"] = night_shift_ratings(
+                match_id, header["mode"], self.files.history, self.files.ratings
+            )
         elif pregame:
             header["ratings_note"] = LIST_UNREADABLE
         header["ratings"] = ratings is not None
@@ -179,7 +203,9 @@ class Viewer:
             events = paced(read_recording(recording), speed)
         else:
             events = self.follow(self.address(match_id, confirmed, session.stop), session.stop)
-        return lambda publish, heard: run_feed(noted(events, heard), model, self.config, ratings, Roster(heroes), session.stop, publish)
+        return lambda publish, heard: run_feed(
+            noted(events, heard), model, self.config, ratings, Roster(heroes), session.stop, publish
+        )
 
     def follow(self, url: str, stop: threading.Event) -> Iterable[RawEvent]:
         """The live events of a broadcast, until stop is set."""
@@ -188,7 +214,12 @@ class Viewer:
         return until_stopped(lambda left: live_events(broadcast_events_url(url), left, self.start_server), stop)
 
     def address(
-        self, match_id: int, confirmed: bool, stop: threading.Event, warn: Callable[[str], None] = lambda text: None, again: bool = False
+        self,
+        match_id: int,
+        confirmed: bool,
+        stop: threading.Event,
+        warn: Callable[[str], None] = lambda text: None,
+        again: bool = False,
     ) -> str:
         """The broadcast address of a match: one already open, one obtained here before, else a spectate.
         warn hears about a spectate that could not be counted. again: a match that was open here, whose
@@ -202,21 +233,37 @@ class Viewer:
                 raise WatchError("Stopped before it was opened.")
             now = time.time()
             held = {m: url for m, (url, at) in self.addresses.items() if again or now - at < BROADCAST_MAX_AGE_S}
-            url = broadcast_for(match_id, held | broadcasts, self.files.spectate_log, now, confirmed, self.get_url, warn)
+            url = broadcast_for(
+                match_id, held | broadcasts, self.files.spectate_log, now, confirmed, self.get_url, warn
+            )
             if match_id not in held:
                 self.addresses[match_id] = (url, now)
             return url
 
     def open(
-        self, match_id: int, pregame: bool = False, confirmed: bool = False, recording: Path | None = None, speed: float = 1.0
+        self,
+        match_id: int,
+        pregame: bool = False,
+        confirmed: bool = False,
+        recording: Path | None = None,
+        speed: float = 1.0,
     ) -> None:
         """Follow a match in place of the current one. Opening takes a while (container, spectate), so
         it runs on its own: a stop or another match must get through meanwhile."""
         current = self.session
-        if current is not None and current.header["match_id"] == match_id and (not current.stop.is_set() or self.ended_unseen()):
+        if (
+            current is not None
+            and current.header["match_id"] == match_id
+            and (not current.stop.is_set() or self.ended_unseen())
+        ):
             return
         session = Session(self.header(match_id, pregame), None if recording else self.files.sessions, self.delay_s)
-        if current is not None and current.header["match_id"] == match_id and current.path is not None and recording is None:
+        if (
+            current is not None
+            and current.header["match_id"] == match_id
+            and current.path is not None
+            and recording is None
+        ):
             session.measure_with(clock_of_same_match(current.clock))
         self.replace(session)
         if session.path in self.closed:  # the time of a match whose file was deleted
@@ -233,7 +280,9 @@ class Viewer:
         self.session = session
         self.send_session()
 
-    async def start(self, session: Session, pregame: bool, confirmed: bool, recording: Path | None, speed: float) -> None:
+    async def start(
+        self, session: Session, pregame: bool, confirmed: bool, recording: Path | None, speed: float
+    ) -> None:
         try:
             run = await asyncio.to_thread(self.prepare, session, pregame, confirmed, recording, speed)
         except Exception as error:  # whatever went wrong, the page has to say it instead of "Connecting"
@@ -307,7 +356,12 @@ class Viewer:
     def ended_unseen(self) -> bool:
         """The match is over, but only behind the spoiler delay. The page must behave as if it were live."""
         session = self.session
-        return session is not None and session.stop.is_set() and bool(session.delay.waiting) and not session.header.get("stopping")
+        return (
+            session is not None
+            and session.stop.is_set()
+            and bool(session.delay.waiting)
+            and not session.header.get("stopping")
+        )
 
     def session_message(self) -> dict[str, Any]:
         session = self.session
@@ -423,7 +477,9 @@ class Viewer:
             image = await asyncio.to_thread(self.portraits.image, path.removeprefix("/portrait/"))
             if image is None:
                 return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
-            return Response(HTTPStatus.OK, "OK", Headers({"Content-Type": "image/webp", "Cache-Control": "max-age=86400"}), image)
+            return Response(
+                HTTPStatus.OK, "OK", Headers({"Content-Type": "image/webp", "Cache-Control": "max-age=86400"}), image
+            )
         if path.startswith("/assets/"):
             return asset(connection, ASSETS, path.removeprefix("/assets/"), IMAGE_TYPES)
         if path.startswith("/fonts/"):
@@ -431,11 +487,17 @@ class Viewer:
         if path not in PAGES:
             return connection.respond(HTTPStatus.NOT_FOUND, "not found\n")
         file = FRONTEND / PAGES[path]
-        headers = {"Content-Type": CONTENT_TYPES[file.suffix], "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'self'"}
+        headers = {
+            "Content-Type": CONTENT_TYPES[file.suffix],
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'self'",
+        }
         return Response(HTTPStatus.OK, "OK", Headers(headers), file.read_bytes())
 
 
-def run_viewer(port: int = PORT, open_page: bool = True, recording: Path | None = None, speed: float = 1.0, pregame: bool = False) -> None:
+def run_viewer(
+    port: int = PORT, open_page: bool = True, recording: Path | None = None, speed: float = 1.0, pregame: bool = False
+) -> None:
     """Serve the viewer until Ctrl-C. A recording starts playing at once; a live match is opened from the page."""
     check_port_number(port, "--port")
     viewer = Viewer()
