@@ -310,25 +310,8 @@ def checks(report: dict[str, Any], worth: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def write_report(
-    path: Path,
-    report: dict[str, Any],
-    bias: Interval,
-    worth: list[dict[str, Any]],
-    lobby: dict[str, dict[str, dict[str, Interval]]],
-    dlns: dict[str, dict[str, dict[str, Interval]]],
-    sizes: dict[str, tuple[int, int]],
-    updates: list[dict[str, Any]] | None = None,
-    groups: dict[str, Interval] | None = None,
-    heroes: list[tuple[str, list[float]]] | None = None,
-) -> None:
-    v = report["validation"]
-    gain, low, high = v["lightgbm_gain"]
-    lines = [
-        "# Model report",
-        "",
-        f"Built {datetime.now().date().isoformat()} by `uv run python -m deadlock_winprob.train_model`.",
-        "",
+def data_section(v: dict[str, Any], bias: Interval, sizes: dict[str, tuple[int, int]]) -> list[str]:
+    return [
         "## Data",
         "",
         "| set | matches | rows |",
@@ -341,6 +324,13 @@ def write_report(
         f"Side bias: Team0 wins {fmt(bias)} of train matches. Every model is made symmetric anyway: "
         "P(Team0) + P(Team1) = 1 and no side advantage is assumed.",
         "",
+    ]
+
+
+def choice_section(v: dict[str, Any]) -> list[str]:
+    """v is the validation part of the report."""
+    gain, low, high = v["lightgbm_gain"]
+    return [
         "## Model choice (validation)",
         "",
         "| model | validation log loss |",
@@ -366,89 +356,98 @@ def write_report(
         "the rule was final and is no longer untouched. `uv run python -m deadlock_winprob.fresh_test` scores the "
         "saved models on newer matches, without refitting.",
         "",
+    ]
+
+
+def test_section(test: dict[str, Any]) -> list[str]:
+    lines = [
         "## Test",
         "",
         "Every metric with a 95% interval from 1,000 match-level bootstrap resamples. "
         "`picked` is the chosen model after calibration. ECE is biased upward on resamples, so an ECE "
         "interval can sit mostly above its point value.",
         "",
-    ]
-    lines += [
         "### How often the favourite wins",
         "",
         "Share of test snapshots where the team `picked` gives more than 50% wins the match.",
         "",
         "| game time | favourite wins |",
         "|---|---|",
-        *(f"| {b} | {fmt(report['test'][b]['picked']['favourite wins'])} |" for b in ("all", *TIME_BUCKETS)),
+        *(f"| {b} | {fmt(test[b]['picked']['favourite wins'])} |" for b in ("all", *TIME_BUCKETS)),
         "",
     ]
     for bucket in ("all", *TIME_BUCKETS):
-        lines += [f"### {'All times' if bucket == 'all' else bucket}", "", *score_table(report["test"][bucket]), ""]
-    lines += [
-        "![Reliability on test](model-report/reliability-test.png)",
+        lines += [f"### {'All times' if bucket == 'all' else bucket}", "", *score_table(test[bucket]), ""]
+    return [*lines, "![Reliability on test](model-report/reliability-test.png)", ""]
+
+
+def updates_section(updates: list[dict[str, Any]]) -> list[str]:
+    return [
+        "## By game update",
+        "",
+        "Each train update is scored by a logistic fitted on all the other updates, so if an update changed "
+        "how game state maps to winning, its score is worse than the others. Times are UTC: big patch days "
+        "and the updates Valve announces on Steam. Log loss depends on the game length mix of an update, so "
+        "compare ECE and mean p against win rate more than log loss across updates.",
+        "",
+        "`game state only` is the logistic without heroes and respawn wait, fitted the same way, so the "
+        "gap shows whether hero strengths learned on the other updates carry over.",
+        "",
+        "| update | matches | log loss | game state only | ECE | mean p | win rate |",
+        "|---|---|---|---|---|---|---|",
+        *(
+            f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} "
+            f"| {'' if u['game state log loss'] is None else format(u['game state log loss'], '.4f')} "
+            f"| {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
+            for u in updates
+        ),
         "",
     ]
-    if updates:
-        lines += [
-            "## By game update",
-            "",
-            "Each train update is scored by a logistic fitted on all the other updates, so if an update changed "
-            "how game state maps to winning, its score is worse than the others. Times are UTC: big patch days "
-            "and the updates Valve announces on Steam. Log loss depends on the game length mix of an update, so "
-            "compare ECE and mean p against win rate more than log loss across updates.",
-            "",
-            "`game state only` is the logistic without heroes and respawn wait, fitted the same way, so the "
-            "gap shows whether hero strengths learned on the other updates carry over.",
-            "",
-            "| update | matches | log loss | game state only | ECE | mean p | win rate |",
-            "|---|---|---|---|---|---|---|",
-            *(
-                f"| {u['update']} | {u['matches']} | {u['log loss']:.4f} "
-                f"| {'' if u['game state log loss'] is None else format(u['game state log loss'], '.4f')} "
-                f"| {u['ECE']:.4f} | {u['mean p']:.3f} | {u['win rate']:.3f} |"
-                for u in updates
-            ),
-            "",
-        ]
-    if groups:
-        lines += [
-            "## Heroes and respawn wait",
-            "",
-            "Each group added to the game state logistic, fitted on the fit matches and scored on validation. "
-            "Gain is the drop in validation log loss, with a 95% match-bootstrap interval.",
-            "",
-            "- Heroes: for each hero, +1 if Team0 has it and -1 if Team1 has it, with its own weight at each "
-            "time knot, so a hero can be strong early and weak late. The weights are penalised more than the "
-            "game state ones and have no forced sign.",
-            "- Respawn wait: seconds the dead heroes of each team still have to wait, added up, from a table of "
-            "the median respawn time by minute of death. Live has no respawn time, so training uses the same "
-            "table instead of the real durations.",
-            "",
-            "| group | validation gain |",
-            "|---|---|",
-            *(f"| {name} | {fmt(interval)} |" for name, interval in groups.items()),
-            "",
-            "Two more groups were tried on the same split before this report and dropped: the spread of souls "
-            "within a team (largest share, spread across players), which gained about 0, and souls by hero, which "
-            "gained 0.0003 on top of heroes and respawn wait.",
-            "",
-        ]
-    if heroes:
-        lines += [
-            "### Hero strength by game time",
-            "",
-            "Change in Team0's win probability, in points, when Team0 has the hero and Team1 does not, around an "
-            "even game, from the picked model's hero weights. It is measured at equal souls, objectives and time, "
-            "so it is what the hero adds beyond the game state, not its raw win rate. Fewer than 10% of games "
-            "reach 40 minutes, so that column is the least certain.",
-            "",
-            "| hero | " + " | ".join(f"{t // 60} min" for t in HERO_TIMES_S) + " |",
-            "|---" * (len(HERO_TIMES_S) + 1) + "|",
-            *(f"| {name} | " + " | ".join(f"{p:+.1f}" for p in points) + " |" for name, points in heroes),
-            "",
-        ]
-    lines += [
+
+
+def groups_section(groups: dict[str, Interval]) -> list[str]:
+    return [
+        "## Heroes and respawn wait",
+        "",
+        "Each group added to the game state logistic, fitted on the fit matches and scored on validation. "
+        "Gain is the drop in validation log loss, with a 95% match-bootstrap interval.",
+        "",
+        "- Heroes: for each hero, +1 if Team0 has it and -1 if Team1 has it, with its own weight at each "
+        "time knot, so a hero can be strong early and weak late. The weights are penalised more than the "
+        "game state ones and have no forced sign.",
+        "- Respawn wait: seconds the dead heroes of each team still have to wait, added up, from a table of "
+        "the median respawn time by minute of death. Live has no respawn time, so training uses the same "
+        "table instead of the real durations.",
+        "",
+        "| group | validation gain |",
+        "|---|---|",
+        *(f"| {name} | {fmt(interval)} |" for name, interval in groups.items()),
+        "",
+        "Two more groups were tried on the same split before this report and dropped: the spread of souls "
+        "within a team (largest share, spread across players), which gained about 0, and souls by hero, which "
+        "gained 0.0003 on top of heroes and respawn wait.",
+        "",
+    ]
+
+
+def heroes_section(heroes: list[tuple[str, list[float]]]) -> list[str]:
+    return [
+        "### Hero strength by game time",
+        "",
+        "Change in Team0's win probability, in points, when Team0 has the hero and Team1 does not, around an "
+        "even game, from the picked model's hero weights. It is measured at equal souls, objectives and time, "
+        "so it is what the hero adds beyond the game state, not its raw win rate. Fewer than 10% of games "
+        "reach 40 minutes, so that column is the least certain.",
+        "",
+        "| hero | " + " | ".join(f"{t // 60} min" for t in HERO_TIMES_S) + " |",
+        "|---" * (len(HERO_TIMES_S) + 1) + "|",
+        *(f"| {name} | " + " | ".join(f"{p:+.1f}" for p in points) + " |" for name, points in heroes),
+        "",
+    ]
+
+
+def night_shift_section(dlns: dict[str, Any], lobby: dict[str, Any], sizes: dict[str, tuple[int, int]]) -> list[str]:
+    return [
         "## DLNS games",
         "",
         f"{sizes['DLNS'][0]} Night Shift matches ({sizes['DLNS'][1]} rows) from docs/dlns-match-ids.csv. "
@@ -466,6 +465,11 @@ def write_report(
         "",
         *score_table(lobby["all"]),
         "",
+    ]
+
+
+def worth_section(worth: list[dict[str, Any]]) -> list[str]:
+    lines = [
         "## What is it worth",
         "",
         "Change in Team0's win probability, in percentage points, when Team0 gets one more of each, starting "
@@ -495,7 +499,39 @@ def write_report(
         w = next(x for x in worth if x["t_s"] == t_s)
         start = ", ".join(f"{k} {v}" for k, v in w["start"].items())
         lines.append(f"- {t_s // 60}:{t_s % 60:02d}: net worth {w['team_net_worth']:.0f}, {start}")
-    lines += ["", "## Checks", "", *checks(report, worth), ""]
+    return [*lines, ""]
+
+
+def write_report(
+    path: Path,
+    report: dict[str, Any],
+    bias: Interval,
+    worth: list[dict[str, Any]],
+    lobby: dict[str, dict[str, dict[str, Interval]]],
+    dlns: dict[str, dict[str, dict[str, Interval]]],
+    sizes: dict[str, tuple[int, int]],
+    updates: list[dict[str, Any]] | None = None,
+    groups: dict[str, Interval] | None = None,
+    heroes: list[tuple[str, list[float]]] | None = None,
+) -> None:
+    lines = [
+        "# Model report",
+        "",
+        f"Built {datetime.now().date().isoformat()} by `uv run python -m deadlock_winprob.train_model`.",
+        "",
+        *data_section(report["validation"], bias, sizes),
+        *choice_section(report["validation"]),
+        *test_section(report["test"]),
+        *(updates_section(updates) if updates else []),
+        *(groups_section(groups) if groups else []),
+        *(heroes_section(heroes) if heroes else []),
+        *night_shift_section(dlns, lobby, sizes),
+        *worth_section(worth),
+        "## Checks",
+        "",
+        *checks(report, worth),
+        "",
+    ]
     path.write_text("\n".join(lines))
 
 
