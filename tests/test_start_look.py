@@ -1,4 +1,4 @@
-"""The start page, the notice about the sides and the test card, in a real browser (brief 19, part B)."""
+"""The start page, the notice about the sides and the test card, in a real browser."""
 
 from functools import cache
 from pathlib import Path

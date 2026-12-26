@@ -166,7 +166,7 @@ def buff_credit(cause: str, team: int, owner: int | None, after: dict[str, Any],
 
 
 def fight_mid_boss(row: dict[str, Any], start_s: int) -> dict[str, Any] | None:
-    """The Mid Boss killed during the fight that ends at row, if module 03 saw it."""
+    """The Mid Boss killed during the fight that ends at row, if the feed showed it."""
     bosses = [m for m in row.get("mid_bosses", []) if start_s <= m["killed_s"] <= row["t_s"]]
     return bosses[-1] if bosses else None
 

@@ -1,5 +1,4 @@
-"""What the panel and the start page say while a feed is lost and after it came back, in a real browser
-(brief 22, part B, points 4 to 6)."""
+"""What the panel and the start page say while a feed is lost and after it came back, in a real browser."""
 
 from functools import cache
 

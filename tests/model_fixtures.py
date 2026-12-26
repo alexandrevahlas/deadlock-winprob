@@ -1,4 +1,4 @@
-"""Small synthetic matches in the shape of module 01 rows, with features from the real feature function."""
+"""Small synthetic matches in the shape of training rows, with features from the real feature function."""
 
 from datetime import datetime, timedelta
 

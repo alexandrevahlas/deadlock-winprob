@@ -1,7 +1,7 @@
-"""A lost feed comes back by itself (brief 22, part B): the whole program, over its real WebSockets, with a
+"""A lost feed comes back by itself: the whole program, over its real WebSockets, with a
 live server that the test cuts, stops and starts.
 
-What the pages hear, on top of test_start.py and of brief 21:
+What the pages hear, on top of test_start.py and test_late_feed.py:
 - the panel's status has {"feed": {"state": "late", "why", ...}}, why being a sentence the page shows as it is: the
   reason and "trying again by itself" while the feed is lost, then UNSURE while the seconds of the match are
   unsure (test_after_a_cut.py). A late state without it is one that needs no word;

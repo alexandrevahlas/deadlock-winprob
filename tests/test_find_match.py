@@ -1,4 +1,4 @@
-"""Finding a live match by player or by rank (brief test 2)."""
+"""Finding a live match by player or by rank."""
 
 import json
 from pathlib import Path

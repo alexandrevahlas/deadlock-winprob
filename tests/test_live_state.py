@@ -49,7 +49,7 @@ def guardian_of(team: int) -> tuple[str, int, int]:
     return next(b for b in buildings(team) if b[0] == "trooper_boss")
 
 
-# 1. A fixture event sequence gives the expected GameState at chosen times.
+# A fixture event sequence gives the expected GameState at chosen times.
 
 
 def test_one_state_per_second_from_the_first_tick():
@@ -286,7 +286,7 @@ def test_a_claim_that_moves_away_restores_the_earlier_claim_time():
     assert (result[108].team0.mid_boss_claims, result[108].team0.last_mid_boss_claim_s) == (1, 50)
 
 
-# 2. Pauses do not advance game time.
+# Pauses do not advance game time.
 
 
 def test_a_pause_does_not_advance_game_time():
@@ -411,7 +411,7 @@ def test_the_clock_starts_after_the_game_rules_arrive():
     assert sorted(states(events)) == list(range(244, 251))
 
 
-# 5. Duplicates, reordering, unknown events and a gap do not crash and give the documented behaviour.
+# Duplicates, reordering, unknown events and a gap do not crash and give the documented behaviour.
 
 
 def test_a_late_join_counts_buildings_missing_from_the_first_snapshot():

@@ -1,5 +1,5 @@
 """`winprob start`, over its real WebSockets with hand-written feeds: one program for a whole evening,
-from one match to the next (brief 19, part A).
+from one match to the next.
 
 What the start page says and hears on /start:
 - it sends {"cmd": "open", "match_id", "night_shift", "teams", "confirmed"} and {"cmd": "stop", "confirmed"},

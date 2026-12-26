@@ -1,4 +1,4 @@
-"""Watching stops cleanly with a replayable recording (brief test 5); doctor reports each failure (test 6)."""
+"""Watching stops cleanly with a replayable recording; doctor reports each failure."""
 
 import hashlib
 import io
@@ -27,7 +27,7 @@ def done(returncode: int = 0, stdout: str = "", stderr: str = "") -> subprocess.
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
 
-# 5. Stopping a watch
+# Stopping a watch
 
 
 def test_stopping_closes_the_recording_and_it_replays_to_the_same_messages(tmp_path):
@@ -235,7 +235,7 @@ def test_without_pregame_there_are_no_ratings_and_the_list_is_not_read(ratings_u
     assert "ratings" not in capsys.readouterr().out
 
 
-# 6. Doctor
+# Doctor
 
 
 def test_missing_hero_names_are_a_note_and_not_a_failure(ready, tmp_path):

@@ -15,7 +15,7 @@ Y = [1, 0, 1, 0]
 P = [0.9, 0.2, 0.6, 0.5]
 
 
-# 5. Metric functions match hand-computed values.
+# Metric functions match hand-computed values.
 
 
 def test_log_loss_matches_hand_computed_value():
@@ -44,7 +44,7 @@ def test_log_loss_stays_finite_at_certain_wrong_predictions():
     assert math.isfinite(log_loss([1, 0], [0.0, 1.0]))
 
 
-# 6. Bootstrap resamples whole matches, not rows.
+# Bootstrap resamples whole matches, not rows.
 
 
 MATCH_IDS = [1, 1, 1, 2, 2, 2, 2, 2, 3, 3]

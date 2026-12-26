@@ -34,7 +34,7 @@ def busy_stream():
     )
 
 
-# 3. Replaying the same recording twice gives byte-identical output.
+# Replaying the same recording twice gives byte-identical output.
 
 
 def test_replaying_a_recording_twice_gives_byte_identical_output(tmp_path: Path, model):
@@ -51,7 +51,7 @@ def test_replaying_a_recording_twice_gives_byte_identical_output(tmp_path: Path,
     assert first == (tmp_path / "b.jsonl").read_bytes()
 
 
-# 6. The runner's features come from features() in features.py, never a copy.
+# The runner's features come from features() in features.py, never a copy.
 
 
 def test_the_runner_uses_the_shared_feature_function():

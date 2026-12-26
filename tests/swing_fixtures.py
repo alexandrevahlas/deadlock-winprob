@@ -1,4 +1,4 @@
-"""Hand-made runner rows and a small fitted model for the module 04 tests."""
+"""Hand-made runner rows and a small fitted model for the swing and card tests."""
 
 import copy
 from collections.abc import Callable

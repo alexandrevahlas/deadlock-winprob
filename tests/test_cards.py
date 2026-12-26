@@ -1,4 +1,4 @@
-"""Card text, Mid Boss info and team mirroring (brief tests 3 and 4)."""
+"""Card text, Mid Boss info and team mirroring."""
 
 import copy
 

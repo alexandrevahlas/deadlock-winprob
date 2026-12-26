@@ -1,4 +1,4 @@
-"""The overlay and panel are text and CSS only, plus the bundled fonts and the files in frontend/assets (brief test 8)."""
+"""The overlay and panel are text and CSS only, plus the bundled fonts and the files in frontend/assets."""
 
 import re
 from pathlib import Path

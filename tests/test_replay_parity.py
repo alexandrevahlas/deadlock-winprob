@@ -44,7 +44,7 @@ def pairs_of(tmp_path: Path, replay: list[dict], official: list[dict]) -> dict:
     return pairs
 
 
-# 1. Which replays can be compared.
+# Which replays can be compared.
 
 
 def test_a_replay_is_dropped_on_an_error_a_gap_no_winner_or_a_winner_that_differs_from_the_dump():
@@ -183,7 +183,7 @@ def test_a_dropped_match_is_not_read_again(tmp_path: Path, monkeypatch: pytest.M
     assert wanted == [6]
 
 
-# 2. The comparison.
+# The comparison.
 
 
 def test_rows_are_paired_at_the_same_second_and_shifted_and_other_matches_are_left_out(tmp_path: Path):

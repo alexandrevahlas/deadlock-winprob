@@ -280,7 +280,7 @@ def dlns_ids(path: Path) -> set[int]:
 
 
 def checks(report: dict[str, Any], worth: list[dict[str, Any]]) -> list[str]:
-    """The brief's stop-and-ask conditions, each as a line saying OK or STOP."""
+    """What a person must look at before the model is used, each as a line saying OK or STOP."""
     lines = []
     gain, low, high = report["validation"]["lightgbm_gain"]
     clear = report["validation"]["picked"] == "lightgbm"

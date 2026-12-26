@@ -1,4 +1,4 @@
-"""Pre-game odds: DLNS reader, player ratings, fade and the live runner (module 09)."""
+"""Pre-game odds: DLNS reader, player ratings, fade and the live runner."""
 
 import json
 import math
@@ -246,7 +246,7 @@ def test_a_replayed_dlns_game_is_rated_only_from_the_games_before_it(tmp_path: P
     assert load_ratings(saved).edge(g.team0, g.team1, g.start_time) != pytest.approx(walk_forward(games)[1])
 
 
-# Cards print what the overlay shows (strategist review)
+# Cards print what the overlay shows
 
 
 def pipeline_rows(events: list, ratings: Ratings) -> list[dict]:
@@ -294,7 +294,7 @@ def test_ticks_say_whether_pre_game_odds_are_on():
     assert all("pregame" not in m for m in pipeline(events, MODEL, LOOSE) if m["type"] == "tick")
 
 
-# Only for Night Shift games (strategist review): ratings are used only when asked for
+# Only for Night Shift games: ratings are used only when asked for
 
 
 def test_a_replay_without_pregame_equals_the_model_even_with_a_ratings_file(tmp_path: Path):
@@ -342,7 +342,7 @@ def test_ratings_are_read_at_the_streams_first_receive_time():
     assert row["prior_logit"] == pytest.approx(ratings.edge(TEAM_A, TEAM_C, stamp) * (1 - row["t_s"] / FADE_S), abs=1e-6)
 
 
-# A card the fading edge outweighs stays on the panel (strategist review)
+# A card the fading edge outweighs stays on the panel
 
 
 def test_a_card_whose_shown_gain_the_fade_outweighs_is_held_on_the_panel():

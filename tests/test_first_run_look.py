@@ -1,4 +1,4 @@
-"""The problems on the start page before a match, each with one button, in a real browser (brief 19, part C)."""
+"""The problems on the start page before a match, each with one button, in a real browser."""
 
 from functools import cache
 

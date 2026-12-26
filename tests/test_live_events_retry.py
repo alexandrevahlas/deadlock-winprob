@@ -1,5 +1,4 @@
-"""How the live client follows a match whose feed is lost (brief 22, part B, rules 1 to 5), on a clock the
-test moves.
+"""How the live client follows a match whose feed is lost, on a clock the test moves.
 
 live_events(url, stop, restart, forever):
 - stop is an Event: it ends the wait between two tries at once;

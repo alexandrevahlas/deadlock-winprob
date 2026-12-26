@@ -43,7 +43,7 @@ def change_everything_after(players: list[dict], t: int) -> list[dict]:
     return changed
 
 
-# 1. Nothing after t changes the features at t.
+# Nothing after t changes the features at t.
 
 
 def test_features_at_t_ignore_everything_after_t():
@@ -61,7 +61,7 @@ def test_rows_up_to_t_keep_their_features_when_the_future_changes():
         assert changed_rows[t_s]["features"] == rows[t_s]["features"]
 
 
-# 2. Net worth diff against a hand-computed sum.
+# Net worth diff against a hand-computed sum.
 
 
 def test_net_worth_diff_and_ratio_match_hand_computed_sums():
@@ -76,7 +76,7 @@ def test_net_worth_diff_and_ratio_match_hand_computed_sums():
     assert f["kill_diff"] == 12 - 2
 
 
-# 3. Objectives, mid boss and heroes alive, with events exactly at t.
+# Objectives, mid boss and heroes alive, with events exactly at t.
 
 
 def test_objective_counts_include_events_exactly_at_t():
@@ -168,7 +168,7 @@ def test_heroes_alive_counts_death_and_respawn_exactly_at_t():
     assert f["heroes_alive_1"] == 5
 
 
-# 4. Swapping teams flips every diff feature and the label.
+# Swapping teams flips every diff feature and the label.
 
 
 def assert_swapped(f: dict, g: dict) -> None:

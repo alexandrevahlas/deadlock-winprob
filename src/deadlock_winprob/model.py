@@ -27,7 +27,7 @@ FeatureRow = dict[str, Any]  # features(state) output
 TrainingRow = dict[str, Any]  # a row of data/train.parquet: ids, features and team0_won
 
 KINDS = ("constant", "net_worth_logistic", "game_state_logistic", "logistic", "lightgbm")
-FORMAT_VERSION = 2  # 2: hero weights and respawn wait (module 06)
+FORMAT_VERSION = 2  # 2: with hero weights and the respawn wait
 
 CLAIM_CAP_S = 600  # "never claimed" counts as a claim this long ago; older claims are clipped to it
 LOG_RATIO_LIMIT = 2.0
@@ -49,7 +49,7 @@ DIFF_INPUTS = (
     "claim_freshness_diff",
     "respawn_wait_diff_100s",
 )
-# The module 02 logistic: game state only, no respawn wait and no heroes.
+# The game-state logistic, a baseline: no respawn wait and no heroes.
 GAME_STATE_INPUTS = tuple(name for name in DIFF_INPUTS if name != "respawn_wait_diff_100s")
 # Inputs of the boosted model, with the direction each one may move P(Team0 wins).
 LEVEL_INPUTS: dict[str, int] = {
@@ -66,7 +66,7 @@ LEVEL_INPUTS: dict[str, int] = {
 }
 
 VALIDATION_FRACTION = 0.2  # newest share of train matches used for model choice and calibration
-HERO_L2 = 1e-2  # penalty on the hero weights; validation log loss was flat from 1e-4 to 1e-2 (module 06)
+HERO_L2 = 1e-2  # penalty on the hero weights; validation log loss was flat from 1e-4 to 1e-2
 MIN_GAIN = 0.005  # validation log loss LightGBM must win by, with the whole bootstrap interval below 0
 CALIBRATION_METHODS = ("platt", "isotonic")
 
@@ -510,7 +510,7 @@ def load(path: Path) -> Model:
 
 
 def read_rows(path: Path) -> list[TrainingRow]:
-    """Rows of a module 01 Parquet file, with missing values as None."""
+    """Rows of a training data file (see build_training_data.py), with missing values as None."""
     result = duckdb.connect().execute(f"SELECT * FROM read_parquet('{path}')")
     names = [d[0] for d in result.description]
     return [dict(zip(names, values)) for values in result.fetchall()]

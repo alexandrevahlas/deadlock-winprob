@@ -1,4 +1,4 @@
-"""Turn live events into the module 01 GameState, one per second of game time.
+"""Turn live events into the GameState of features.py, one per second of game time.
 
 Rules found in recorded ranked matches (2026-12-19) and checked against the dump:
 - Stream team 2 is Team0 and team 3 is Team1.

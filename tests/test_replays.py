@@ -33,7 +33,7 @@ def a_fight() -> dict[float, list[RawEvent]]:
     return changes
 
 
-# 1. A replay gives the same game states as the live path.
+# A replay gives the same game states as the live path.
 
 
 def test_a_replay_gives_the_same_states_as_the_live_stream():
@@ -45,7 +45,7 @@ def test_a_replay_gives_the_same_states_as_the_live_stream():
     assert states.gaps == [] and states.winner is None and states.error is None
 
 
-# 2. Replay clock.
+# Replay clock.
 
 
 def test_the_replay_clock_adds_the_game_start_time_back_once():
@@ -63,7 +63,7 @@ def test_without_the_replay_clock_a_replay_starts_early_by_the_game_start_time()
     assert seconds[0] == -82
 
 
-# 3. No peeking: rows up to t do not depend on anything after t.
+# No peeking: rows up to t do not depend on anything after t.
 
 
 def test_states_up_to_t_are_unchanged_when_everything_after_t_is_cut_or_changed():
@@ -79,7 +79,7 @@ def test_states_up_to_t_are_unchanged_when_everything_after_t_is_cut_or_changed(
         assert changed[t_s] == full[t_s]
 
 
-# 4. Salts, URLs, files.
+# Salts, URLs, files.
 
 
 def test_salts_are_read_only_for_matches_with_both_a_cluster_and_a_salt(tmp_path: Path):

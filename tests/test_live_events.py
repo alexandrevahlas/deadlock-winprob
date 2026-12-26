@@ -53,7 +53,7 @@ def test_sse_lines_become_raw_events_with_their_data_untouched():
     ]
 
 
-# 4. Recorder then replay round-trips every raw event unchanged.
+# Recorder then replay round-trips every raw event unchanged.
 
 
 def test_a_recording_round_trips_every_raw_event_unchanged(tmp_path: Path):

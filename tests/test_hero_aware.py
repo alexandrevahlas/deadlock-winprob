@@ -1,4 +1,4 @@
-"""Module 06: each team's heroes and respawn wait, from training, live and through the model."""
+"""Each team's heroes and respawn wait, from training, live and through the model."""
 
 import dataclasses
 
@@ -28,7 +28,7 @@ from model_fixtures import even_state, synthetic_rows
 T = 540
 
 
-# 1. Feature values from a fixture match, by hand.
+# Feature values from a fixture match, by hand.
 
 
 def test_heroes_are_listed_per_team_in_increasing_order():
@@ -66,7 +66,7 @@ def test_a_team_without_player_details_has_unknown_heroes_and_no_wait():
     assert model_inputs(f)["respawn_wait_diff_100s"] == 0
 
 
-# 2. Team swap.
+# Team swap.
 
 
 def team_with(heroes: list[int], died: list[int | None]) -> TeamState:
@@ -125,7 +125,7 @@ def test_more_own_respawn_wait_never_raises_the_probability(hero_model):
         assert hero_model.predict(longer) <= hero_model.predict(f)
 
 
-# 3. The cause split stays exact with hero weights, whose part only moves with time.
+# The cause split stays exact with hero weights, whose part only moves with time.
 
 
 def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
@@ -138,7 +138,7 @@ def test_the_cause_split_adds_up_to_the_logit_change_with_heroes(hero_model):
     assert all(terms[name] == 0 for name in terms if name.startswith("hero_"))
 
 
-# 4. Live gives the same heroes and respawn wait as training for the same deaths.
+# Live gives the same heroes and respawn wait as training for the same deaths.
 
 
 def controller_of(game_time: float, index: int, team: int, pawn_field: int) -> object:
@@ -205,7 +205,7 @@ def test_each_group_is_kept_on_its_own_validation_gain():
     assert 1 in info["models"]["logistic"].fitted["heroes"]
 
 
-# 6. Test and validation data never reach fitting.
+# Test and validation data never reach fitting.
 
 
 def test_changing_test_labels_and_heroes_leaves_the_hero_model_unchanged():

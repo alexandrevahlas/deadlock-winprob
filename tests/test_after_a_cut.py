@@ -1,4 +1,4 @@
-"""What the pipeline says after a cut that skipped seconds (brief 22, part B, rule 3): a snapshot does not say
+"""What the pipeline says after a cut that skipped seconds: a snapshot does not say
 since when a hero is dead, so each second carries "unsure" until every hero dead in it is alive again."""
 
 import json

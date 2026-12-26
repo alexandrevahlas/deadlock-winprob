@@ -1,4 +1,4 @@
-"""Swing detection on synthetic probability series (brief test 1)."""
+"""Swing detection on synthetic probability series."""
 
 from dataclasses import replace
 
@@ -104,7 +104,7 @@ def test_a_held_card_does_not_start_a_new_cooldown():
     assert [(s.end_s, s.on_air) for s in swings] == [(220, True), (245, False), (280, True)]
 
 
-# Nothing on air before the end of lanes (decided 2026-12-21)
+# Nothing on air before the end of lanes
 
 
 def test_nothing_goes_on_air_before_the_end_of_lanes_card():
@@ -153,7 +153,7 @@ def test_a_fight_does_not_carry_over_a_gap_in_the_stream():
     assert detect_swings(before + [gap] + after, CONFIG) == []
 
 
-# One card per fight, once it is over; a Mid Boss keeps its own (decided 2026-12-21).
+# One card per fight, once it is over; a Mid Boss keeps its own.
 
 
 def steps(*points: tuple[int, float]):
@@ -595,7 +595,7 @@ def test_a_quiet_capture_is_recapped_quiet_seconds_later_and_a_later_fight_makes
     assert [(s.trigger, s.start_s, s.end_s, s.on_air, s.held) for s in swings] == [("Rift", 250, 270, True, None), (None, 260, 302, False, "cooldown")]
 
 
-# What the module's review found (2026-12-21)
+# Edge cases of the rules above
 
 
 def test_a_card_held_for_the_pre_game_edge_does_not_start_the_cooldown():

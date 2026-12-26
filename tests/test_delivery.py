@@ -1,4 +1,4 @@
-"""Delay buffer, manual mode and replay determinism (brief tests 5, 6 and 7)."""
+"""Delay buffer, manual mode and replay determinism."""
 
 import json
 import time
@@ -25,7 +25,7 @@ def test_a_card_stays_on_screen_for_eight_seconds():
     assert load_stream_settings().card_s == StreamSettings().card_s == 8
 
 
-# 5. Delay buffer
+# Delay buffer
 
 
 def test_every_message_comes_out_exactly_the_delay_later_in_order():
@@ -58,7 +58,7 @@ def test_changing_the_delay_keeps_waiting_messages_in_order_and_sends_none_twice
     assert released == [{"n": 0}, {"n": 1}]
 
 
-# 6. Manual mode
+# Manual mode
 
 
 def swing_message(n: int) -> dict:
@@ -93,7 +93,7 @@ def test_switching_to_manual_holds_the_next_card_and_auto_sends_it_at_once():
     assert gate.send("swing-3") == []
 
 
-# 7. Replay determinism
+# Replay determinism
 
 
 def fight_stream() -> list:

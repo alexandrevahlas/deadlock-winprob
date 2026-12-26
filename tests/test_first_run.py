@@ -1,4 +1,4 @@
-"""What is missing before a live match, and the button that puts it right (brief 19, part C).
+"""What is missing before a live match, and the button that puts it right.
 
 The start page gets {"type": "setup", "lines": [{"id", "text", "button", "link"}]}, with a line for each problem and
 none for what works. A button sends {"cmd": "setup", "value": id}. Without a button there is nothing to press; with

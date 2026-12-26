@@ -1,4 +1,4 @@
-"""Lining up with the stream and notes while watching (brief tests 3 and 4)."""
+"""Lining up with the stream and notes while watching."""
 
 import json
 

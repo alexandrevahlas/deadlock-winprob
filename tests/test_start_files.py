@@ -1,4 +1,4 @@
-"""The file to double-click: Start.command on a Mac, Start.bat on Windows (brief 19, part C)."""
+"""The file to double-click: Start.command on a Mac, Start.bat on Windows."""
 
 import os
 import shutil

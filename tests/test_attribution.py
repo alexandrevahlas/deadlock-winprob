@@ -1,4 +1,4 @@
-"""Exact split of a swing's logit change into causes (brief tests 2 and 3)."""
+"""Exact split of a swing's logit change into causes."""
 
 import math
 from pathlib import Path

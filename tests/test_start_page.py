@@ -1,4 +1,4 @@
-"""What the start page can do, over its real WebSocket (brief 19, part B).
+"""What the start page can do, over its real WebSocket.
 
 Besides open, again and stop, the start page sends {"cmd", "value"}, as the panel does:
 - delay, pick_team, add_team, remove_team: the panel's own commands;

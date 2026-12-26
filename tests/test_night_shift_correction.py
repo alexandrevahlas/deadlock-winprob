@@ -1,4 +1,4 @@
-"""The correction of the % on Night Shift games (module 17): when it is on, what it does, and that
+"""The correction of the % on Night Shift games: when it is on, what it does, and that
 nothing else changes."""
 
 import io

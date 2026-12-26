@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-# Median respawn time in seconds by minute of death, from the deaths of the fit matches (module 06).
+# Median respawn time in seconds by minute of death, from the deaths of the fit matches.
 # Rebuilt and checked by `uv run python -m deadlock_winprob.respawn_table`.
 # The match data has each death's real duration, the live feed has none, so both use this table.
 # From minute 40 on, the respawn time stays at the last value.

@@ -68,7 +68,7 @@ def own_advantages(s: TeamState, t_s: int) -> list[TeamState]:
     return better
 
 
-# 1. Output in [0, 1], and p(x) + p(swap(x)) = 1.
+# Output in [0, 1], and p(x) + p(swap(x)) = 1.
 
 
 @pytest.mark.parametrize("kind", ["net_worth_logistic", "logistic", "lightgbm", "picked"])
@@ -92,7 +92,7 @@ def test_constant_model_predicts_one_half():
     assert all(model.predict(r) == 0.5 for r in TEST[:20])
 
 
-# 2. Monotonicity: own advantages never lower p, enemy advantages never raise it.
+# Monotonicity: own advantages never lower p, enemy advantages never raise it.
 
 
 @pytest.mark.parametrize("kind", ["logistic", "lightgbm", "picked"])
@@ -106,7 +106,7 @@ def test_own_advantages_never_lower_team0_probability(models, kind):
             assert p_of(model, t_s, a, enemy_better) <= p + PAIR_TOLERANCE, (t_s, b, enemy_better)
 
 
-# 3. Test data never reaches fitting.
+# Test data never reaches fitting.
 
 
 def test_changing_test_labels_leaves_the_model_unchanged():
@@ -127,7 +127,7 @@ def test_fit_and_select_never_sees_more_than_train(models):
         assert p_of(models["picked"], t_s, a, b) == p_of(picked_again, t_s, a, b)
 
 
-# 4. Save then load gives identical predictions.
+# Save then load gives identical predictions.
 
 
 @pytest.mark.parametrize("kind", ["net_worth_logistic", "logistic", "lightgbm", "picked"])
@@ -140,7 +140,7 @@ def test_save_then_load_gives_identical_predictions(models, kind, tmp_path: Path
     assert [loaded.predict(r) for r in TEST] == [models[kind].predict(r) for r in TEST]
 
 
-# 7. None values give the same prediction through the training path and through predict.
+# None values give the same prediction through the training path and through predict.
 
 
 def rows_with_missing_values() -> list[dict]:

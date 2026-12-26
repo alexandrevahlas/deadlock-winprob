@@ -1,4 +1,4 @@
-"""The stream delay set from the clock on stream (brief 23): the caster types a game time and presses Match when
+"""The stream delay set from the clock on stream: the caster types a game time and presses Match when
 the stream shows it.
 
 The start page sends {"cmd": "match_clock", "value": "12:34"} and the page that pressed gets

@@ -517,7 +517,7 @@ def test_how_long_the_stream_is_late_in_our_recordings(broadcast, match, delay_s
 
 
 def test_the_panel_never_says_live_over_an_old_percent_in_157312444(broadcast):
-    """The match of the audit: after 63 s of nothing the panel said "live" over a % up to 64 s old."""
+    """In this match, after 63 s of nothing, the panel said "live" over a % up to 64 s old."""
     at, wrong = broadcast(), []
     rows = ARRIVALS["157312444"]
 
