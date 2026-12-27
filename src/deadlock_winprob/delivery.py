@@ -3,7 +3,8 @@
 pipeline() turns live events into three kinds of message, all stamped with game time only so a
 replay gives the same bytes:
 - tick: every game second, P(Team0 wins) and the odds line;
-- swing: a fight that moved the probability, with its card and causes;
+- swing: a fight that moved the probability, with its card and causes, and ready_s when a delayed stream
+  can show the card from an earlier second on (see card_timing.py);
 - rejuv: a Mid Boss's Rejuvenator pickups or buff window changed;
 - event: kills, buildings and Mid Boss kills or claims of one second, and how much the probability
   moved in it, for the panel's timeline.
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from deadlock_winprob.big_moments import CardDetector
+from deadlock_winprob.card_timing import CardTiming
 from deadlock_winprob.cards import DEFAULT_NAMES, PREGAME_CAUSE, make_card, odds_line, swing_cause
 from deadlock_winprob.files import ROOT, write_whole
 from deadlock_winprob.live_events import RawEvent
@@ -147,6 +149,7 @@ def pipeline(
     detected and their causes split on the game-state model alone, so the edge fading out never makes
     a card; a card prints the shown probability, and the edge's change is its own cause."""
     detector = CardDetector(config, lambda swing: swing_cause(card_model(model, swing), swing))
+    timing = CardTiming(config)
     last_mid_boss = None
     last_urn = None
     previous = None
@@ -187,10 +190,13 @@ def pipeline(
         # Gaps and the end are fed too: a gap drops what was under way, the end closes it.
         if row.get("unsure"):
             row = {"gap_from_s": row["t_s"], "gap_to_s": row["t_s"]}  # no card is measured from it
+        timing.add(row)
         for swing in detector.feed(
             {**row, "p_team0": row["p_model"], "p_shown": row["p_team0"]} if "p_model" in row else row
         ):
-            yield swing_message(swing, model, config, team_names)
+            message = swing_message(swing, model, config, team_names)
+            ready_s = timing.ready_s(swing, message["card"]["cause"])
+            yield {**message, "ready_s": ready_s} if swing.on_air and ready_s < swing.end_s else message
         if "end" in row:
             yield {"type": "end", **{k: v for k, v in row.items() if k != "end"}}
 
@@ -245,7 +251,7 @@ def swing_message(swing: Swing, model: Model, config: SwingConfig, names: tuple[
 
 class DelayBuffer:
     """Holds messages for delay_s seconds of wall clock, then releases them in the order they came,
-    also one that is pushed later than it came (a card approved by hand).
+    also one that is pushed later than it came (a card approved by hand, or ready before it was decided).
     A new delay applies to the waiting messages too, counted from when each came, so a
     mistyped long delay that is corrected does not hold the overlay."""
 

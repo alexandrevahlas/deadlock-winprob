@@ -72,6 +72,9 @@ class SwingConfig:
     lanes_end_cap_s: int = 840
     lead_pts: float = 10
     objective_settle_s: int = 10
+    # See card_timing.py.
+    objective_ready_s: int = 3
+    fight_ready_s: int = 5
     # The cards of big_moments.py.
     mid_boss_pts: float = 5
     mid_boss_small_s: int = 30

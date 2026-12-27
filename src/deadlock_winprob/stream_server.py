@@ -123,8 +123,9 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
-        # Swing id -> where its delay counts from, for the cards waiting in manual mode.
-        self.swung_at: dict[str, float] = {}
+        # Swing id -> when it came and where its delay counts from, for the cards waiting in manual mode.
+        self.swung_at: dict[str, tuple[float, float]] = {}
+        self.last_card_from = 0.0  # where the delay of the last card on air counts from
         self.card_log = CardLog(settings.card_s)
         self.clock = FeedClock()
         self.on_panels = Shown(self.clock)
@@ -175,6 +176,7 @@ class StreamServer:
         self.on_panels, self.on_overlays = Shown(self.clock), Shown(self.clock)
         self.told_late = False
         self.swung_at, self.history, self.on_stream = {}, [], {}
+        self.last_card_from = 0.0
         if shown:
             broadcast(self.panels | self.overlays, encode({"type": "reset"}))
         self.show_test_card(None)
@@ -233,11 +235,24 @@ class StreamServer:
             if message.get("on_air") is False:
                 self.card_log.settle(message["id"], "held", why=message["held"])
         broadcast(self.panels, encode(message))
+        on_air = message["type"] == "swing" and message.get("on_air") is not False
+        counts_from = self.card_from(message, moment) if on_air else moment.counts_from
         for passed in self.gate.offer(message):
-            self.delay.push(passed, moment.counts_from)
-        if message["type"] == "swing" and message["id"] in self.gate.pending():
-            self.swung_at[message["id"]] = moment.counts_from
+            self.delay.push(passed, counts_from)
+        if on_air and message["id"] in self.gate.pending():
+            self.swung_at[message["id"]] = (moment.counts_from, counts_from)
         self.send_status()
+
+    def card_from(self, message: dict[str, Any], moment: Moment) -> float:
+        """Where the delay of a card counts from: the second it is ready in, never before the card that came
+        before it. If the feed missed that second or a pause made it longer, when the card came. A card that is
+        ready too long ago for the delay leaves now, after what the overlays should have by now."""
+        ready_at = self.clock.second_at(message["ready_s"]) if "ready_s" in message else None
+        if ready_at is None:
+            ready_at = moment.counts_from
+        ready_at = min(moment.counts_from, max(ready_at, moment.arrived_at - self.delay.delay_s))
+        self.last_card_from = max(self.last_card_from, ready_at)
+        return self.last_card_from
 
     def heard(self, paused: bool | None = None, tick: int | None = None) -> None:
         """Some data came from the feed: what it said about a pause and the server's tick, if it did."""
@@ -263,8 +278,11 @@ class StreamServer:
         server keeps it, so every panel says the same."""
         now = time.monotonic()
         leaving = {m["id"]: came_at + self.delay.delay_s for came_at, m in self.delay.waiting if m["type"] == "swing"}
-        waiting = {card_id: self.swung_at[card_id] for card_id in self.gate.pending()}
-        cards = self.card_log.states(now, leaving, waiting, self.delay.delay_s)
+        waiting = {}
+        for card_id in self.gate.pending():
+            came_at, counts_from = self.swung_at[card_id]
+            waiting[card_id] = (came_at, counts_from + self.delay.delay_s)
+        cards = self.card_log.states(now, leaving, waiting)
         return {"feed": self.feed_state(now), "cards": cards, "overlays": len(self.overlays)}
 
     def send_status(self) -> None:
@@ -332,7 +350,7 @@ class StreamServer:
 
     def send_card(self, card_id: Any) -> None:
         for passed in self.gate.send(str(card_id)):
-            self.delay.push(passed, self.swung_at.pop(passed["id"]))  # from the swing, not from the click
+            self.delay.push(passed, self.swung_at.pop(passed["id"])[1])  # from the swing, not from the click
         self.send_status()
 
     def drop_card(self, card_id: Any) -> None:
