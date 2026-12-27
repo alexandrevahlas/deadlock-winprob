@@ -134,24 +134,34 @@ def not_sent(url: str) -> bool:
 
 class TickRate:
     """How many times a second the server of a match ticks: 64, but 32 in a few matches. The game time of a tick
-    comes with it, so the first two ticks that follow each other say it."""
+    comes with it, so ticks that follow each other say it. Two measures in a row must agree: the game time can skip
+    a tick, as it does where a match starts at tick 0."""
 
     def __init__(self) -> None:
         self.per_s, self.known = TICKS_PER_S, False
         self.tick, self.game_time = 0, 0.0
+        self.measured = 0  # by the last two ticks
 
     def see(self, tick: int, game_time: Any) -> None:
         if self.known or not isinstance(game_time, (int, float)):
             return
+        before, self.measured = self.measured, 0
         if self.tick and tick - self.tick <= 4 * TICKS_PER_S:  # else seconds were missed
-            self.measure(tick - self.tick, game_time - self.game_time)
+            self.measured = rate_over(tick - self.tick, game_time - self.game_time)
+        if self.measured == before:
+            self.settle(before)
         self.tick, self.game_time = tick, game_time
 
-    def measure(self, ticks: int, seconds: float) -> None:
-        """Unless it is known. It goes wrong where the clock was set or a pause ended: that is not a rate."""
-        per_s = round(ticks / seconds) if seconds > 0 else 0
-        if not self.known and 16 <= per_s <= 256:
+    def settle(self, per_s: int) -> None:
+        """The rate is this one, unless it is 0 or known already."""
+        if per_s and not self.known:
             self.per_s, self.known = per_s, True
+
+
+def rate_over(ticks: int, seconds: float) -> int:
+    """Ticks a second, 0 where it cannot be a rate: where the clock was set or a pause ended."""
+    per_s = round(ticks / seconds) if seconds > 0 else 0
+    return per_s if 16 <= per_s <= 256 else 0
 
 
 def tick_and_time(event: RawEvent) -> tuple[int, Any]:

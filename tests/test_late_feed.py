@@ -15,6 +15,7 @@ from live_fixtures import tick_end, tick_of, ticks
 from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.feed_clock import FeedClock, noted
+from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.stream_server import StreamServer
 
 TICKS_PER_S = 64
@@ -200,6 +201,28 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
     assert passed == [tick for _, tick in in_time]
     assert clock.best == in_time[0][0] - tick_of(1.0) / TICKS_PER_S
     assert clock.best + clock.tick_s == in_time[-1][0]  # not late at the end
+
+
+def starts_at_tick_0(per_s: int, game_time_of_tick_1: float) -> list[RawEvent]:
+    """Every tick of the first 5 seconds of a match."""
+    times = {0: 0.0, 1: game_time_of_tick_1}
+    return [
+        RawEvent("tick_end", json.dumps({"tick": tick, "game_time": times.get(tick, tick / per_s)}), 100 + tick / per_s)
+        for tick in range(5 * per_s + 1)
+    ]
+
+
+@pytest.mark.parametrize("per_s", [64, 32])
+@pytest.mark.parametrize("skips_a_tick", [True, False])
+def test_a_match_followed_from_its_first_tick_is_not_read_at_half_its_rate(per_s, skips_a_tick):
+    """The game time of ticks 0 and 1 is 0 in a real one: tick 2 then looks like two ticks of game time."""
+    clock, heard = FeedClock(), []
+    for event in noted(starts_at_tick_0(per_s, 0.0 if skips_a_tick else 1 / per_s), lambda *said: heard.append(said)):
+        while heard:
+            clock.heard(event.received, *heard.pop(0))
+
+    assert clock.tick_s == 5
+    assert clock.best == 100
 
 
 # Pauses
