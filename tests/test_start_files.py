@@ -126,7 +126,7 @@ def test_both_files_can_be_double_clicked_after_a_download():
 
 
 def test_the_windows_file_does_the_same():
-    """Read, not run: it was never tried on Windows."""
+    """Read, not run: it was tried by hand on Windows 11."""
     text = (ROOT / "Start.bat").read_text()
 
     for needed in (
