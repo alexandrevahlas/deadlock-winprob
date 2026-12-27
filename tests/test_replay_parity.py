@@ -2,6 +2,7 @@ import bz2
 import http.server
 import json
 import os
+import sys
 import threading
 import urllib.error
 from collections.abc import Iterator
@@ -109,6 +110,7 @@ def test_only_dropped_matches_are_read_from_the_log(tmp_path: Path):
     assert dropped_matches(tmp_path / "missing") == {}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not delete an open file")
 def test_remove_frees_a_replay_another_process_still_has_open(tmp_path: Path):
     replay = tmp_path / "1.dem"
     replay.write_bytes(b"x" * 1000)

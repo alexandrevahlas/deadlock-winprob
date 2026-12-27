@@ -36,7 +36,7 @@ def server(path, clock=lambda: 1000.0):
 
 
 def read(path):
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_a_note_is_saved_with_game_time_wall_time_the_percent_and_the_last_card(tmp_path):

@@ -3,13 +3,14 @@
 import json
 import os
 import subprocess
+import sys
 import time
 
 import pytest
 from pages import CHROME, FRONTEND, NODE, TESTS, needs_browser
 from test_viewer_dial import scene
 
-pytestmark = needs_browser
+pytestmark = [needs_browser, pytest.mark.skipif(sys.platform == "win32", reason="needs pgrep")]
 
 
 @pytest.fixture

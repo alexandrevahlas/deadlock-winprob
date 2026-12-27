@@ -3,14 +3,21 @@ never leaves half of one."""
 
 import errno
 import os
+import sys
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def reason(error: Exception) -> str:
-    """Why a file could not be written, in words: "No space left on device"."""
+    """Why a file could not be written, in words: "No space left on device". Windows gives its own words in the
+    language of the computer: the page is in English."""
+    if getattr(error, "winerror", None):
+        english = os.strerror(error.errno)
+        if not english.startswith("Unknown error"):
+            return english
     return (error.strerror if isinstance(error, OSError) else None) or str(error)
 
 
@@ -20,6 +27,12 @@ def write_whole(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{threading.get_ident()}.part")
     part.write_bytes(content)
+    for _ in range(50 if sys.platform == "win32" else 0):  # Windows refuses while someone reads the old one
+        try:
+            os.replace(part, path)
+            return
+        except PermissionError:
+            time.sleep(0.01)
     os.replace(part, path)
 
 

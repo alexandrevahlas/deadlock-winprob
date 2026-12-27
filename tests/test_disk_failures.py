@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import gzip
 import json
+import os
+import ssl
 import subprocess
 import threading
 from pathlib import Path
@@ -15,6 +17,7 @@ from test_overlay_page import NODE
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
+from deadlock_winprob import files
 from deadlock_winprob import watch as watch_module
 from deadlock_winprob.delivery import StreamSettings, pipeline
 from deadlock_winprob.live_events import read_recording
@@ -331,3 +334,38 @@ def test_the_warning_stays_on_the_panel_and_does_not_double_when_it_connects_aga
         [],
         ["The recording stopped."],
     ]
+
+
+# Windows
+
+
+def test_an_error_of_windows_is_told_in_english_and_the_others_keep_their_words():
+    french = PermissionError(13, "Accès refusé")
+    french.winerror = 5
+    unknown = OSError(10054, "Connexion fermée")
+    unknown.winerror = 10054
+
+    assert files.reason(french) == os.strerror(13)
+    assert files.reason(ssl.SSLError(1, "certificate verify failed")) == "certificate verify failed"
+    assert files.reason(OSError("offline")) == "offline"
+    assert files.reason(unknown) == "Connexion fermée"
+
+
+@pytest.mark.parametrize(("refused", "saved"), [(3, True), (1000, False)])
+def test_a_file_that_windows_keeps_while_it_is_read_is_replaced_a_moment_later(tmp_path, monkeypatch, refused, saved):
+    path, replace, tries = tmp_path / "teams.json", os.replace, []
+    path.write_bytes(b"old")
+
+    def busy(part, whole):
+        tries.append(part)
+        if len(tries) <= refused:
+            raise PermissionError(13, "Permission denied")
+        replace(part, whole)
+
+    monkeypatch.setattr(files.sys, "platform", "win32")
+    monkeypatch.setattr(files.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(files.os, "replace", busy)
+
+    with contextlib.nullcontext() if saved else pytest.raises(PermissionError):
+        files.write_whole(path, b"new")
+    assert path.read_bytes() == (b"new" if saved else b"old")
