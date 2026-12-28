@@ -18,6 +18,7 @@ import json
 import queue
 import re
 import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -804,6 +805,8 @@ def test_a_recording_that_stops_is_told_on_the_panel_until_the_next_match(files,
 
 def test_what_else_cannot_be_saved_is_told_on_the_start_page_and_the_match_starts(files, capsys):
     """Nobody looks at the terminal."""
+    windows = sys.platform == "win32"
+    no_folder, a_folder = ("File exists", "Permission denied") if windows else ("Not a directory", "Is a directory")
     files.spectate_log = files.model / "log" / "spectates.jsonl"  # a folder that cannot exist
     aired_ratings_file(files.recordings / f"{FIRST}.jsonl.gz").mkdir(parents=True)  # a folder in place of the file
     api = Broadcasts({FIRST: night_shift_feed(), SECOND: short_match()})
@@ -814,8 +817,8 @@ def test_what_else_cannot_be_saved_is_told_on_the_start_page_and_the_match_start
         await start.until(lambda m: m["type"] == "match" and len(m["warnings"]) == 2)
         late = await desk.page("start")
         log, ratings = (await late.until(match_is("live")))["warnings"]
-        assert "not counted among the 6 of the hour: Not a directory" in log
-        assert "ratings of this match are not saved: Is a directory" in ratings
+        assert f"not counted among the 6 of the hour: {no_folder}" in log
+        assert f"ratings of this match are not saved: {a_folder}" in ratings
         assert (await overlay.until(tick_at(50)))["pregame"] and not overlay.of("warning")
         files.spectate_log = files.recordings / "spectates.jsonl"
         await desk.open(start, SECOND, confirmed=["live"])

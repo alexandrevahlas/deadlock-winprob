@@ -17,6 +17,7 @@ LOOK = (TESTS / "page_look.js").read_text()
 def find_chrome() -> str | None:
     playwright = Path.home() / "Library/Caches/ms-playwright"
     places = [os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    places += [r"C:\Program Files\Google\Chrome\Application\chrome.exe"]
     places += [shutil.which(name) for name in ("google-chrome", "chromium", "chromium-browser")]
     places += [str(p) for p in sorted(playwright.glob("chromium_headless_shell-*/*/chrome-headless-shell"))]
     return next((p for p in places if p and Path(p).exists()), None)

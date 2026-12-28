@@ -115,7 +115,7 @@ def test_a_match_id_is_followed_to_the_end_and_saved(files):
     assert {"team": 0, "name": "<b>player 0</b>", "hero": "Infernus"} in roster
     assert header["mode"] is None and header["ratings"] is False
     assert api.spectated == 1
-    saved = (files.sessions / "158000001.jsonl").read_text().splitlines()
+    saved = (files.sessions / "158000001.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line) for line in saved[1:]] == seen
 
 

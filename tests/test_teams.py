@@ -262,7 +262,7 @@ def test_the_panel_page_lists_the_teams_and_sends_a_pick():
         [node, ROOT / "tests" / "panel_page.js", ROOT / "frontend"],
         input=json.dumps({"messages": messages, "pick": [1, "Zed"]}),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     shown = json.loads(run.stdout)

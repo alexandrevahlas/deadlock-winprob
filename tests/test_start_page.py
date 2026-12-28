@@ -742,7 +742,7 @@ def test_the_test_card_leaves_after_60_s(files, monkeypatch):
         await start.send("test_card", value=True)
         await overlay.until(shown)
         await overlay.until(hidden)
-        assert 0.8 <= time.monotonic() - began < 5
+        assert 0.75 <= time.monotonic() - began < 5  # the clock of Windows moves in steps of 16 ms
         await start.until(
             of("status", test_card=False), after=start.seen.index(await start.until(of("status", test_card=True)))
         )
