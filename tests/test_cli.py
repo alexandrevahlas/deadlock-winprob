@@ -1,13 +1,14 @@
 """The commands print one clear line when something is missing or cannot be looked up."""
 
 import gzip
+import io
 import subprocess
 import sys
 import urllib.error
 
 import pytest
 from live_fixtures import stream
-from test_delivery import MODEL
+from test_delivery import MODEL, fight_stream
 
 from deadlock_winprob import cli
 from deadlock_winprob.live_events import recording_line
@@ -98,3 +99,24 @@ def test_a_session_report_is_written_beside_its_recording(monkeypatch, capsys, t
     assert (
         f"written to {tmp_path / 'session-5.md'}" in capsys.readouterr().out and (tmp_path / "session-5.md").is_file()
     )
+
+
+def test_a_session_report_with_cards_goes_to_a_file_on_windows(monkeypatch, tmp_path):
+    """Windows writes to a file or another program in cp1252, which has no arrow."""
+    record(tmp_path / "5.jsonl.gz", fight_stream())
+    save(MODEL, tmp_path / "model.json")
+    monkeypatch.setattr(cli, "RECORDINGS", tmp_path)
+    monkeypatch.setattr(cli, "official", lambda *args: None)
+    printed = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(printed, encoding="cp1252", newline="\n"))
+    monkeypatch.setattr(sys, "argv", ["winprob", "session-report", "5", "--model", str(tmp_path / "model.json")])
+
+    with pytest.raises(SystemExit) as ended:
+        cli.main()
+    sys.stdout.flush()
+
+    assert ended.value.code == 0
+    saved = (tmp_path / "session-5.md").read_text(encoding="utf-8")
+    assert "% \u2192 " in saved
+    expected = saved.replace("\u2192", "?") + f"\nwritten to {tmp_path / 'session-5.md'}\n"
+    assert printed.getvalue().decode("cp1252") == expected
