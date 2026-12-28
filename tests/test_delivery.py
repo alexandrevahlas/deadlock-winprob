@@ -306,6 +306,24 @@ def test_any_failure_of_the_feed_ends_the_panel_and_the_overlay(capsys, failure)
     assert "Traceback" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("started", [False, True])
+def test_a_match_that_is_given_up_is_one_line_in_the_terminal(capsys, started):
+    from deadlock_winprob.live_events import NEVER_SENT, NO_VALVE, NotBack
+    from deadlock_winprob.stream_server import StreamServer, feed
+
+    given_up = NotBack(NO_VALVE if started else NEVER_SENT, started)
+
+    def lost():
+        yield from fight_stream()[: 50 if started else 0]
+        raise given_up
+
+    server = StreamServer(StreamSettings())
+    feed(server, NowLoop(), lost(), MODEL, LOOSE)
+
+    assert server.history[-1] == {"type": "end", "error": str(given_up)}
+    assert capsys.readouterr().err == f"warning: {given_up}\n"
+
+
 def test_a_server_that_is_stopping_ends_the_feed_quietly(capsys):
     from deadlock_winprob.stream_server import StreamServer, feed
 
