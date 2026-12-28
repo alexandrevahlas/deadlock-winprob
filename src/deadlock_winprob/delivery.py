@@ -266,7 +266,16 @@ class DelayBuffer:
         place = len(self.waiting)
         while place and self.waiting[place - 1][0] > came_at:
             place -= 1
+        if message.get("type") == "swing":  # approved by hand after a later card that leaves at the same moment
+            same = [(i, m) for i, (at, m) in enumerate(self.waiting) if at == came_at and m["type"] == "swing"]
+            place = min([place, *(i for i, m in same if m["t_s"] > message["t_s"])])
         self.waiting.insert(place, (came_at, message))
+
+    def recount(self, came_at: dict[str, float]) -> None:
+        """Count the delay of these cards, by id, from another moment."""
+        waiting, self.waiting = self.waiting, deque()
+        for at, message in waiting:
+            self.push(message, came_at.get(message.get("id"), at))
 
     def release(self, now: float) -> list[dict[str, Any]]:
         out = []

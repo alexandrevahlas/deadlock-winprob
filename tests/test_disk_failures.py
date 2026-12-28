@@ -174,6 +174,7 @@ def test_a_panel_opened_later_gets_the_warning_and_the_overlay_never_does(no_fol
 
 def test_a_note_that_cannot_be_saved_says_why_and_the_panel_stays_connected(no_folder):
     server = StreamServer(StreamSettings(), notes=no_folder / "1.notes.jsonl")
+    server.heard(tick=700 * 64)
     server.publish({"type": "tick", "t_s": 700, "p_team0": 0.6, "odds": ""})
 
     async def talk(panel, until):

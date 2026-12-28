@@ -4,6 +4,7 @@ Late is measured on the server's tick count: receive time minus tick time, compa
 value of the match. The game clock would not do, it stops in a pause and the tick count does not."""
 
 import json
+import math
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -43,8 +44,13 @@ class FeedClock:
         self.lost = ""  # while the feed is lost: why, as the panel says it
         self.came: dict[int, float] = {}  # second of the game -> its tick, in seconds
         self.last_came: tuple[int, float] | None = None  # the latest of them, also one that a pause made longer
-        self.lags: deque[float] = deque(maxlen=60)  # of the last seconds: where the delay counts from, minus the tick
+        self.lags: deque[float] = deque(maxlen=60)  # of the last seconds: when each came, minus its tick
         self.was_paused = False  # since the last second
+        self.stream_best: float | None = None  # once the stream is matched: the best at that time
+        self.stream_lag_s = 0.0  # and the smallest of the lags
+        self.stream_sure = False  # is the delay still right for the stream?
+        self.counted: dict[int, float] = {}  # second of the game -> where its delay counts from
+        self.last_from = 0.0  # where the delay of the last message counts from
 
     def heard(self, now: float, paused: bool | None = None, tick: int | None = None) -> bool:
         """Some data came. True when it says that a pause starts or ends."""
@@ -60,45 +66,78 @@ class FeedClock:
             self.was_paused = self.was_paused or paused
         return changed
 
+    def base(self) -> float:
+        """What a feed that never stops adds to its ticks: the best of the match, or what it was at Match."""
+        return self.best if self.stream_best is None else self.stream_best
+
     def counts_from(self, now: float) -> float:
-        """Where the delay of a message that comes now starts, so that a long enough delay hides a stall."""
-        return now if self.tick_s is None else min(now, self.best + self.tick_s + USUAL_LAG_S)
+        """Where the delay of a message that comes now starts, so that a long enough delay hides a stall. Once the
+        stream is matched, it is as steady as the stream: the feed comes a few seconds sooner or later, and what
+        comes sooner must not show before its picture. A feed that gets slower for good may be a stream that does
+        too. Never before the message that came before."""
+        if self.tick_s is None:
+            counts_from = now
+        elif self.stream_best is None:
+            counts_from = self.tick_s + self.lag_s(now)
+        else:
+            slower_s = max(0, min(self.lags, default=self.stream_lag_s) - self.stream_lag_s)
+            counts_from = self.tick_s + self.stream_best + slower_s
+        self.last_from = max(self.last_from, counts_from)
+        return self.last_from
+
+    def lag_s(self, now: float) -> float:
+        """How long after its tick a message comes now, without what a stall adds."""
+        return min(now - self.tick_s, self.best + USUAL_LAG_S)
+
+    def match(self) -> None:
+        """The delay is right for the stream now: from here on it counts from the ticks. The best only gets
+        smaller, so what waits already never leaves sooner for it."""
+        self.stream_best, self.stream_lag_s, self.stream_sure = self.best, min(self.lags), True
+
+    def short_by_s(self) -> int:
+        """What the delay that Match found lacks for another match, since the feed was quicker later in this one."""
+        return 0 if self.stream_best is None else math.ceil(self.stream_best - self.best)
 
     def moment(self, now: float, message: dict[str, Any] | None = None) -> Moment:
         """The place in time of what comes now. A feed that is lost ends when we notice it, not earlier."""
         message = message or {}
         if "error" in message:
-            return Moment(now, now, now, ended=True)
+            return Moment(now, now, max(now, self.last_from), ended=True)
         if message.get("type") == "tick":
             self.unsure = message.get("unsure", False)
-            self.second_came(message.get("t_s", 0), self.counts_from(now))
-        expected_at = now if self.tick_s is None else self.best + self.tick_s
+            self.second_came(message.get("t_s", 0), now)
+        expected_at = now if self.tick_s is None else self.base() + self.tick_s
         return Moment(expected_at, now, self.counts_from(now), self.paused, message.get("type") == "end", self.unsure)
 
-    def second_came(self, t_s: int, counts_from: float) -> None:
-        tick_s = counts_from if self.tick_s is None else self.tick_s
-        self.last_came = (t_s, tick_s)
-        self.lags.append(counts_from - tick_s)
-        if not self.was_paused:
-            self.came[t_s] = tick_s
+    def second_came(self, t_s: int, now: float) -> None:
+        if self.tick_s is not None:
+            if now - self.tick_s >= self.best + LATE_S:
+                self.stream_sure = False  # what stopped the feed may have stopped the stream too
+            self.last_came = (t_s, self.tick_s)
+            self.lags.append(self.lag_s(now))
+            if not self.was_paused:
+                self.came[t_s] = self.tick_s
+        self.counted[t_s] = self.counts_from(now)
         self.was_paused = self.paused
 
     def second_at(self, t_s: int) -> float | None:
-        """When this second of the game comes at the earliest, also one that has not come yet. The feed is uneven:
-        a delay counted from the quickest of the last seconds shows no % before its picture, and is the same for
-        any second. None if the feed missed it, or if a pause made it longer: the stream shows it for the
-        whole pause."""
+        """When the clock of the game turns to this second for a stream without a delay, also one that has not come
+        yet. The feed sends a second once it is over, and is uneven: the quickest of the match counts, so that the
+        answer is the same for any second and at any time. None if the feed missed it, or if a pause made it longer: the
+        stream shows it for the whole pause."""
         if self.last_came and t_s > self.last_came[0]:
             tick_s = self.last_came[1] + t_s - self.last_came[0]
         else:
             tick_s = self.came.get(t_s)
-        return None if tick_s is None else tick_s + min(self.lags)
+        return None if tick_s is None else tick_s + self.best - 1
 
 
 def clock_of_same_match(old: FeedClock) -> FeedClock:
-    """For a match that is opened again: what was its best second still is, so an old one does not look live."""
+    """For a match that is opened again: what was its best second still is, so an old one does not look live,
+    and the stream stays matched."""
     clock = FeedClock()
     clock.tick_s, clock.best = old.tick_s, old.best
+    clock.stream_best, clock.stream_lag_s, clock.stream_sure = old.stream_best, old.stream_lag_s, old.stream_sure
     return clock
 
 

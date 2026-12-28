@@ -23,6 +23,7 @@ def test_a_clock_is_read_as_typed(text, seconds):
 
 def server(path, clock=lambda: 1000.0):
     s = StreamServer(StreamSettings(), notes=path, wall_clock=clock)
+    s.heard(tick=700 * 64)
     s.publish({"type": "tick", "t_s": 700, "p_team0": 0.61, "odds": ""})
     s.publish(
         {

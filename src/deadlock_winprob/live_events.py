@@ -186,7 +186,7 @@ def without_strays(events: Iterable[RawEvent], rate: TickRate) -> Iterator[RawEv
         tick, game_time = tick_and_time(event)
         if tick:
             rate.see(tick, game_time)
-        if tick and last and tick - last > 2 * rate.per_s and not skipped:
+        if tick and last and tick - last > 2 * (rate.measured or rate.per_s) and not skipped:
             skipped = True
             continue
         yield event
