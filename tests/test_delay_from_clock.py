@@ -37,29 +37,32 @@ def refused(error: str) -> dict:
 @pytest.mark.parametrize("name", ARRIVALS)
 @pytest.mark.parametrize("behind_s", [8, 25])
 def test_no_second_leaves_before_the_stream_shows_it(broadcast, name, behind_s):
-    """With the uneven arrivals of real matches, wherever in a burst the typed second came."""
+    """With the uneven arrivals of real matches, wherever in a burst the typed second came, until the end."""
     rows = [row for row in ARRIVALS[name] if isinstance(row[0], int)]
     even = min(moment - tick_s for _, tick_s, moment in rows)
-    shown = {s: tick_s + even + behind_s for s, tick_s, _ in rows}  # when the stream shows each second
-    delays, early = [], []
-    typed_seconds = [s for s, _, _ in rows[60:-60:7]]
+    over = {s: tick_s + even + behind_s for s, tick_s, _ in rows}  # when each second is over on the stream
+    late, delays = [], []
+    typed_seconds = [s for s, _, _ in rows[60:-60:35]]
     for typed in typed_seconds:
-        at = broadcast(delay_s=60).play([row for row in ARRIVALS[name] if row[2] <= shown[typed]]).wait(shown[typed])
+        pressed = over[typed] - 1  # the clock turns to it a second before it is over
+        at = broadcast(delay_s=60).play([row for row in ARRIVALS[name] if row[2] <= pressed]).wait(pressed)
         if at.server.match_clock(clock(typed))["error"]:
             continue  # a late feed or a pause, tested below
         delays.append(at.server.settings.delay_s)
-        at = broadcast(delay_s=delays[-1]).play([row for row in ARRIVALS[name] if row[2] <= shown[typed] + 30])
-        early += [shown[s] - moment for s, moment in at.seconds_on_stream() if s > typed]
+        at.play([row for row in ARRIVALS[name] if row[2] > pressed]).wait(rows[-1][2] + 40)
+        late += [moment - over[s] for s, moment in at.seconds_on_stream() if moment > pressed + 1]
     assert len(delays) >= len(typed_seconds) / 2
-    assert max(delays) - min(delays) <= 3
-    assert max(early) < 2
+    assert max(delays) <= behind_s + 1  # nor much later
+    assert min(late) > -0.15  # the server looks every tenth of a second
 
 
 def test_the_delay_counts_from_when_the_second_came_and_not_from_the_last_one(broadcast):
+    """In whole seconds, rounded up: too late is better than too early. The feed sends a second once it is over,
+    so the clock of the stream turns to it a second before the delay of its message is up."""
     at = broadcast(delay_s=60).play(steady(0, 100)).wait(100.4)
 
     assert at.server.match_clock(clock(80)) == done()
-    assert at.server.settings.delay_s == 20
+    assert at.server.settings.delay_s == 22  # 21.4
 
 
 def test_a_second_that_came_in_a_short_stall_gives_the_same_delay_as_the_others(broadcast):
@@ -67,7 +70,83 @@ def test_a_second_that_came_in_a_short_stall_gives_the_same_delay_as_the_others(
     at = broadcast(delay_s=60).play(rows)
 
     assert at.server.match_clock(clock(101)) == done()
-    assert at.server.settings.delay_s == 29
+    assert at.server.settings.delay_s == 30
+
+
+def matched_at_100(broadcast, late_by: float = 0):
+    """The stream is over second 71 when Match is pressed: 30 s of delay with a steady feed."""
+    at = broadcast(delay_s=60).play([*steady(0, 90), *steady(91, 100, late_by)]).wait(100 + late_by)
+    assert at.server.match_clock(clock(71 + round(late_by))) == done()
+    assert at.server.settings.delay_s == 30
+    return at
+
+
+def test_a_feed_that_gets_slower_for_good_keeps_its_distance_since_the_stream_may_too(broadcast):
+    at = matched_at_100(broadcast).play(steady(101, 220, late_by=3))
+
+    assert dict(at.wait(260).seconds_on_stream())[220] == pytest.approx(253, abs=0.2)
+
+
+def test_match_pressed_again_on_a_slower_feed_makes_nothing_that_waits_leave_sooner(broadcast):
+    """The stream stays 30 s behind, and the feed comes 4 s later from second 101 on."""
+    at = matched_at_100(broadcast).play(steady(101, 165, late_by=4)).wait(169)
+    assert at.server.match_clock(clock(140)) == done()
+    at.play(steady(166, 220, late_by=4)).wait(260)
+
+    assert at.server.settings.delay_s == 30
+    assert min(moment - (s + 30) for s, moment in at.seconds_on_stream() if s > 80) > -0.05
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [([*steady(0, 30), *steady(31, 100, late_by=4)], []), (steady(0, 100, late_by=4), steady(105, 109))],
+)
+def test_the_delay_of_a_slow_feed_is_long_enough_for_the_next_match(broadcast, before, after):
+    """Whether the feed was quicker before Match or only after it."""
+    at = broadcast(delay_s=60).play(before).wait(104)
+    assert at.server.match_clock(clock(75)) == done()
+    at.play(after)
+    at.server.reset(None)
+    first = len(at.to_overlay)
+    at.play(steady(110, 200)).wait(240)
+    next_match = [(m["t_s"] - GAME_S, moment) for moment, m in at.to_overlay[first:] if m["type"] == "tick"]
+
+    assert next_match and all(moment >= s + 30 - 0.05 for s, moment in next_match)
+
+
+def test_the_same_match_opened_again_keeps_its_delay(broadcast):
+    at = broadcast(delay_s=60).play(steady(0, 100, late_by=4)).wait(104)
+    assert at.server.match_clock(clock(75)) == done()
+    delay_s = at.server.settings.delay_s
+    at.play(steady(105, 109)).server.reset(None, same_match=True)
+
+    assert at.server.settings.delay_s == delay_s
+
+
+def test_a_feed_that_was_slow_at_match_is_live_again_after_a_stall(broadcast):
+    at = broadcast(delay_s=60).play(steady(0, 100, late_by=7)).wait(107)
+    assert at.server.match_clock(clock(78)) == done()
+    at.play([*steady(108, 150), *((s, s, 163) for s in range(151, 164)), *steady(164, 300)])
+
+    assert at.feed()["state"] == "live"
+    assert min(moment - (s + 30) for s, moment in at.seconds_on_stream() if s > 80) > -0.05
+    assert at.server.match_clock(clock(271)) == done()
+
+
+def test_seconds_that_came_late_before_match_stay_before_the_next_ones(broadcast):
+    at = matched_at_100(broadcast, late_by=3).play(steady(101, 150, late_by=3)).wait(200)
+    seconds = [s for s, _ in at.seconds_on_stream()]
+
+    assert seconds == sorted(seconds)
+
+
+def test_a_feed_lost_after_match_ends_the_match_after_its_last_second(broadcast):
+    slow = broadcast(delay_s=60).play(steady(0, 100, late_by=3)).wait(103)
+    assert slow.server.match_clock(clock(74)) == done()
+    slow.play(steady(104, 120)).publish({"type": "end", "error": "live feed lost"})
+    slow.wait(200)
+
+    assert [m["type"] for _, m in slow.to_overlay if m["type"] in ("tick", "end")][-2:] == ["tick", "end"]
 
 
 def test_pressed_twice_gives_the_same_delay(broadcast):
@@ -88,7 +167,7 @@ def test_a_card_that_waits_follows_the_new_delay_and_airs_once(broadcast, before
     at.server.match_clock(clock(80))
     at.play(steady(101, 180))
 
-    assert [moment for moment, m in at.to_overlay if m["type"] == "swing"] == [pytest.approx(118, abs=0.2)]
+    assert [moment for moment, m in at.to_overlay if m["type"] == "swing"] == [pytest.approx(119, abs=0.2)]
 
 
 # The stream is ahead of the feed
@@ -97,7 +176,7 @@ def test_a_card_that_waits_follows_the_new_delay_and_airs_once(broadcast, before
 def test_a_stream_ahead_of_the_feed_gets_no_delay_and_is_told_so(broadcast):
     at = broadcast(delay_s=30).play(steady(0, 100))
 
-    assert at.server.match_clock(clock(112)) == done(ahead_s=12)
+    assert at.server.match_clock(clock(112)) == done(ahead_s=11)
     assert at.server.settings.delay_s == 0
 
 
@@ -106,7 +185,7 @@ def test_a_second_that_is_about_to_come_is_no_stream_ahead(broadcast):
     at = broadcast(delay_s=30).play(steady(0, 100)).wait(103)
 
     assert at.server.match_clock(clock(102)) == done()
-    assert at.server.settings.delay_s == 1
+    assert at.server.settings.delay_s == 2
 
 
 # Refused, and the delay stays as it was
@@ -142,7 +221,7 @@ def test_a_late_feed_is_refused_until_it_has_caught_up(broadcast):
     at.play([row for row in STALL if row[2] > 104])
 
     assert at.server.match_clock(clock(180)) == done()
-    assert at.server.settings.delay_s == 20
+    assert at.server.settings.delay_s == 21
 
 
 def test_a_second_the_feed_missed_is_refused(broadcast):
@@ -173,7 +252,7 @@ def test_a_second_before_the_pause_is_right_while_the_game_is_paused(broadcast):
     at = broadcast(delay_s=30).play([row for row in PAUSE if row[2] <= 110])
 
     assert at.server.match_clock(clock(90)) == done()
-    assert at.server.settings.delay_s == 20
+    assert at.server.settings.delay_s == 21
 
 
 def test_a_second_to_come_is_refused_while_the_game_is_paused(broadcast):
@@ -185,7 +264,7 @@ def test_after_the_pause_only_the_second_it_made_longer_is_refused(broadcast):
     at = broadcast(delay_s=30).play([row for row in PAUSE if row[2] <= 160])
 
     is_refused(at, clock(101), MISSING)
-    for second, delay_s in ((110, 10), (100, 60)):
+    for second, delay_s in ((110, 11), (100, 61)):
         assert at.server.match_clock(clock(second)) == done()
         assert at.server.settings.delay_s == delay_s
 
@@ -202,6 +281,17 @@ def test_the_second_after_one_that_came_during_the_pause_is_the_long_one(broadca
 
     is_refused(at, clock(102), MISSING)
     assert at.server.match_clock(clock(103)) == done()
+
+
+def test_a_second_from_before_the_tick_rate_is_known_is_refused_and_disturbs_no_other(broadcast):
+    at = broadcast(delay_s=30)
+    at.publish({"type": "tick", "t_s": GAME_S, "p_team0": 0.6, "odds": ""})
+    is_refused(at, clock(0), MISSING)
+    at.play([(s, s + 5000, s) for s in range(1, 21)])
+
+    is_refused(at, clock(0), MISSING)
+    assert at.server.match_clock(clock(10)) == done()
+    assert at.server.settings.delay_s == 11
 
 
 def test_a_match_opened_again_forgets_the_seconds_of_before(broadcast):

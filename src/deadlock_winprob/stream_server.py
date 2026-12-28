@@ -123,8 +123,10 @@ class StreamServer:
         self.last_card: dict[str, Any] | None = None
         self.gate = Gate(settings.mode)
         self.delay = DelayBuffer(settings.delay_s)
-        # Swing id -> where its delay counts from, for the cards waiting in manual mode.
-        self.swung_at: dict[str, float] = {}
+        # Swing id -> where its delay counts from as decided, and as it leaves, for the cards that have not left.
+        self.swung_at: dict[str, tuple[float, float]] = {}
+        self.last_card_from = 0.0  # where the delay of the last card on air counts from
+        self.matched_delay_s = 0.0  # the one that Match found
         self.card_log = CardLog(settings.card_s)
         self.clock = FeedClock()
         self.on_panels = Shown(self.clock)
@@ -168,6 +170,9 @@ class StreamServer:
         self.notes = notes
         self.last_tick = self.last_card = None
         self.gate = Gate(self.settings.mode)
+        if not same_match and (short_by_s := self.clock.short_by_s()):
+            self.settings.delay_s = min(MAX_DELAY_S, self.settings.delay_s + short_by_s)
+            self.send_settings()
         self.testing = testing
         self.delay = DelayBuffer(0 if testing else self.settings.delay_s)
         self.card_log = CardLog(self.settings.card_s)
@@ -233,11 +238,33 @@ class StreamServer:
             if message.get("on_air") is False:
                 self.card_log.settle(message["id"], "held", why=message["held"])
         broadcast(self.panels, encode(message))
+        on_air = message["type"] == "swing" and message.get("on_air") is not False
+        counts_from = self.card_from(message, moment) if on_air else moment.counts_from
         for passed in self.gate.offer(message):
-            self.delay.push(passed, moment.counts_from)
-        if message["type"] == "swing" and message["id"] in self.gate.pending():
-            self.swung_at[message["id"]] = moment.counts_from
+            self.delay.push(passed, counts_from)
+        if on_air:
+            self.swung_at[message["id"]] = (moment.counts_from, counts_from)
         self.send_status()
+
+    def card_from(self, message: dict[str, Any], moment: Moment) -> float:
+        """Where the delay of a card counts from: the second it is ready in, never before the card that came
+        before it. When the card came, if the feed missed that second or if the delay may be wrong: one that is a
+        few seconds too short would show the card before what it tells. A card that is ready too long ago for the
+        delay leaves now, after what the overlays should have by now."""
+        ready_at = self.clock.counted.get(message.get("ready_s")) if self.clock.stream_sure else None
+        if ready_at is None:
+            ready_at = moment.counts_from
+        ready_at = min(moment.counts_from, max(ready_at, moment.arrived_at - self.delay.delay_s))
+        self.last_card_from = max(self.last_card_from, ready_at)
+        return self.last_card_from
+
+    def show_as_decided(self) -> None:
+        """The delay may be wrong: no card that waits shows sooner than it is decided."""
+        decided_at = {card_id: at for card_id, (at, counts_from) in self.swung_at.items() if counts_from < at}
+        if decided_at:
+            self.delay.recount(decided_at)
+            self.swung_at.update({card_id: (at, at) for card_id, at in decided_at.items()})
+            self.last_card_from = max(self.last_card_from, *decided_at.values())
 
     def heard(self, paused: bool | None = None, tick: int | None = None) -> None:
         """Some data came from the feed: what it said about a pause and the server's tick, if it did."""
@@ -263,8 +290,11 @@ class StreamServer:
         server keeps it, so every panel says the same."""
         now = time.monotonic()
         leaving = {m["id"]: came_at + self.delay.delay_s for came_at, m in self.delay.waiting if m["type"] == "swing"}
-        waiting = {card_id: self.swung_at[card_id] for card_id in self.gate.pending()}
-        cards = self.card_log.states(now, leaving, waiting, self.delay.delay_s)
+        waiting = {}
+        for card_id in self.gate.pending():
+            came_at, counts_from = self.swung_at[card_id]
+            waiting[card_id] = (came_at, counts_from + self.delay.delay_s)
+        cards = self.card_log.states(now, leaving, waiting)
         return {"feed": self.feed_state(now), "cards": cards, "overlays": len(self.overlays)}
 
     def send_status(self) -> None:
@@ -332,14 +362,14 @@ class StreamServer:
 
     def send_card(self, card_id: Any) -> None:
         for passed in self.gate.send(str(card_id)):
-            self.delay.push(passed, self.swung_at.pop(passed["id"]))  # from the swing, not from the click
+            self.delay.push(passed, self.swung_at[passed["id"]][1])  # from the swing, not from the click
         self.send_status()
 
     def drop_card(self, card_id: Any) -> None:
         if str(card_id) in self.gate.pending():
             self.card_log.settle(str(card_id), "dropped")
+            self.swung_at.pop(str(card_id))
         self.gate.drop(str(card_id))
-        self.swung_at.pop(str(card_id), None)
         self.send_status()
 
     def set_mode(self, mode: Any) -> None:
@@ -351,6 +381,8 @@ class StreamServer:
         delay_s = float(seconds)
         if not math.isfinite(delay_s) or not 0 <= delay_s <= MAX_DELAY_S:
             return
+        if delay_s < self.matched_delay_s:
+            self.clock.stream_sure = False
         self.settings.delay_s = delay_s
         self.warning = ""
         if not self.testing:
@@ -412,6 +444,12 @@ class StreamServer:
         if not math.isfinite(stream_s):
             return  # "nan" or "1e400" would be written to the notes as invalid JSON
         result = sync_offset(stream_s, self.last_tick["t_s"])
+        came_at = self.clock.second_at(int(stream_s))
+        if came_at is None:
+            error = "the feed does not have that second, type a later time"
+            broadcast(self.panels, encode({"type": "sync", "error": error}))
+            return
+        result["suggested_delay_s"] = max(0, math.ceil(time.monotonic() - came_at))
         broadcast(self.panels, encode({"type": "sync", **result}))
         self.save_note("sync", describe_offset(result["offset_s"]), **result)
 
@@ -423,7 +461,9 @@ class StreamServer:
             behind_s = self.stream_behind_s(typed, now)
         except ValueError as error:
             return {"type": "clock_matched", "error": str(error), "ahead_s": 0}
-        self.set_delay(max(0, round(behind_s)))
+        self.set_delay(max(0, math.ceil(behind_s)))
+        self.clock.match()
+        self.matched_delay_s = self.settings.delay_s
         return {"type": "clock_matched", "error": "", "ahead_s": max(0, round(-behind_s))}
 
     def stream_behind_s(self, typed: Any, now: float) -> float:
@@ -472,6 +512,8 @@ class StreamServer:
     def release(self) -> None:
         """Send the overlays what the delay lets out, and keep what happens to its cards."""
         now = time.monotonic()
+        if not self.clock.stream_sure:
+            self.show_as_decided()
         self.follow_cards(now)  # a page that closed is free before the next card goes out
         out = self.delay.release(now)
         self.on_overlays.state(now, self.delay.delay_s)
@@ -486,6 +528,7 @@ class StreamServer:
                 if "error" not in message:  # after a lost feed the game goes on
                     self.close_waiting()
             elif message["type"] == "swing":
+                self.swung_at.pop(message["id"], None)
                 self.card_log.released(message["id"], now, self.overlays, patron=message.get("trigger") == "Patron")
         if not self.on_overlays.late:
             self.tell_overlays(late=False)

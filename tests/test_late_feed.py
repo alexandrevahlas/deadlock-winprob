@@ -15,6 +15,7 @@ from live_fixtures import tick_end, tick_of, ticks
 from deadlock_winprob import feed_clock, stream_server
 from deadlock_winprob.delivery import StreamSettings
 from deadlock_winprob.feed_clock import FeedClock, noted
+from deadlock_winprob.live_events import RawEvent
 from deadlock_winprob.stream_server import StreamServer
 
 TICKS_PER_S = 64
@@ -200,6 +201,37 @@ def test_a_tick_that_comes_3_seconds_early_does_not_make_the_rest_look_late(per_
     assert passed == [tick for _, tick in in_time]
     assert clock.best == in_time[0][0] - tick_of(1.0) / TICKS_PER_S
     assert clock.best + clock.tick_s == in_time[-1][0]  # not late at the end
+
+
+def test_a_tick_that_comes_3_seconds_early_just_after_joining_is_left_out_at_32_ticks_a_second_too():
+    def at(tick: int) -> RawEvent:
+        return RawEvent("tick_end", json.dumps({"tick": tick, "game_time": tick / 32}), 0.0)
+
+    in_time = [at(9600), at(9601), at(9602)]
+
+    assert list(noted([in_time[0], at(9696), *in_time[1:]], lambda paused, tick: None)) == in_time
+
+
+def starts_at_tick_0(per_s: int, game_time_of_tick_1: float) -> list[RawEvent]:
+    """Every tick of the first 5 seconds of a match."""
+    times = {0: 0.0, 1: game_time_of_tick_1}
+    return [
+        RawEvent("tick_end", json.dumps({"tick": tick, "game_time": times.get(tick, tick / per_s)}), 100 + tick / per_s)
+        for tick in range(5 * per_s + 1)
+    ]
+
+
+@pytest.mark.parametrize("per_s", [64, 32])
+@pytest.mark.parametrize("skips_a_tick", [True, False])
+def test_a_match_followed_from_its_first_tick_is_not_read_at_half_its_rate(per_s, skips_a_tick):
+    """The game time of ticks 0 and 1 is 0 in a real one: tick 2 then looks like two ticks of game time."""
+    clock, heard = FeedClock(), []
+    for event in noted(starts_at_tick_0(per_s, 0.0 if skips_a_tick else 1 / per_s), lambda *said: heard.append(said)):
+        while heard:
+            clock.heard(event.received, *heard.pop(0))
+
+    assert clock.tick_s == 5
+    assert clock.best == 100
 
 
 # Pauses
@@ -520,9 +552,18 @@ def test_a_sync_is_refused_while_the_feed_is_late_and_works_after(broadcast, tmp
     assert [m for _, m in at.to_panel if m["type"] == "sync"][-1] == {
         "type": "sync",
         "offset_s": -30,
-        "suggested_delay_s": 30,
+        "suggested_delay_s": 31,
     }
     assert notes.exists()
+
+
+def test_a_sync_on_a_second_that_a_pause_made_longer_is_refused(broadcast):
+    rows = [*steady(0, 100), ("pause", 100.5, 100.5), ("go", 140, 140), *((s, s + 40, s + 40) for s in range(101, 121))]
+    at = broadcast(delay_s=30).play(rows)
+    at.server.command({"cmd": "sync", "value": str(GAME_S + 101)})
+
+    error = "the feed does not have that second, type a later time"
+    assert [m for _, m in at.to_panel if m["type"] == "sync"] == [{"type": "sync", "error": error}]
 
 
 # Real stalls

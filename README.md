@@ -89,8 +89,8 @@ You need a Mac or a Windows computer, and Docker for live matches.
 1. **Start** the program with the same file, and pick the two teams. Amber is on the left.
 2. **In OBS,** add a browser source of 1920 by 1080 and paste the link from **Copy link**. Press **Show a test card** to see where the cards land.
 3. **Type the match id** and press **Open the match**. If Valve doesn't send the match yet, the program waits for it.
-4. **Match the delay.** Under **Stream delay**, type a game time a few seconds ahead, and press **Match** when your stream shows it. The cards then come at the right moment.
-5. **For the next match,** type its id and press **Switch**. The delay and the OBS link stay.
+4. **Match the delay.** Under **Stream delay**, type a game time a few seconds ahead, and press **Match** when your stream shows it. The cards then come at the right moment, never before it.
+5. **For the next match,** type its id and press **Switch**. The OBS link stays. Press **Match** again: the delay of the last match may not fit this one, and some cards wait a few seconds longer until you do.
 
 Two settings to know:
 

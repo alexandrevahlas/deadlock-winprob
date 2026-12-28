@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from deadlock_winprob.features import NO_HERO, GameState, PlayerState, TeamState
-from deadlock_winprob.live_events import RawEvent, TickRate, without_strays
+from deadlock_winprob.live_events import RawEvent, TickRate, rate_over, without_strays
 
 TEAM0, TEAM1 = 2, 3
 MID_BOSS_TEAM = 4
@@ -305,7 +305,7 @@ class Tracker:
                 fields = [rules.get(name) for name in ("pause_start_tick", "total_paused_ticks", "game_start_time")]
                 if all(isinstance(value, (int, float)) for value in fields) and fields[0]:  # tick 0: not set
                     pause_start, earlier_pauses, game_start_s = fields
-                    rate.measure(tick - earlier_pauses, game_time + game_start_s)
+                    rate.settle(rate_over(tick - earlier_pauses, game_time + game_start_s))
                     return int(((pause_start - earlier_pauses) / rate.per_s - game_start_s) // 1)
         return None
 

@@ -43,6 +43,14 @@ lead_pts = 10
 # the fight is then measured from there.
 objective_settle_s = 10
 
+# On a stream with a delay, what comes next is known before the viewers see it, so a card can show sooner than
+# it is decided when nothing more happens: a Walker, a Shrine or a rift this many seconds after the last event
+# instead of objective_settle_s after it falls, and the end of a fight this many after instead of quiet_s.
+objective_ready_s = 3
+fight_ready_s = 5
+# Its % is the one it is decided with, so it waits until the game is at most this many points from it, and stays so.
+ready_pts = 1
+
 # The cards of big moments below come beside the ones above: they never delay them, wait cooldown_s after
 # any card, and need the change to have held for hold_s.
 
