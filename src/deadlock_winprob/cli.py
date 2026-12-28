@@ -2,6 +2,7 @@
 readiness, and report a session."""
 
 import argparse
+import io
 import sys
 import urllib.error
 from pathlib import Path
@@ -161,6 +162,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main() -> None:
+    if isinstance(sys.stdout, io.TextIOWrapper):  # on Windows a file or another program gets cp1252, without the arrow
+        sys.stdout.reconfigure(errors="replace")
     args = parse_args()
     sys.exit(args.run(args))
 

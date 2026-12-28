@@ -15,6 +15,7 @@ import asyncio
 import json
 import math
 import re
+import sys
 import threading
 import time
 import traceback
@@ -603,10 +604,13 @@ def until_lost(messages: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
     """The messages, then an end message with the reason if they fail, whatever the failure."""
     try:
         yield from messages
+    except NotBack as error:  # not a fault: Valve does not send every match
+        print(f"warning: {error}", file=sys.stderr)
+        yield {"type": "end", "error": str(error)}
     except Exception as error:
         traceback.print_exc()
         reason = error if isinstance(error, (GaveUp, OSError)) else repr(error)
-        yield {"type": "end", "error": str(error) if isinstance(error, NotBack) else f"live feed lost: {reason}"}
+        yield {"type": "end", "error": f"live feed lost: {reason}"}
 
 
 def only_the_match(
